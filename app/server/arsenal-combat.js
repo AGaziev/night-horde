@@ -597,10 +597,10 @@ export function afterVerbDash(room, h) {
 export function arsenalDash(room, h) {
 	const c = passive(room, h),
 		b = c.b;
-	if (b.spur) fire(c, h, 'spur', 0.65 + 0.25 * b.spur);
+	if (b.spur) fire(c, h, 'spur', 0.20 + 0.15 * b.spur);
 	if (b.buckle) {
 		plant(c);
-		fire(c, h, 'buckle', 0.69);
+		fire(c, h, 'buckle', 0.35);
 	}
 }
 

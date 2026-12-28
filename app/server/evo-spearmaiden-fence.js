@@ -1,5 +1,6 @@
 // #687, #760. Dash: a row of spears stands up behind her, points to the chase. Nobody hangs on it: they run into it,
 // get pricked and stay outside. Big ones break a gap. With the hedge the row grows along her way for three more seconds.
+import { takeDashMove } from './mobility.js';
 import { distance, round } from './smithy-native.js';
 import { count } from './arsenal-effects.js';
 import { loose } from './evo-puppet.js';
@@ -14,7 +15,7 @@ export function dash(room, h) {
 
 function build(c, from) {
 	const { room, h, s } = c;
-	if (distance(from, h) < 64) return;
+	if (distance(from, h) < 64 || !takeDashMove(room, h)) return;
 	// Across the actual chase: turned by up to 60 degrees to the middle of those who follow.
 	let x = 0, y = 0;
 	const pack = [], back = unit(from.a);

@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v104.1');
+assert.equal(GAME_VERSION, 'v105');
 assert.equal(PROTO, 72); // Личная тройка путей оружия.
 
 // --- ids: only plain numbers are portal users ---

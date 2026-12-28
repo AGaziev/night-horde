@@ -4,7 +4,7 @@ import {Room} from './game.js';
 import {ringShotScene} from './mobility-ring-fixture.js';
 for(const aPid of[1,2])for(const reverse of[false,true])for(const shortLife of[false,true])test(`zero outward dash retains ordinary native ring shot recipient/lifetime, pid${aPid}/reverse${reverse}/short${shortLife}`,()=>{
  const normal=ringShotScene(Room,{aPid,reverse,shortLife}),blocked=ringShotScene(Room,{aPid,reverse,shortLife,press:true});
- assert.deepEqual(blocked.positions,normal.positions);assert.ok(blocked.path.duration<1e-10);
+ assert.deepEqual(blocked.positions,normal.positions);assert.equal(blocked.path,null);
  assert.deepEqual(blocked.hp,normal.hp);assert.deepEqual(blocked.taken,normal.taken);assert.deepEqual(blocked.impact,normal.impact);
  assert.deepEqual(normal.taken,shortLife?[0,0]:[0,normal.damage]);assert.equal(normal.impact[5],shortLife?0:1);
 });

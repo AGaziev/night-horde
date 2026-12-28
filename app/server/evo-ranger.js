@@ -1,5 +1,6 @@
 // The same knives, released from the same origin. A step taken before the
 // movement sampler runs must already cancel the focus on this very cast.
+import { takeDashMove } from './mobility.js';
 import { distance, round } from './smithy-native.js';
 import { count, usable } from './arsenal-effects.js';
 import { held, releaseAll } from './evo-puppet.js';
@@ -66,7 +67,7 @@ export function row(h, room) {
 }
 
 export function dash(room, h) {
-	if (h.arsenal.rangerHeads && usable(room, h)) heads.launch(room, h, h.arsenalState);
+	if (h.arsenal.rangerHeads && usable(room, h) && takeDashMove(room, h)) heads.launch(room, h, h.arsenalState);
 }
 
 export function step(c, dt, old, api) {
