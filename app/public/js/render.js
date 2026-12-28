@@ -38,7 +38,7 @@ import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
 import { drawRouteScene, drawHuntBody } from './event-route-art.js';
 import { drawRoute } from './living-routes.js';
-import { drawWanderer, drawHuntWarning } from './living-encounters.js';
+import { drawWanderer } from './living-encounters.js';
 import { MapArt } from './map-art.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { HORDE_LIMITS, HORDE_PACKS } from '/shared/horde-content.js';
@@ -1551,14 +1551,18 @@ export class Renderer {
 		const r = ENEMIES[ENEMY_TYPES[el.type]].r * ELITE_R_MUL;
 		const hunt = (el.st & WANDERER) && HUNT_BY_BODY[ENEMY_TYPES[el.type]];
 		const target = this.game?.view?.b?.slotHunt;
+		let bodyState = el.st;
 		if (hunt && target?.id === hunt.id) {
 			const tm = this.game.view.tm;
 			if (tm < target.at) return;
 			const transformed = el.st & (ST.glass | ST.gold | ST.statue) || this.skins?.has(el.id);
-			if (!transformed && drawHuntBody(ctx, el, target, tm, this.sprites)) {
-				if (el.st & ST.windup) drawHuntWarning(ctx, el.x, el.y, r+3*ELITE_R_MUL);
-				this.drawStateOne(ctx, el.x, el.y, r, el.st, now, false);
-				return;
+			if (!transformed) {
+				if (drawHuntBody(ctx, el, target, tm, this.sprites, el.st & ST.windup)) {
+					this.drawStateOne(ctx, el.x, el.y, r, el.st, now, false);
+					return;
+				}
+				// Замах уже обозначен рисунком земли и при запасном теле.
+				if (this.sprites?.get?.('hunt_earth') || this.sprites?.get?.('evo_smith_crack')) bodyState &= ~ST.windup;
 			}
 		}
 		const pulse = 1 + Math.sin(now * 4 + el.id) * 0.08;
@@ -1568,7 +1572,7 @@ export class Renderer {
 		ctx.fill();
 		const o = this.one;
 		const saved = [this.ex[el.type], this.ey[el.type], this.eh[el.type], this.eid[el.type], this.edx[el.type], this.est[el.type]];
-		o.x[0] = el.x; o.y[0] = el.y; o.h[0] = el.h; o.id[0] = el.id; o.dx[0] = el.dx; o.st[0] = el.st;
+		o.x[0] = el.x; o.y[0] = el.y; o.h[0] = el.h; o.id[0] = el.id; o.dx[0] = el.dx; o.st[0] = bodyState;
 		this.ex[el.type] = o.x; this.ey[el.type] = o.y; this.eh[el.type] = o.h; this.eid[el.type] = o.id; this.edx[el.type] = o.dx; this.est[el.type] = o.st;
 		ctx.save();
 		ctx.translate(el.x, el.y);

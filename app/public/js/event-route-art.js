@@ -105,10 +105,17 @@ function drawReward(ctx, game, sprites, from, age) {
 	}
 }
 
-export function drawHuntBody(ctx, el, hunt, tm, sprites) {
+export function drawHuntBody(ctx, el, hunt, tm, sprites, winding) {
 	const art = sheet(sprites);
-	if (!art) return false;
 	const rise = Math.min(1, Math.max(0, (tm-hunt.at)/.46));
+	// Трещины открываются вместе с землёй. При замахе их цвет предупреждает о броске.
+	if (rise < 1 || winding) {
+		const earth = sprites?.get?.('hunt_earth');
+		const frame = earth ? huntFrame[hunt.id] - 5 : 0;
+		const width = rise < 1 ? 104 + 24*rise : 122 + 6*Math.cos((tm-hunt.at)*14);
+		stamp(ctx, earth ?? sprites?.get?.('evo_smith_crack'), frame, el.x, el.y+10, width, width*48/128);
+	}
+	if (!art) return false;
 	const height = 101 + 2*Math.sin(tm*7+el.id), foot = el.y+10;
 	ctx.save();
 	ctx.fillStyle = 'rgba(15,9,21,.63)';

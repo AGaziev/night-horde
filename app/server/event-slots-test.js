@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { decodePng } from './test-png.js';
 import { registerHooks } from 'node:module';
 import { wandererCast } from './living-encounters.js';
 import { Room, Hub } from './game.js';
@@ -380,15 +382,35 @@ test('Обе печати и связь совпадают с серверным
 	}
 });
 
-test('Охота на экране напарника · выход, превращение и исчезновение из снимка',()=>{
+test('У трёх разломов прозрачные поля и видимая земля',()=>{
+	const dir=new URL('../public/sprites/',import.meta.url);
+	const {hunt_earth:art}=JSON.parse(readFileSync(new URL('manifest.json',dir),'utf8'));
+	const {width,height,px}=decodePng(readFileSync(new URL(art.file,dir)));
+	const [w,h]=art.cell;
+	assert.equal(art.frames,SLOT_HUNTS.length);
+	assert.deepEqual([width,height],[art.frames*w,h]);
+	for(let frame=0;frame<art.frames;frame++){
+		let visible=0;
+		for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+			const alpha=px[(y*width+frame*w+x)*4+3];
+			if(!x || !y || x===w-1 || y===h-1) assert.equal(alpha,0);
+			if(alpha) visible++;
+		}
+		assert(visible>0);
+	}
+});
+
+for (const [index, def] of SLOT_HUNTS.entries()) test(def.name+' на экране напарника · земля, замах и превращение',()=>{
 	const r=room('lunch',2), heroes=[...r.heroes.values()], g=client(r);
 	g.me=heroes[1].pid;
-	r.time=5;r.eventSlots.start('loom',heroes);
+	r.time=5;r.eventSlots.start(def.id,heroes);
 	const e=r.eventSlots.hunt.enemy;
 	const enc=new SnapshotEncoder({e:6}), dec=new SnapshotDecoder();
 	const renderer=Object.create(Renderer.prototype), calls=[];
 	const ctx=new Proxy({}, {get:(_,method)=>(...args)=>calls.push([method,...args])});
-	Object.assign(renderer,{game:g, sprites:{get:()=>({img:'охота',cw:128,ch:128})},
+	const blocked=new Set();
+	const sprites={get:id=>blocked.has(id)?null:{img:id,cw:128,ch:id==='hunt_earth'?48:128}};
+	Object.assign(renderer,{game:g, sprites,
 		one:{x:[],y:[],id:[],dx:[],st:[],h:[]},ex:[],ey:[],eh:[],eid:[],edx:[],est:[],
 		drawStateOne(){},drawType(){calls.push(['прежний рисунок']);}});
 	function deliver(key){
@@ -402,16 +424,25 @@ test('Охота на экране напарника · выход, превр�
 		const s=g.latest(),i=s.eIdx.get(e.id);
 		if(i!==undefined) renderer.drawElite(ctx,{id:e.id,type:s.e[i+1],x:s.e[i+2],y:s.e[i+3],h:s.e[i+4],st:s.e[i+5],dx:0},tm);
 	}
+	const images=()=>calls.filter(([op])=>op==='drawImage').map(([,img,frame])=>[img,frame]);
 	deliver(true);paint(4.99);assert.equal(calls.length,0);
-	paint(5.1);assert(calls.some(([k,img])=>k==='drawImage' && img==='охота'));
-	const art=renderer.sprites;renderer.sprites={get:()=>null};
-	paint(5.1);assert(calls.some(([k])=>k==='прежний рисунок'));
-	renderer.sprites=art;
-	r.time=5.2;e.glassUntil=6;deliver(false);paint(r.time);
+	const ground=['hunt_earth',index*128], body=['event_journey',(5+index)*128];
+	paint(5);assert.deepEqual(images(),[ground,body]);
+	paint(5.47);assert.deepEqual(images(),[body]);
+	r.time=5.5;e.windT=1;deliver(false);paint(r.time);
+	assert.deepEqual(images(),[ground,body]);
+	assert(!calls.some(([op])=>op==='arc'));
+	blocked.add('hunt_earth');paint(r.time);
+	assert.deepEqual(images(),[['evo_smith_crack',0],body]);
+	blocked.add('event_journey');paint(r.time);
+	assert.deepEqual(images(),[['evo_smith_crack',0]]);
+	assert(calls.some(([op])=>op==='прежний рисунок'));
+	blocked.clear();
+	r.time=5.6;e.glassUntil=6;deliver(false);paint(r.time);
 	assert(calls.some(([k])=>k==='прежний рисунок'));
 	assert(!calls.some(([k])=>k==='drawImage'));
-	r.time=5.3;e.x+=10000;deliver(false);paint(r.time);
+	r.time=5.7;e.x+=10000;deliver(false);paint(r.time);
 	assert(g.latest().slotHunt && !g.latest().eIdx.has(e.id) && !calls.length);
-	r.killEnemy(e,heroes[1]);r.time=5.4;deliver(false);
+	r.killEnemy(e,heroes[1]);r.time=5.8;deliver(false);
 	assert(!g.latest().slotHunt && !g.latest().huntGift);
 });
