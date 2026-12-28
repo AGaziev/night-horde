@@ -355,6 +355,10 @@
 
 	<!-- HUD -->
 	<div id="hud" hidden>
+		<aside id="evolution-panel" aria-label="Эволюция" hidden>
+			<header><b>Эволюция</b><span id="evolution-clock" role="timer"></span></header>
+			<div id="evolution-films"></div>
+		</aside>
 		<div class="hud-xp">
 			<div id="hud-xp-fill"></div>
 			<span id="smithy-gain" hidden></span>
@@ -394,6 +398,7 @@
 			</div>
 			<div class="hud-center">
 				<div id="hud-time" class="hud-time">00:00</div>
+				<div id="evolution-next" class="hud-mode" hidden></div>
 				<div id="hud-mode" class="hud-mode"></div>
 				<div id="hud-horde-boss" class="hud-mode hud-horde-boss" hidden></div>
 				<div id="hud-peak" class="hud-peak" hidden></div>

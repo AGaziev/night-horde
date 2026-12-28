@@ -31,6 +31,10 @@ export class Input {
 				if (e.target.tagName === 'SELECT') stepAltarList(e);
 				return;
 			}
+			if (this.enabled && this.onEvolution?.(e)) {
+				e.preventDefault();
+				return;
+			}
 			const onCard = e.target?.tagName === 'BUTTON' && e.target.classList.contains('card')
 				&& !!e.target.closest?.('#levelup') && !!this.spaceOnCards?.();
 			const onSmithy = this.onSmithy && e.target?.classList?.contains('smithy-action');

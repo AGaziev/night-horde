@@ -1,8 +1,9 @@
 // #672. XP grants personal decisions. The shared clock still drives the v92/v94 fallback.
+import { enableMoments, land, nextMoment, stepMoment } from './evolution-moment.js';
 import { randomUUID } from 'node:crypto';
 import { BASE_MAGNET, MAX_LEVEL } from '../public/shared/content.js';
 import { allowed, dealt, gearOf, options, specs } from '../public/shared/arsenal.js';
-import { EVOLUTION_HANDS, evolutionChoices } from '../public/shared/evolutions.js';
+import { EVOLUTION_HANDS, evolutionCards, evolutionChoices } from '../public/shared/evolutions.js';
 import { VITALS, heartHp } from '../public/shared/forge-vitals.js';
 import { drawBandage, drawLine, moveLine, newVitals, noteVital, passVital, triggerBandage, useBandage } from './forge-vitals.js';
 import { ITEM_STEPS, ITEM_WINDOW, itemOptions } from '../public/shared/forge-items.js';
@@ -79,7 +80,7 @@ function offerLevel(room, h, displayed = null) {
 	if (pending(h) <= 0) return;
 	const bandage = drawBandage(h);
 	if (!displayed) { // T stays inside the same hand
-		h.evoTurn = bandage ? -1 : evolutionTurn(h);
+		h.evoTurn = bandage || h.momentIndex !== undefined ? -1 : evolutionTurn(h);
 		if (h.evoTurn >= 0) h.evoTurns++;
 	}
 	if (h.evoTurn >= 0) moveLine(h);
@@ -88,7 +89,8 @@ function offerLevel(room, h, displayed = null) {
 	// Only accepted choices advance the personal draw. Keep earlier rerolls
 	// private, including a displaced bandage. Resuming resends the same hand.
 	h.forgeShown = displayed ? [...(h.forgeShown ?? []), ...displayed] : [];
-	const cards = options(h.hero, h.smithy.picks, h.forgeSeed, h.forgeRejects, vital, displayed, h.evoTurn, h.forgeShown);
+	const ordinary = h.momentIndex === undefined ? h.smithy.picks : h.smithy.picks.filter(id => !evolutionCards[id]);
+	const cards = options(h.hero, ordinary, h.forgeSeed, h.forgeRejects, vital, displayed, h.evoTurn, h.forgeShown, h.arsenal);
 	h.smithyChoice = { id: randomUUID(), options: cards };
 }
 
@@ -105,6 +107,7 @@ export function initSmithy(room, h) {
 	h.smithyChoice = null;
 	if (clock.forgeLevels) {
 		h.smithy.levels = true;
+		h.momentEntry = room.time;
 		h.smithy.items = [];
 		h.smithy.picks = [];
 		h.evoTurns = 0;
@@ -133,6 +136,7 @@ export function sendSmithy(room, h, reward = null, heal = 0) {
 	room.send(h.pid, {
 		t: 'smithy', ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
 		// `aidSpent` only grows, so a late packet can't put a used bandage back into the HUD.
+		...(h.momentIndex !== undefined ? { flight: h.flight ? { ...h.flight } : null, flightRevision: h.flightRevision ?? 0, nextFlight: nextMoment(room, h) } : {}),
 		...(h.smithy.levels ? { pending: pending(h), rerolls: h.rerolls, aid: h.vitals.aid, aidSpent: h.vitals.spent }
 			: h.smithy.items ? { nextLevel: ITEM_STEPS[room.smithyClock.stage]?.level ?? null, speedBonus: h.forgeGrowth >= 1 } : {}),
 		level: h.level, next: next === null ? null : Math.ceil(next), reward, burstUntil: h.smithyBurst, ...(heal ? { heal } : {}),
@@ -141,6 +145,26 @@ export function sendSmithy(room, h, reward = null, heal = 0) {
 
 export function smithyAction(room, pid, msg) {
 	const h = room.heroes.get(pid), choice = h?.smithyChoice;
+	if (room.state === 'play' && h?.smithy?.levels && !h.offline) {
+		if (msg.t === 'evolution-ready') {
+			if (h.momentIndex !== undefined) return;
+			enableMoments(room, h);
+			if (h.evoTurn >= 0 && choice) offerLevel(room, h);
+			return sendSmithy(room, h);
+		}
+		if (h.flight) {
+			const f = h.flight;
+			if (msg.id !== f.id || room.time >= f.until || !Number.isInteger(msg.i) || !f.options[msg.i]) return;
+			if (msg.t === 'evolution-focus') f.index = msg.i;
+			if (msg.t === 'evolution-pick') {
+				f.index = msg.i;
+				land(room, h);
+				sendSmithy(room, h);
+			}
+			return;
+		}
+	}
+	if (!['smithy', 'smithy-open'].includes(msg.t)) return;
 	if (room.state !== 'play' || !choice || h.offline || msg.id !== choice.id || (choice.until != null && room.time >= choice.until)) return;
 	if (msg.t === 'smithy-open') {
 		if (typeof msg.v !== 'boolean') return;
@@ -168,9 +192,9 @@ export function smithyAction(room, pid, msg) {
 		const id = choice.options[msg.i];
 		if (!allowed(h.arsenal, id, h.hero)) return;
 		passVital(h, id);
-		h.smithy.items.push(...dealt(h.arsenal, id));
+		h.smithy.items.push(...(h.smithy.stage === 0 ? [id] : dealt(h.arsenal, id)));
 		h.smithy.picks.push(id);
-		h.smithy.stage = h.smithy.picks.length;
+		h.smithy.stage++;
 		h.arsenal = gearOf(h.smithy.items);
 		h.forgeRejects = 0;
 		updateGear(room, h); // «Крепкое сердце» fills its own increase, once
@@ -205,7 +229,10 @@ function updateGear(room, h) {
 
 export function smithyTick(room) {
 	const clock = room.smithyClock;
-	if (clock.forgeLevels) return;
+	if (clock.forgeLevels) {
+		for (const h of room.heroes.values()) if (stepMoment(room, h)) sendSmithy(room, h);
+		return;
+	}
 	const now = roundTime(room.time);
 	for (const h of room.heroes.values()) {
 		if (h.smithyChoice && now >= h.smithyChoice.until) {

@@ -883,6 +883,7 @@ export class Game {
 		}
 		const snap = {
 			tm,
+			flights: msg.flights ?? EMPTY,
 			mob: Array.isArray(msg.mob) ? msg.mob : EMPTY,
 			at: now,
 			fin: Array.isArray(msg.fin) && msg.fin.length >= 6 ? msg.fin : null,
@@ -919,6 +920,14 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		if (msg.landingPushes?.length) {
+			snap.landingPaths = new Map();
+			for (const jump of msg.landingPushes) {
+				const path = snap.landingPaths.get(jump[0]) ?? [];
+				path.push(jump);
+				snap.landingPaths.set(jump[0], path);
+			}
+		}
 		this.trackSpearRams(snap, prevTm === null ? null : last);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
 			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
@@ -1040,7 +1049,7 @@ export class Game {
 			}
 			// Snapshots describe an earlier authored position. Comparing them with the current
 			// predicted hero made a healthy, delayed connection repeatedly pull the hero backwards.
-			if (reanchor) {
+			if (reanchor || snap.flights.some(f => f[0] === this.me && f[2] === null)) {
 				this.discardPrediction(mine);
 			} else if (mine[P.st] === 1) {
 				this.local.x = sx; this.local.y = sy; this.pendingPositions.clear();
@@ -1319,7 +1328,7 @@ export class Game {
 	}
 
 	requestDash(input) {
-		if (this.myTrap()) return false; // #208: no dash out of «Капкан»
+		if (this.myTrap() || this.smithy?.flight) return false; // #208: no dash out of «Капкан»
 		// #398: an open offer does not block the dash — in solo it pauses the run (frozen), in a group the run goes on.
 		if (!this.running || !this.mobilityRun || this.frozen || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
 		const v = input.vector(this.ruleset === 'living'), len = Math.hypot(v.x, v.y);
@@ -1427,7 +1436,7 @@ export class Game {
 		// Frozen by the server, or about to be (own offer open in solo): stand still.
 		const stale = now - (this.latest()?.at ?? this.predictionAt) > MAX_PREDICTION_AGE;
 		const unacknowledged = now - this.ackAt > this.ackDelay + MAX_PREDICTION_AGE;
-		const still = this.frozen || this.awaitingSnapshot || stale || (this.offer && this.solo());
+		const still = this.smithy?.flight || this.frozen || this.awaitingSnapshot || stale || (this.offer && this.solo());
 		if (this.running && !still && !this.isDirector()) {
 			const row = this.myRow();
 			const alive = !row || row[P.st] !== 1;
@@ -2700,6 +2709,15 @@ export function lerpEnemy(view, i, out, rows = view.b.e) {
 	const j = a.eIdx.get(rows[i]);
 	const ax = j === undefined ? bx : a.e[j + 2];
 	const ay = j === undefined ? by : a.e[j + 3];
+	const path = b.landingPaths?.get(rows[i]);
+	if (path && a !== b && j !== undefined) {
+		let x = ax, y = ay, at = a.tm;
+		for (const [, hit, oldX, oldY, newX, newY] of path) {
+			if (view.tm < hit) return positionBetween(out, x, y, oldX, oldY, at, hit, view.tm);
+			x = newX; y = newY; at = hit;
+		}
+		return positionBetween(out, x, y, bx, by, at, b.tm, view.tm);
+	}
 	if (Math.abs(bx - ax) + Math.abs(by - ay) > Math.max(TELEPORT_DIST, TELEPORT_SPEED * (b.tm - a.tm))) {
 		// Respawned on a new ring or reappeared after leaving the view: no slide across the map.
 		out.x = bx;
@@ -2772,4 +2790,12 @@ function jagged(x1, y1, x2, y2) {
 	}
 	pts.push(x2, y2);
 	return pts;
+}
+
+function positionBetween(out, x, y, bx, by, start, end, now) {
+	const t = end > start ? Math.min(1, Math.max(0, (now - start) / (end - start))) : 1;
+	out.x = x + (bx - x) * t;
+	out.y = y + (by - y) * t;
+	out.dx = bx - x;
+	return out;
 }

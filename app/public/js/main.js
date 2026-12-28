@@ -35,6 +35,7 @@ import { setupEvolutionReels } from './evolution-reels.js';
 import { setupSandbox } from './sandbox.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
+import { EvolutionPanel } from './evolution-moment.js';
 import { SmithyUI } from './smithy.js';
 import { SMITHY_CURSED_WIN } from '/shared/smithy.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
@@ -77,6 +78,8 @@ const input = new Input(canvas, $('joystick'));
 const sound = new Sound();
 game.sound = sound;
 ui.smithy = new SmithyUI({ game, net, sound });
+ui.smithy.evolution = new EvolutionPanel(document, msg => net.send(msg));
+input.onEvolution = event => !chat.isOpen() && !game.menuPause && ui.smithy.evolution.key(event);
 const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
 // #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
@@ -579,6 +582,10 @@ net.on('start', (msg) => {
 	goGame();
 	shop.setSmithy(!!game.smithy, game.forgeItems);
 	ui.smithy.start();
+	if (game.forgeLevels && !sandbox.active) {
+		ui.smithy.evolution.prepare(game.meta(game.me).hero);
+		net.send({ t: 'evolution-ready' });
+	}
 	input.onSmithy = sandbox.active ? action => !chat.isOpen() && sandbox.key(action) : game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
 	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
 	ui.hud.classList.toggle('horde', horde);

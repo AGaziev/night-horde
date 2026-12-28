@@ -4,7 +4,7 @@
 // need no network, and a sheet that failed to load is requested again a few times.
 import { FALLBACK_SPRITES } from './fallback-sprites.js';
 
-const optional = id => id.startsWith('blade_') || id.startsWith('hat_');
+const optional = id => id.startsWith('blade_') || id.startsWith('hat_') || id.startsWith('evolution_');
 const BASE = '/sprites/';
 // #125: pauses before the repeated requests of a missing manifest or sheet; after the last one the silhouette stays.
 export const RETRY_MS = [1500, 4000, 9000];
@@ -222,7 +222,7 @@ export class Sprites {
 		const frames = Math.max(1, m.frames | 0);
 		// Silhouettes are drawn with clean cell edges; only atlas sheets carry slicing slivers.
 		// #181: pre-checked clear margins, radial strips never face left. Avoid a 26 MiB mirror pair.
-		const radial = id.startsWith('blade_') || id.startsWith('evo_smith_ring') || id === 'item_smoke' || id === 'item_horn';
+		const radial = id === 'evolution_earth' || id.startsWith('blade_') || id.startsWith('evo_smith_ring') || id === 'item_smoke' || id === 'item_horn';
 		const clean = !radial && frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
 		const box = mask ? opaqueBox(clean, cw, ch, frames - 1) : null;
 		const img = await bitmap(clean);

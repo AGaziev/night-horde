@@ -8,7 +8,7 @@ import { LINES, PARTY_LINES, VITALS, bandageHp } from '../public/shared/forge-vi
 // moved: the hand that takes a line over from an evolution. aid: bandages in store.
 export const newVitals = () => ({ passed: {}, aidHand: -Infinity, moved: 0, aid: 0, spent: 0, shown: {}, healed: 0 });
 
-const handNo = h => h.smithy.picks.length + 1;
+const handNo = h => (h.momentIndex === undefined ? h.smithy.picks.length : h.smithy.stage) + 1;
 const rank = (h, id) => h.arsenal?.[id] ?? 0;
 
 // At most one card, and never from Math.random: the choice must not move the next enemy or drop roll.

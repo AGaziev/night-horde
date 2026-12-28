@@ -16,7 +16,7 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE, GEM_EMERGE_TIME } from './game.js';
 import { drawRamSpear, drawRamTurf, ramPose } from './evo-spearmaiden.js';
-import { stamp } from './evo-sprites.js';
+import { drawEvolutionLanding, stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
@@ -135,7 +135,7 @@ const ARROW_OBSTACLES = '#snd, .hud-left > *, #hud-support, #chat-toggle, #hud-m
 // Kept clear too while there is room; given up first on a crowded screen (they pass or only hold text).
 const ARROW_SOFT = '#toasts > *';
 // #695: the rest of the HUD, for the pointers that keep to the line of their target (edge-pointers.js).
-const ARROW_PANELS = '.hud-center > *, #hud-allies, #hud-pause, #hud-caravan, .hud-challenge > *, #hud-spectate, #smithy-dock, #chat-panel, #snd-panel';
+const ARROW_PANELS = '.hud-center > *, #hud-allies, #hud-pause, #hud-caravan, .hud-challenge > *, #hud-spectate, #smithy-dock, #evolution-panel, #chat-panel, #snd-panel';
 const ARROW_SIZE = 15, ARROW_SIZE_DOWN = 20; // обычные указатели у края экрана
 const ARROW_PULSE = 0.15;
 // От центра SVG до дальнего угла стрелки, включая круглую обводку толщиной 2 px.
@@ -145,6 +145,8 @@ const ARROW_STEP = 2; // px between the spots tried along the edges (the gaps in
 const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target's bearing from the screen centre
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
+const AIR_POSE = { knight: [0, 64, 30], witch: [1, 62, 33], ranger: [2, 67, 29], herald: [3, 63, 26],
+	smith: [4, 65, 26], stormcaller: [5, 68, 29], alchemist: [6, 62, 29], spearmaiden: [7, 63, 35] };
 const HERO_FOOT = 14 * 0.95;
 const ENTRANCE_HERO_ZOOM = 0.78;
 const SIGN_SCALE = 0.7; // the board over a fallen hero is bigger than life: it is read from across the fight
@@ -425,6 +427,7 @@ export class Renderer {
 				this.drawPlacedWeapons(ctx, game, now);
 				drawWeapons(ctx, this, game, now, 'ground');
 			}
+			drawEvolutionLanding(ctx, this.sprites, view.b.flights, tm);
 			this.drawEventGround(ctx, game, now);
 			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
@@ -4685,19 +4688,32 @@ export class Renderer {
 				fy = ra[P.fy] + (row[P.fy] - ra[P.fy]) * t;
 			}
 			const moving = (!ownLayer || me) && this.heroMoving(pid, x, y);
-			const ram = !down && ramPose(game, pid);
+			const flight = b.flights?.find(f => f[0] === pid && game.view.tm >= f[1] && (f[2] === null || game.view.tm < f[2]));
+			const age = flight ? game.view.tm - flight[1] : 0;
+			const lift = flight ? Math.min(1, age / .24) * (43 + 2 * Math.sin(age * 3)) : 0;
+			const ram = !down && !flight && ramPose(game, pid);
 			const pose = ram && this.sprites.ready && this.sprites.tinted('ram_thrust', meta.color);
 			const sprite = pose || (this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null);
 			if (down) {
 				if (!atFeet || ownLayer) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			} else {
-				if (!living && meta.hero === 'witch' && !row[P.arsenal]?.[8]) this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
+				if (!flight && !living && meta.hero === 'witch' && !row[P.arsenal]?.[8]) this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
 				// Aim the sprite and marker without changing movement or dash direction.
 				const ux = ram ? ram.ux : me && aim ? aim.x : (living && fy ? fx : fx || 1);
 				const uy = ram ? ram.uy : me && aim ? aim.y : fy || 0;
 				const look = this.heroSkins?.size ? this.heroSkins.get(pid) : null;
 				if (ram) drawRamSpear(ctx, this, game, ram, x, y, me);
-				if (pose) {
+				if (flight) {
+					const plume = this.sprites.get('evolution_lift') ?? this.sprites.get('evo_smith_flame');
+					stamp(ctx, plume, 0, x, y + 10 - lift / 2, 34, 20 + lift);
+					const airborne = this.sprites.tinted?.('evolution_heroes', meta.color);
+					const [frame, eyeX, eyeY] = AIR_POSE[meta.hero];
+					if (airborne || sprite) this.drawHeroSprite(ctx, airborne || sprite, x, y, meta.color, ux, uy, now, me, false, pid, meta, false, airborne ? frame : 1, lift);
+					else drawHero(ctx, x, y - lift, meta.hero, meta.color, ux, uy, now, me);
+					const side = ux < -.2 ? -1 : 1;
+					const beams = this.sprites.get('evolution_eyes') ?? this.sprites.get('evo_stormcaller_spark');
+					stamp(ctx, beams, 0, x + side * (19 + (eyeX - 48) * ART), y - lift + HERO_FOOT + (eyeY - 90) * ART, 40, 9, 1, side < 0 ? Math.PI : 0);
+				} else if (pose) {
 					const frame = game.view.tm - ram.start > .18 ? 1 : 0;
 					this.drawHeroSprite(ctx, pose, x, y, meta.color, ux, uy, now, me, moving, pid, meta, false, frame);
 				} else if (look && sprite) {
@@ -4738,6 +4754,7 @@ export class Renderer {
 			// Keep the normal height. Leave the halo point clear, with the name beside it.
 			const look = down ? null : this.heroSkins?.get(pid); // #687 above a grown or flying hero
 			let ny = sprite && !down ? y - 40 - (look?.name ?? 53 * Math.max(0, (look?.scale ?? 1) - 1)) : y - (down && this.sprites.get('down_sign') ? NAME_FALLEN : 34);
+			ny -= lift;
 			if (!down && fallen.length) {
 				for (const other of fallen) {
 					const p = game.playerPos(other[P.pid], this.tmp);
@@ -4888,7 +4905,7 @@ export class Renderer {
 		}
 	}
 
-	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true, frame = null) {
+	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true, frame = null, lift = 0) {
 		const r = 14;
 		ctx.fillStyle = 'rgba(0,0,0,0.38)';
 		ctx.beginPath();
@@ -4907,6 +4924,7 @@ export class Renderer {
 			ctx.lineWidth = 2;
 			ctx.stroke();
 		}
+		y -= lift;
 		const len = Math.hypot(fx, fy) || 1;
 		const ux = fx / len, uy = fy / len;
 		if (marker) {

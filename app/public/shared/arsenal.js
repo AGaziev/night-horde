@@ -463,9 +463,8 @@ function allowed(b, id, hero = null) {
 // and the random stream stay intact, including on rerolls. `picks` are the taken cards, not the ranks.
 // `turn` is the evolution due in this hand. By default nobody is waiting in the queue.
 function options(hero, picks, seed, rejects = 0, vital = null, displayed = null,
-	turn = vital ? -1 : EVOLUTION_HANDS.indexOf(picks.length + 1), shown = []) {
-	const b = gearOf(bagOf(picks)),
-		n = picks.length;
+	turn = vital ? -1 : EVOLUTION_HANDS.indexOf(picks.length + 1), shown = [], b = gearOf(bagOf(picks))) {
+	const n = picks.length;
 	if (!n && !rejects) return origins.slice();
 	const pool = Object.keys(common).filter(id => common[id][1] < 5 && allowed(b, id));
 	// Low health can replace an evolution with a bandage. A reroll must avoid

@@ -200,7 +200,7 @@ const ranked = (name, n) => n > 1 ? name + ' ×' + n : name;
 function vitalRules() {
 	const B = VITALS.bandage;
 	return [
-		el('p', '', 'В каждой пятой тройке может появиться одна карта «Стойкости». Если там эволюция, «Стойкость» придёт следом. Возьмёте её, и оружие на этом уровне не усилится.'),
+		el('p', '', 'В каждой пятой тройке может появиться одна карта «Стойкости». Возьмёте её, и оружие на этом уровне не усилится.'),
 		el('p', '', 'Карта открывает линию целиком, оба ранга сразу. За забег можно взять ' + VITALS.lines + ' линии, вторая закроет остальные. Если отказаться от карты или сменить тройку, эта линия пропустит следующий показ.'),
 		el('p', '', '«Перевязка» не занимает линию. Она может прийти с ' + B.from + '-й тройки, если здоровья меньше половины. Лечит дважды, взять её можно один раз. Клавиша T её не вызывает. Если отказаться, она пропустит ' + B.pause + ' тройки.'),
 	];
@@ -225,7 +225,7 @@ function levelBook(hero) {
 		el('span', '', 'Одно оружие на весь забег. Каждый новый уровень даёт личный выбор.'));
 	const lines = [header,
 		...(styles[hero] ? [el('p', '', styles[hero].attack)] : []),
-		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3, даже лёжа. Тройка с эволюцией открывается через секунду, чтобы её не взяли случайно. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
+		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3, даже лёжа. В Обеде эволюции приходят в 1:00, 3:00, 5:00 и 7:00. Ночью — в 1:30, 4:30, 7:30 и 10:30. В воздухе у вас десять секунд на выбор приёма. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
 		el('p', '', 'В одиночку R ставит бой на паузу для чтения. В отряде бой продолжается. Нажмите «Сборка» под здоровьем, чтобы посмотреть предметы.'),
 		el('p', '', 'Можно взять два приёма из трёх и две находки из тройки «Петарда, Иней, Репей». Повтор улучшает уже взятый предмет.'),
 		el('p', '', 'Многие карты приносят напарника: ещё одно свойство, которого у вас нет. Оно написано на карте после плюса. Если напарник уже есть, карта даёт сразу два своих ранга. Связка с одним рангом усиливает свою основу, личная переделка приносит «Заточку». Самая первая карта и эволюции приходят одни. Ниже описан первый ранг каждой карты.'),
@@ -435,6 +435,7 @@ export class SmithyUI {
 	}
 
 	stop() {
+		this.evolution?.reset();
 		this.pending = this.optionId = this.vital = null;
 		this.uncover();
 		this.updatePauseButton(false);
@@ -467,6 +468,7 @@ export class SmithyUI {
 		const prev = this.game.smithy;
 		if (!prev || Array.isArray(msg.items) !== !!this.game.forgeItems) return;
 		if (!!msg.levels !== !!this.game.forgeLevels) return;
+		if ((msg.flightRevision ?? 0) < (prev.flightRevision ?? 0)) return;
 		if (!Number.isFinite(msg.tm) || msg.tm < prev.tm || msg.stage < prev.stage) return;
 		// During a reading pause several hands can have identical timestamps.
 		if (msg.levels && (msg.level < prev.level || msg.rerolls > prev.rerolls || (msg.aidSpent ?? 0) < (prev.aidSpent ?? 0))) return;
@@ -476,7 +478,7 @@ export class SmithyUI {
 		if (msg.items && msg.stage === prev.stage && prev.choice && !msg.choice) return;
 		this.game.smithy = msg;
 		if (this.pending?.id !== msg.choice?.id) this.pending = null;
-		const headKey = msg.levels ? msg.stage + '/' + (msg.aid ?? 0) : msg.items
+		const headKey = msg.levels ? msg.stage + '/' + msg.items.length + '/' + (msg.aid ?? 0) : msg.items
 			? [msg.stage, ...msg.items, msg.level, msg.next, msg.nextLevel, !!msg.choice].join('/')
 			: [msg.stage, ...msg.pair, msg.technique, msg.temper, msg.mastery, ...msg.gear, Math.ceil(msg.next)].join('/');
 		if (headKey !== this.headKey) {
@@ -640,6 +642,12 @@ export class SmithyUI {
 			meter.hidden = !burst;
 			if (burst) meter.textContent = BONUSES.burst + ' · ' + burst + ' с' + (this.heal ? healing(build, this.heal) : '');
 			else this.heal = 0;
+		}
+		this.evolution?.sync(build, now);
+		if (build.flight) {
+			this.panel.hidden = true;
+			this.pending = null;
+			return;
 		}
 		if (!c || (!build.levels && now >= c.until)) {
 			if (!this.panel.hidden) {
