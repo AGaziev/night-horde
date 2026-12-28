@@ -3,10 +3,10 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { Room } from './game.js';
 import { Input } from '../public/js/input.js';
-import { HEROES } from '../public/shared/content.js';
+import { ALTAR_DEALS, HEROES, TICK_HZ } from '../public/shared/content.js';
 import { EVOLUTION, evolutionCards } from '../public/shared/evolutions.js';
 import { evolutionBriefs } from '../public/shared/card-brief.js';
-import { GUARD, gearOf, getName, specs, cardInfo } from '../public/shared/arsenal.js';
+import { GUARD, allowed, gearOf, getName, specs, cardInfo } from '../public/shared/arsenal.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
@@ -75,6 +75,95 @@ function scene(t, startMsg = start) {
 	const key = (code, flags = {}) => events.keydown({ code, preventDefault() {}, ...flags });
 	return { hud, game, get, sent, sounds, input, key, clock };
 }
+
+test('Подпись награды совпадает с уроном копья, в том числе при предельном ранге карты', t => {
+	const { hud, get, sounds } = scene(t);
+	const room = new Room('GAIN', (pid, msg) => {
+		if (pid === 1 && msg?.t === 'smithy') hud.receive(structuredClone(msg));
+	}, { smithy: true, forgeItems: true, forgeLevels: true });
+	room.addPlayer(1, '1', 'spearmaiden');
+	assert.ok(room.start());
+	const h = room.heroes.get(1);
+	h.smithy.items = Array(6).fill('grip');
+	h.arsenal = gearOf(h.smithy.items);
+	assert.equal(allowed(h.arsenal, 'grip', h.hero), false);
+	room.time = 10;
+	const foe = room.spawnEnemy('ghoul', [h], 1, [h.x + 55, h.y]);
+	foe.hp = foe.maxHp = 10000;
+	const strike = () => {
+		room.rebuildGrid();
+		const weapon = h.weapons.get(h.startWeapon);
+		weapon.t = 0;
+		const before = foe.hp, dt = 1 / TICK_HZ;
+		room.updateWeapon(h, h.startWeapon, weapon, dt);
+		for (let i = 0; i < 7; i++) room.updateProjectiles(dt);
+		return before - foe.hp;
+	};
+	const initial = strike(), gain = get('smithy-gain');
+	assert.ok(initial > 0);
+	let base = 1, banner = 1;
+	const check = (label, temporary = 1) => {
+		assert.equal(gain.hidden, false);
+		assert.equal(gain.textContent, label);
+		const [, percent, multiplier] = label.match(/\+(\d+)%(?: · Знамя ×([\d,]+))?$/u);
+		base += Number(percent) / 100;
+		if (multiplier) banner = Number(multiplier.replace(',', '.'));
+		assert.ok(Math.abs(strike() / initial - base * banner * temporary) < 1e-8, label);
+	};
+	for (let i = 0; i < 3; i++) {
+		room.grantOffer(h);
+		check('Сундук · базовый урон +12%');
+	}
+	const post = { killed: 1, total: 2, id: 0 };
+	room.outposts = { status: 'active', target: 1, posts: [post] };
+	const guard = { outpost: post };
+	room.guardKilled(guard);
+	check('Аванпосты · базовый урон +24% · Знамя ×1,25');
+	assert.ok(Math.abs(strike() / initial - 2) < 1e-8);
+	room.legendaryReforge(h, 'caravan');
+	check('Караван · базовый урон +24%');
+	const deal = ALTAR_DEALS[0];
+	room.events.deal(h, deal);
+	check('Алтарь · базовый урон +12%', deal.dmgMul);
+
+	// Уровень и отдельный сундук сети дают опыт. Повторный учёт охраны ничего не выдаёт.
+	const before = sounds.length;
+	room.time += deal.dur;
+	room.addXp(h, room.xpNeed(h));
+	assert.equal(gain.hidden, true);
+	assert.ok(room.openOutpostChest(post));
+	room.guardKilled(guard);
+	room.resync(1);
+	assert.deepEqual(sounds.slice(before), ['level']);
+	assert.equal(gain.hidden, true);
+	assert.ok(Math.abs(strike() / initial - base * banner) < 1e-8);
+});
+
+for (const size of [2, 4]) test(`Общий сундук показывает прибавку всем ${size} участникам, включая лежащего`, t => {
+	const { game, hud, get } = scene(t);
+	const rewards = new Map();
+	const room = new Room('TEAM', (pid, msg) => {
+		if (msg?.t === 'smithy' && msg.reward === 'chest') rewards.set(pid, msg);
+	}, { smithy: true, forgeItems: true, forgeLevels: true });
+	for (let pid = 1; pid <= size; pid++) room.addPlayer(pid, String(pid), 'spearmaiden');
+	assert.ok(room.start());
+	const heroes = [...room.heroes.values()], opener = heroes[0];
+	room.downHero(heroes.at(-1), 'swarm');
+	room.dropItem('chest', opener.x, opener.y);
+	room.updateItems(1 / TICK_HZ, heroes.filter(h => !h.st));
+	const snap = room.snapshot();
+	for (const h of heroes) {
+		game.me = h.pid;
+		game.begin(room.startMsg());
+		hud.start();
+		game.onSnapshot(snap);
+		assert.equal(game.isAlive(), h.pid !== size);
+		hud.receive(rewards.get(h.pid));
+		assert.equal(get('smithy-gain').hidden, false);
+		assert.equal(get('smithy-gain').textContent, 'Сундук · базовый урон +12%');
+		assert.equal(h.mods.dmgMul, 1.12);
+	}
+});
 
 test('#672: the same bottom hand survives 57 queued levels and elapsed time, preserving focus and input', t => {
 	const { hud, game, get, sent, key, input } = scene(t);

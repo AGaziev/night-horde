@@ -8,7 +8,7 @@ import { VITALS, heartHp } from '../public/shared/forge-vitals.js';
 import { drawBandage, drawLine, moveLine, newVitals, noteVital, passVital, triggerBandage, useBandage } from './forge-vitals.js';
 import { ITEM_STEPS, ITEM_WINDOW, itemOptions } from '../public/shared/forge-items.js';
 import {
-	SMITHY_STEPS, SMITHY_WINDOW, SMITHY_GEAR, createSmithy, smithyBuild, smithyOptions, applySmithy,
+	SMITHY_STEPS, SMITHY_WINDOW, SMITHY_GEAR, createSmithy, smithyBuild, smithyOptions, applySmithy, smithyRewardDamage,
 } from '../public/shared/smithy.js';
 
 const RECOMMENDED = {
@@ -17,7 +17,6 @@ const RECOMMENDED = {
 };
 const FINDS = Object.keys(SMITHY_GEAR);
 const roundTime = t => Math.round(t * 1000) / 1000;
-const REWARD_POWER = { chest: .12, altar: .12, caravan: .24, outposts: .24 };
 
 export function smithyClock(mode, forgeItems = false, forgeLevels = false) {
 	return { scale: mode === 'night' ? 1.5 : 1, stage: 0, gear: 0, level: 1, until: 0, eliteChests: 0, forgeItems, forgeLevels: forgeItems && forgeLevels };
@@ -99,9 +98,9 @@ export function initSmithy(room, h) {
 	h.smithy = createSmithy();
 	h.smithyRewards = [];
 	h.victoryBanner = room.outposts?.status === 'won';
-	h.smithyPower = (room.bossChests + clock.eliteChests) * REWARD_POWER.chest
-		+ (room.caravan?.status === 'claimed' ? REWARD_POWER.caravan : 0)
-		+ (h.victoryBanner ? REWARD_POWER.outposts : 0);
+	h.smithyPower = (room.bossChests + clock.eliteChests) * smithyRewardDamage('chest')
+		+ (room.caravan?.status === 'claimed' ? smithyRewardDamage('caravan') : 0)
+		+ (h.victoryBanner ? smithyRewardDamage('outposts') : 0);
 	h.smithyBurst = 0;
 	h.smithyKills = 0;
 	h.smithyChoice = null;
@@ -296,7 +295,7 @@ export function smithyReward(room, h, source) {
 			}
 		}
 	} else {
-		h.smithyPower += REWARD_POWER[source];
+		h.smithyPower += smithyRewardDamage(source);
 	}
 	room.recalcMods(h);
 	sendSmithy(room, h, source, heal);

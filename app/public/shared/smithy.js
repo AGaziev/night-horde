@@ -7,6 +7,10 @@ export const SMITHY_STEPS = [
 	{ from: 385, by: 405, level: 35 },
 ];
 export const SMITHY_WINDOW = 12;
+export const VICTORY_BANNER_DAMAGE = 1.25;
+export function smithyRewardDamage(source) {
+	return source === 'outposts' || source === 'caravan' ? 0.24 : 0.12;
+}
 export const SMITHY_PROPERTIES = ['prism', 'sickle', 'frost', 'bomb'];
 export const SMITHY_NAMES = {
 	prism: 'Призма', sickle: 'Серп', frost: 'Иней', bomb: 'Петарда',
