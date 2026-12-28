@@ -28,7 +28,7 @@ export const TEMPLATES = Object.freeze([
 		(n) => `Набей ${n} врагов за день`, (f) => f.kills),
 	T('arsenal', 'run', { lunch: 4, night: 5 }, 0.91, ['portal', 'personal'], 'weapons',
 		(n) => `Собери ${n} оружия в одном забеге`, (f) => f.smithy ?? f.weapons),
-	T('duo', 'run', { lunch: 1, night: 1 }, 0.8, ['personal'], 'weapons',
+	T('duo', 'run', { lunch: 1, night: 1 }, 0.8, ['personal'], 'duos',
 		() => 'Собери любую связку', (f) => (f.smithy >= 2 ? 1 : f.duos)),
 	T('awards', 'day', { lunch: 3, night: 3 }, 0.88, ['portal', 'personal'], 'awards',
 		(n) => `Получи ${n} награды на итогах за день`, (f) => f.awards),
@@ -38,8 +38,6 @@ export const TEMPLATES = Object.freeze([
 		(n) => `Подними союзников ${n} раза за день`, (f) => f.revives),
 	T('daily', 'run', { lunch: 1, night: 1 }, 0.95, ['personal'], 'daily',
 		() => 'Сыграй «Испытание дня»', (f) => (f.daily ? 1 : 0)),
-	T('gain', 'day', { lunch: 12, night: 12 }, 0.95, ['personal'], 'level',
-		(n) => `Набери ${n} уровней героя за день`, (f) => Math.max(0, f.lvl - 1)),
 	// «Про твоё»: the hero X the player picked in ≥ 30 % of the last 10 runs.
 	T('h_survive', 'run', { lunch: 240, night: 360 }, 0.95, ['mine'], 'present',
 		(n, h) => `${heroBy(h)} продержись ${clock(n)}`, (f, s) => (f.hero === s.hero ? f.present : 0)),
@@ -47,10 +45,8 @@ export const TEMPLATES = Object.freeze([
 		(n, h) => `${heroBy(h)} убей босса`, (f, s) => (f.hero === s.hero ? f.bosses : 0)),
 	T('h_kills', 'day', { lunch: 800, night: 1200 }, 0.9, ['mine'], 'kills',
 		(n, h) => `${heroBy(h)} набей ${n} врагов за день`, (f, s) => (f.hero === s.hero ? f.kills : 0)),
-	T('h_weapon', 'run', { lunch: 4, night: 5 }, 0.9, [], 'level',
+	T('h_weapon', 'run', { lunch: 4, night: 5 }, 0.9, ['mine'], 'level',
 		(n, h) => `${heroBy(h)} подними «${startWeaponName(h)}» до ${n} уровня`, (f, s) => (f.hero === s.hero ? f.startLvl : 0)),
-	T('h_cards', 'run', { lunch: 5, night: 5 }, 0.9, ['mine'], 'weapons',
-		(n, h) => `${heroBy(h)} собери ${n} видов оружия за забег`, (f, s) => f.hero === s.hero ? f.smithy ?? f.weapons : 0),
 	T('h_knives', 'day', { lunch: 150, night: 250 }, 0.88, ['mine'], 'knives',
 		(n) => `Следопытом: ${n} убийств Ножами за день`, (f, s) => (f.hero === s.hero ? f.knifeKills : f.smithy >= 2 ? f.smithyKills : 0)),
 ]);
@@ -134,38 +130,19 @@ function slotOf(t, where, hero = null, mode = 'lunch') {
 }
 
 // What may stand in a personal place for this player (decision §3.2–§3.4).
-function* recentTaskSets(w, day) {
-	const days = (w.past ?? []).filter(([d]) => d !== day).slice(-3);
-	// Если выбор исчерпан, возвращаем задания начиная с самого давнего дня.
-	for (let i = 0; i <= days.length; i++) yield new Set(days.slice(i).flatMap(([, ks]) => ks));
-}
-function withinDailyInterval(issued, day) {
-	return !!issued && issued !== day && dayMs(day) - dayMs(issued) < 7 * 864e5;
-}
-function dailyAllowed(w, day) {
-	if (withinDailyInterval(w.lastDailyIssue, day) || withinDailyInterval(w.possibleDailyIssue, day)) return false;
-	if ((w.hist?.length ?? 0) < 3) return false;
-	return !(w.past ?? []).some(([d, ks]) => d < day && dayMs(day) - dayMs(d) < 7 * 864e5 && ks.includes('daily'));
-}
-// До следующей игры или замены у профиля одна возможная дата испытания.
-// Поэтому даже два просмотра с перерывом в несколько недель не повторят его.
-function canIssueDaily(w, day, seed) {
-	const previous = w.past?.findLast(([d]) => d < day);
-	if (!previous || previous[1].includes('daily') || !dailyAllowed(w, day)) return false;
-	const today = dayMs(day);
-	return today - dayMs(previous[0]) <= 7 * 864e5
-		&& new Date(today).getUTCDay() === 1 + hashSeed(seed) % 5;
-}
-
-function personalPool(w, day, seed, exclude, recent) {
+function personalPool(w, day, exclude) {
 	const hist = w.hist ?? [];
+	const newbie = hist.length < 3;
+	const recent = new Set((w.past ?? []).filter(([d]) => d !== day).slice(-3).flatMap(([, ks]) => ks));
+	const dailyRecent = (w.past ?? []).filter(([d]) => d !== day && dayMs(day) - dayMs(d) < 7 * 864e5).some(([, ks]) => ks.includes('daily'));
 	return TEMPLATES.filter((t) => t.where.includes('personal') && !exclude.has(t.group) && !recent.has(t.k)
-		&& !(t.k === 'revives' && (hist.length < 3 || squadShare(hist) < 0.5))
-		&& (t.k !== 'daily' || canIssueDaily(w, day, seed)));
+		&& !(t.k === 'revives' && (newbie || squadShare(hist) < 0.5))
+		&& !(t.k === 'daily' && (newbie || dailyRecent)));
 }
-function minePool(hero, exclude, recent) {
+function minePool(w, day, hero, exclude) {
+	const recent = new Set((w.past ?? []).filter(([d]) => d !== day).slice(-3).flatMap(([, ks]) => ks));
 	return TEMPLATES.filter((t) => t.where.includes('mine') && !exclude.has(t.group) && !recent.has(t.k)
-		&& !(t.k === 'h_knives' && hero !== 'ranger'));
+		&& !(t.k === 'h_knives' && hero !== 'ranger') && !(t.k === 'h_weapon' && !(isHero(hero) && WEAPONS[HEROES[hero].weapon])));
 }
 
 // The portal task of a day: the same for everyone of the portal (seed = the date only).
@@ -182,82 +159,30 @@ export function makeBoard(w, day, seed, swap = 0) {
 	const hero = mineHero(w.hist);
 	const rnd = seeded(`${seed}:${day}:${swap}`);
 	const used = new Set([portal.group]);
-	for (const recent of recentTaskSets(w, day)) {
-		const second = shuffled(personalPool(w, day, seed, used, recent), rnd);
-		for (const a of second) {
-			const ex = new Set([portal.group, a.group]);
-			const pool = hero ? minePool(hero, ex, recent) : personalPool(w, day, seed, ex, recent);
-			const b = shuffled(pool, rnd).find((t) => portal.p2 * a.p2 * t.p2 >= BOARD_TARGET);
-			if (b) return [slotOf(portal, 'portal', null, mode), slotOf(a, 'personal', null, mode), slotOf(b, hero ? 'mine' : 'personal', hero, mode)];
-		}
+	const second = shuffled(personalPool(w, day, used), rnd);
+	for (const a of second) {
+		const ex = new Set([portal.group, a.group]);
+		const third = hero ? shuffled(minePool(w, day, hero, ex), rnd) : shuffled(personalPool(w, day, ex).filter((t) => t.k !== a.k), rnd);
+		const b = third.find((t) => portal.p2 * a.p2 * t.p2 >= BOARD_TARGET);
+		if (b) return [slotOf(portal, 'portal', null, mode), slotOf(a, 'personal', null, mode), slotOf(b, hero ? 'mine' : 'personal', hero, mode)];
 	}
-	throw new Error('В таблице будников нет подходящей пары');
+	// Fallback (every pair too hard — not expected with the table): the easiest neutral tasks.
+	const easy = TEMPLATES.filter((t) => t.where.includes('personal') && t.group !== portal.group).sort((x, y) => y.p2 - x.p2);
+	return [slotOf(portal, 'portal', null, mode), slotOf(easy[0], 'personal', null, mode), slotOf(easy.find((t) => t.group !== easy[0].group), 'personal', null, mode)];
 }
 
 export const emptyBud = () => ({ bud: null, rest: 0, last: null, hist: [], past: [], seals: 0 });
 
-function rememberBoard(w, replaced) {
-	const { day, slots } = w.bud;
-	const keys = slots.slice(1).map((s) => s.k);
-	if (replaced) keys.push(replaced);
-	const previous = w.past?.find(([d]) => d === day)?.[1] ?? [];
-	const issued = [...new Set([...keys, ...previous])];
-	w.past = [...(w.past ?? []).filter(([d]) => d !== day), [day, issued]].slice(-7);
-}
-
-// Утреннюю доску сохраняем. Меняется только открытая карточка со старым условием.
-function upgradeBoard(w, seed) {
-	const b = w.bud;
-	// Сначала место героя: на старой доске могли стоять оба задания.
-	for (const i of [2, 1]) {
-		const s = b.slots[i];
-		if (s.done) continue;
-		if (s.k !== 'h_weapon' && !(s.k === 'daily' && !dailyAllowed(w, b.day))) continue;
-		let next = budTemplate(s.k === 'daily' ? 'gain' : 'h_cards');
-		const groups = new Set(b.slots.filter((_, j) => i !== j).map((slot) => budTemplate(slot.k).group));
-		if (s.k === 'daily' && withinDailyInterval(w.lastDailyIssue, b.day)) {
-			// Берём условие новой Лавки на это место, оставляя старую замену и прогресс соседей.
-			const candidate = budTemplate(makeBoard(w, b.day, seed)[i].k);
-			if (candidate.where.includes(s.where)) next = candidate;
-		}
-		if (groups.has(next.group)) {
-			const pool = s.where === 'mine' ? minePool(s.hero, groups, new Set()) : personalPool(w, b.day, seed, groups, new Set());
-			next = pool.sort((a, b) => b.p2 - a.p2)[0];
-		}
-		b.slots[i] = slotOf(next, s.where, s.hero, mainMode(w.hist));
-		rememberBoard(w, s.k);
-	}
-	return b;
-}
-
-// Фиксируем доску по истории до забега или замены. Просмотр получает копию через boardForDay.
+// The board of today exists (created on the first look of a weekday): `rest` grows by the weekdays missed since the last
+// day a task was closed (up to 2). On a weekend there is no board.
 export function ensureBoard(w, day, seed) {
 	if (!isWeekday(day)) return null;
-	if (w.bud?.day === day) return upgradeBoard(w, seed);
+	if (w.bud?.day === day) return w.bud;
 	// `rest` is kept as of the last active day; today's rest adds the weekdays missed since then (not stored twice).
 	const restNow = Math.min(REST_MAX, (w.rest ?? 0) + (w.last ? weekdaysBetween(w.last, day) : 0));
 	w.bud = { day, rested: restNow > 0, restNow, swap: 0, slots: makeBoard(w, day, seed) };
-	rememberBoard(w);
+	w.past = [...(w.past ?? []).filter(([d]) => d !== day), [day, w.bud.slots.slice(1).map((s) => s.k)]].slice(-7);
 	return w.bud;
-}
-
-// Доска для показа или ещё не подтверждённой замены. Миграция меняет места
-// в массиве slots, а историю выдачи rememberBoard всегда собирает заново.
-export function boardForDay(w, day, seed) {
-	const view = { ...w };
-	if (w.bud?.day === day) view.bud = { ...w.bud, slots: [...w.bud.slots] };
-	view.bud = ensureBoard(view, day, seed);
-	return view;
-}
-
-export function swapToday(w, i, day, seed) {
-	const view = boardForDay(w, day, seed);
-	const result = swapSlot(view, i, day, seed);
-	if (result.ok) {
-		w.bud = view.bud;
-		w.past = view.past;
-	}
-	return result;
 }
 
 // One free swap a day for a personal place that is not done yet: the next task of the same kind by the seed.
@@ -270,18 +195,15 @@ export function swapSlot(w, i, day, seed) {
 	const ex = new Set(keep.map((s) => budTemplate(s.k).group));
 	const taken = new Set(b.slots.map((s) => s.k));
 	const rnd = seeded(`${seed}:${day}:swap:${i}`);
-	const slot = b.slots[i];
+	const pool = b.slots[i].where === 'mine'
+		? minePool(w, day, b.slots[i].hero, ex)
+		: personalPool(w, day, ex);
 	const others = keep.reduce((p, s) => p * budTemplate(s.k).p2, 1);
-	for (const recent of recentTaskSets(w, day)) {
-		const pool = slot.where === 'mine' ? minePool(slot.hero, ex, recent) : personalPool(w, day, seed, ex, recent);
-		const next = shuffled(pool.filter((t) => !taken.has(t.k)), rnd).find((t) => others * t.p2 >= BOARD_TARGET);
-		if (!next) continue;
-		b.slots[i] = slotOf(next, slot.where, slot.hero, mode);
-		b.swap = 1;
-		rememberBoard(w, slot.k);
-		return { ok: true };
-	}
-	return { code: 'swap' };
+	const next = shuffled(pool.filter((t) => !taken.has(t.k)), rnd).find((t) => others * t.p2 >= BOARD_TARGET);
+	if (!next) return { code: 'swap' };
+	b.slots[i] = slotOf(next, b.slots[i].where, b.slots[i].hero ?? null, mode);
+	b.swap = 1;
+	return { ok: true };
 }
 
 // The facts of one finished run of one hero (the server builds them in Room.finish; a guest gets them in `over`).
@@ -304,9 +226,8 @@ export function sanitizeFacts(f) {
 export function applyRun(w, facts, day, seed, source = 'run') {
 	const f = sanitizeFacts(facts);
 	if (!f || f.horde) return null;
-	// Проверяем утреннее задание до того, как третий забег выведет новичка из этой группы.
-	const b = ensureBoard(w, day, seed);
 	w.hist = [...(w.hist ?? []), { h: f.hero, m: f.mode, sq: f.squad ? 1 : 0 }].slice(-HIST_KEEP);
+	const b = ensureBoard(w, day, seed);
 	if (!b) return null;
 	const mode = mainMode(w.hist);
 	const done = [];
@@ -351,9 +272,6 @@ export function budText(s, mode = 'lunch', smithy = false, forgeItems = false) {
 	if (!t) return '';
 	const need = t.kind === 'day' ? s.need ?? s.thr[mode] : s.thr[mode];
 	// Keep the same slot ids, thresholds and completed seals when switching rule sets.
-	if (smithy && s.k === 'h_cards') return forgeItems
-		? `${heroBy(s.hero)} возьми ${need} карт за забег`
-		: `${heroBy(s.hero)} дойди до V ступени ковки за забег`;
 	if (smithy && forgeItems && s.k === 'arsenal') return `Собери ${need} ${need === 4 ? 'предмета' : 'предметов'} за забег`;
 	if (smithy && forgeItems && s.k === 'duo') return 'Собери два предмета за забег';
 	if (smithy && forgeItems && s.k === 'h_knives') return `${need} убийств за день Ножами или оружием с двумя предметами`;
@@ -385,7 +303,7 @@ export function sanitizeBudState(raw) {
 		.map((x) => ({ h: isHero(x.h) ? x.h : null, m: MODES.includes(x.m) ? x.m : 'night', sq: x.sq ? 1 : 0 }));
 	out.past = (Array.isArray(raw.past) ? raw.past.slice(-7) : [])
 		.filter((p) => Array.isArray(p) && DAY_RE.test(String(p[0])) && Array.isArray(p[1]))
-		.map(([d, ks]) => [d, [...new Set(ks.filter((k) => BY_K.has(k)))]]);
+		.map(([d, ks]) => [d, ks.filter((k) => BY_K.has(k)).slice(0, BUD_SLOTS)]);
 	const b = raw.bud;
 	if (b && typeof b === 'object' && DAY_RE.test(String(b.day)) && Array.isArray(b.slots) && b.slots.length === BUD_SLOTS) {
 		const slots = b.slots.map((s) => {
@@ -399,11 +317,7 @@ export function sanitizeBudState(raw) {
 				src: s.src === 'run' || s.src === 'squad' ? s.src : null,
 			};
 		});
-		if (slots.every(Boolean)) {
-			out.bud = { day: b.day, rested: b.rested === true, restNow: intIn(b.restNow, REST_MAX), swap: intIn(b.swap, 1), slots };
-			// В прежних записях past содержит утреннюю пару, а в слотах уже стоит замена.
-			rememberBoard(out);
-		}
+		if (slots.every(Boolean)) out.bud = { day: b.day, rested: b.rested === true, restNow: intIn(b.restNow, REST_MAX), swap: intIn(b.swap, 1), slots };
 	}
 	return out;
 }
