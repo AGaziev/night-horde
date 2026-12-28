@@ -1005,11 +1005,11 @@
   },
   "lord_heart": {
     "file": "lord_heart.png",
-    "cell": [16, 16],
+    "cell": [20, 20],
     "frames": 3,
     "fps": 6,
-    "anchor": [8, 8],
-    "bodyRadius": 8
+    "anchor": [10, 10],
+    "bodyRadius": 10
   },
   "lord_open2": {
     "file": "lord_open2.png",

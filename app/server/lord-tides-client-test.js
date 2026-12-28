@@ -709,12 +709,12 @@ for (const ruleset of ['pve', 'living']) {
 			push(10, 1, 0, 1);
 			frame(game, 10);
 			assert.equal(lordGesture(game).t, 1.5);
-			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 32]);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 40]);
 			assert.equal(draw(-1)[0], 'lord_heart-left');
 			game.setPause(true, true);
 			game.updateEffects(4);
 			assert.equal(lordGesture(game).t, 1.5);
-			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 32]);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 40]);
 			game.setPause(false);
 
 			push(11, 0, 0, 0);
@@ -727,7 +727,7 @@ for (const ruleset of ['pve', 'living']) {
 			frame(game, 13.19);
 			assert.equal(draw(1)[0], 'lord_heart');
 			frame(game, 13.2);
-			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 16]);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 20]);
 			assert.equal(game.warns.length, 1);
 
 			push(15, .6, 260, 1);
@@ -742,7 +742,7 @@ for (const ruleset of ['pve', 'living']) {
 			assert.equal(draw(1)[0], 'boss');
 			push(21, .5, 260, 1); // Вход посреди обычного окна, без lopen.
 			frame(game, 21);
-			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 32]);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 40]);
 			game.stop();
 			assert.equal(draw(1)[0], 'boss');
 		}
@@ -765,8 +765,8 @@ test('Камень C следует кадру, опоре и отражению
 			const expected = [['lord_' + kind + side, 192 * frame, 0, 192, 192, -48, -58, 96, 96]];
 			if (clasp) {
 				const [x, y, cell] = clasp;
-				expected.push(['lord_heart' + side, cell * 16, 0, 16, 16,
-					((flip ? 192 - x : x) - 96) / 2 - 4, (y - 116) / 2 - 4, 8, 8]);
+				expected.push(['lord_heart' + side, cell * 20, 0, 20, 20,
+					((flip ? 192 - x : x) - 96) / 2 - 5, (y - 116) / 2 - 5, 10, 10]);
 			}
 			assert.deepEqual(calls, expected);
 		}
