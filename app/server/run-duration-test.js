@@ -36,7 +36,13 @@ function room(n, mode) {
 	return r;
 }
 const over = (r) => r.msgs.find((m) => m.t === 'over');
-const keepAlive = (r) => { for (const h of r.heroes.values()) if (h.st === 0) { h.hp = h.maxHp; h.iframes = 9; } };
+// Nobody here can kill, so the escorts of peaks and events would pile up to the cap and walk for the whole run.
+// The clock does not depend on them: every second only the bosses stay.
+const keepAlive = (r) => {
+	for (const h of r.heroes.values()) if (h.st === 0) { h.hp = h.maxHp; h.iframes = 9; }
+	if (r.tickNo % TICK_HZ) return;
+	for (const e of r.enemies) if (!e.boss) e.dead = true;
+};
 
 // --- 1. the limits and the schedule inside them ---
 {
