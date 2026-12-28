@@ -56,7 +56,7 @@ export const BOSS_POWER = { firstPow: 0.9, sec: [0, 86, 68, 68], groupPow: 0.4, 
 const FORGE_BOSS_SECONDS = [0, 145, 72, 46];
 export const FORGE_BOSS_DAMAGE = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
 // Числовая база здоровья также поддерживается для расчёта без особенностей цели.
-export const bossPowerHp = (slot, soloHp, boss, prev, players = 1, forgeLevels = false, gearGrowth = 1, groupHp = null) => {
+export const bossPowerHp = (slot, soloHp, boss, prev, players = 1, forgeLevels = false, gearGrowth = 1, groupHp = null, mode = null) => {
 	const P = BOSS_POWER, n = Math.max(1, players);
 	if (slot < 0 || slot >= P.sec.length) return null;
 	if (slot === 0 || !prev) return soloHp * n ** P.firstPow;
@@ -78,6 +78,11 @@ export const bossPowerHp = (slot, soloHp, boss, prev, players = 1, forgeLevels =
 		if (boss.bk === 'ram') seconds *= boss.rest / (boss.rest + boss.dashTime);
 		if (boss.splitAt) seconds /= 1 - boss.splitAt + boss.halfHp;
 		const hp = Math.min(capHp, Math.max(floorHp, rate * gearGrowth * seconds * weight));
+		// В «Обеде» у пары 75 секунд на IV: Рогач уходит из-под удара, Органист остаётся под огнём.
+		if (mode === 'lunch' && n === 2 && slot === 3) {
+			if (boss.bk === 'ram') return hp * 0.67;
+			if (boss.bk === 'gunner') return hp * 1.35;
+		}
 		return hp * (1 + 0.08 * Math.max(0, n - 4));
 	}
 	const want = rate * P.sec[slot] * n ** P.groupPow * defHp / P.ref;

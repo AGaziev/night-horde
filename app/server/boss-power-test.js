@@ -138,6 +138,24 @@ console.log('run: OK');
 	assert.equal(bounded(2, 1e8), 48000, 'верхняя граница после боя с фокусом');
 	assert.equal(bounded(3, 20000), 23000, 'внутри коридора остаётся измеренный темп');
 
+	// Верхняя граница прогноза известна: поправка дуэта применяется к готовому здоровью.
+	for (const type of ['ram', 'gunner', 'brood', 'twin']) {
+		const boss = ENEMIES[type];
+		const weight = Math.sqrt(boss.hp / BOSS_POWER.ref);
+		for (const mode of ['lunch', 'night']) for (let n = 1; n <= 8; n++) {
+			for (const slot of [1, 2, 3]) {
+				const hp = bossPowerHp(slot, 8000, boss, { dealt: 1e9, near: 40 }, n, true, 1, 20000, mode);
+				const cap = slot === 1 ? 12 * (8000 * (n + 1) / 2 / weight) : 2.4 * (20000 / weight);
+				let expected = cap * (1 + Math.max(0, n - 4) * 0.08);
+				if (mode === 'lunch' && n === 2 && slot === 3) {
+					if (type === 'ram') expected *= 0.67;
+					if (type === 'gunner') expected *= 1.35;
+				}
+				assert.equal(hp, expected, `${type}, ${mode}, игроков ${n}, слот ${slot}`);
+			}
+		}
+	}
+
 	const party = new Room('PACK', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	party.setMode('night');
 	for (let pid = 1; pid <= 8; pid++) party.addPlayer(pid, 'P' + pid, 'smith');
