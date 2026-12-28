@@ -91,6 +91,8 @@ export function sendBossHand(room, h) {
 
 export function takeBossItem(room, h, msg) {
 	const b = h?.bossItems, hand = b?.hand;
+	// The answer that closed the hand may be lost. A repeat takes nothing and brings the current one.
+	if (room.state === 'play' && b && !h.offline && msg.t === 'boss-pick' && msg.id !== hand?.id) return sendBossHand(room, h);
 	if (room.state !== 'play' || !hand || b.suspended || h.offline || msg.id !== hand.id || !Number.isInteger(msg.i)) return;
 	const id = hand.options[msg.i];
 	if (!id) return;

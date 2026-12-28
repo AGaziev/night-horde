@@ -58,6 +58,22 @@ test('Обрыв сохраняет первую тройку, вторая жд
 	room.handle(1, { t: 'boss-pick', id: first.id, i: 0 });
 	assert.equal(h.bossItems.ids.length, 1);
 });
+test('Потерянный ответ на выбор: повтор закрывает руку на экране и не берёт второй предмет', () => {
+	const room = party(1), h = room.heroes.get(1), sent = [];
+	boss(room);
+	tickBossHands(room, .03);
+	room.send = (pid, msg) => { if (msg.t === 'boss-hand') sent.push(msg); };
+	const { id } = h.bossItems.hand;
+	pick(room, h, 0);
+	const taken = [...h.bossItems.ids];
+	assert.equal(taken.length, 1);
+	sent.length = 0;
+	room.handle(1, { t: 'boss-focus', id, i: 1 });
+	assert.deepEqual(sent, []);
+	room.handle(1, { t: 'boss-pick', id, i: 1 });
+	assert.deepEqual(sent, [{ t: 'boss-hand', hand: null }]);
+	assert.deepEqual(h.bossItems.ids, taken);
+});
 test('Восемь секунд перед Владыкой проходят без соло-паузы', () => {
 	const room = party(1);
 	room.time = room.finPlan.lord - 2;
