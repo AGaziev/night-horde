@@ -35,7 +35,7 @@ export function hitCircle(c, p, r, dmg, src = c.src, onHit = null) {
 	const { room, h } = c;
 	for (const e of room.grid.query(p.x, p.y, r + room.maxEnemyR, [])) {
 		if (e.dead || (p.x - e.x) ** 2 + (p.y - e.y) ** 2 > (r + e.r * 0.5) ** 2) continue;
-		room.hurtEnemy(e, typeof dmg === 'function' ? dmg(e) : dmg, h, src);
+		room.hurtEnemy(e, typeof dmg === 'function' ? dmg(e) : dmg, h, src, e.x - p.x, e.y - p.y);
 		if (onHit && !e.dead) onHit(e);
 	}
 	room.breakAround(p.x, p.y, r, h);
@@ -58,5 +58,5 @@ export function zap(c, from, to, dmg) {
 	// Far from the hero nobody could tell whose it is.
 	if (c.own) fx.push(c.h.pid);
 	c.room.fx.push(fx);
-	if (to.id && !to.dead) c.room.hurtEnemy(to, dmg, c.h, c.src);
+	if (to.id && !to.dead) c.room.hurtEnemy(to, dmg, c.h, c.src, to.x - from.x, to.y - from.y);
 }

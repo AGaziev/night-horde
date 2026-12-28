@@ -1260,6 +1260,7 @@ export class Room {
 		this.arrivals = [];
 		this.entrySize = null;
 		this.fx = [];
+		this.enemyDrops = null;
 		this.pendingFan = null;
 		this.hitFx = 0;
 		this.heatJumps = 0;
@@ -5264,7 +5265,7 @@ export class Room {
 	}
 
 	// The single damage entry point: mark → crit → reactions → armor → hp → burn.
-	hurtEnemy(e, dmg, h, src = SRC_NONE) {
+	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY) {
 		this.lastCrit = false;
 		if (e.dead || dmg <= 0) return 0;
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
@@ -5417,7 +5418,12 @@ export class Room {
 			else this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg))]);
 		}
 		if (e.hp <= 0) {
-			this.killEnemy(e, h, src);
+			// Прямое добивание героем; у выстрела и площадной атаки своя геометрия.
+			if (fallX === undefined && src === SRC_NONE && h) {
+				fallX = e.x - h.x;
+				fallY = e.y - h.y;
+			}
+			this.killEnemy(e, h, src, fallX, fallY);
 			if (burning) this.spreadAsh(e, ashHeat);
 			if (e.heat > 0) this.jumpHeat(e);
 			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage)) this.spreadAsh(e);
@@ -5503,7 +5509,7 @@ export class Room {
 		if (!next) return;
 		this.fx.push(['zap', Math.round(e.x), Math.round(e.y), Math.round(next.x), Math.round(next.y)]);
 		this.hurtEnemy(next, Math.min(260, dmg * (src.coilPower ?? 0.66)), h,
-			{ weapon: src.weapon, tags: ['shock'], coilJumps: jumps - 1, coilPower: src.coilPower ?? 0.66 });
+			{ weapon: src.weapon, tags: ['shock'], coilJumps: jumps - 1, coilPower: src.coilPower ?? 0.66 }, next.x - e.x, next.y - e.y);
 	}
 
 	// Carry only the primary mark's proportional contribution, excluding fixed
@@ -5687,7 +5693,7 @@ export class Room {
 		timedControl(e, 'slow', slow, dur, owner, this.time);
 	}
 
-	killEnemy(e, h, src = SRC_NONE) {
+	killEnemy(e, h, src = SRC_NONE, fallX = 0, fallY = 0) {
 		breakStatue(this, e);
 		if (e.dead) return;
 		e.dead = true;
@@ -5705,14 +5711,19 @@ export class Room {
 		}
 		if (this.dieFx < MAX_DIE_FX) {
 			this.dieFx++;
-			this.fx.push(['die', Math.round(e.x), Math.round(e.y), e.type]);
+			const ev = ['die', Math.round(e.x), Math.round(e.y), e.type];
+			if ((fallX || fallY) && !e.boss && !e.def.special && !e.elite) {
+				const scale = 127 / Math.hypot(fallX, fallY);
+				ev.push(Math.round(fallX * scale), Math.round(fallY * scale));
+			}
+			this.fx.push(ev);
 		}
 		const luck = h ? h.mods.luck : 0;
 		const gold = Math.random() < GOLD_GEM_CHANCE * (1 + luck);
 		let xp = e.beaconT > this.time ? e.xp * EVOS.beacon.levels[0].xpMul : e.xp;
 		const inFog = this.events.inFog(e);
 		if (inFog) xp *= FOG_DEF.xpMul;
-		this.dropGem(e.x, e.y, gold ? xp * GOLD_GEM_MUL : xp, gold);
+		this.dropGem(e.x, e.y, gold ? xp * GOLD_GEM_MUL : xp, gold, e.id);
 		if (inFog) this.runLog?.fog(this, gold ? xp * GOLD_GEM_MUL : xp);
 		this.events.onKill(e, h);
 		if (e.def.special && e.ai !== 'flee') this.runLog?.special(this, e, 'killed');
@@ -5730,7 +5741,7 @@ export class Room {
 		if (e.elite && !e.outpost) {
 			if (e.elite === 'volatile') this.addBlast(e.x, e.y, VOLATILE_R, ENEMIES.bloater.blastDmg, ENEMIES.bloater.blastEnemyDmg, h, 2, ENEMIES.bloater.fuse);
 			if (Math.random() < ELITE_CHEST_CHANCE * (1 + luck)) this.dropItem('chest', e.x, e.y);
-			else this.dropGem(e.x + 12, e.y, e.xp * GOLD_GEM_MUL, true);
+			else this.dropGem(e.x + 12, e.y, e.xp * GOLD_GEM_MUL, true, e.id);
 		}
 		if (h && h.st === 0 && !e.boss && Math.random() < DEW_DROP.chance * (h.hp < h.maxHp * DEW_DROP.lowHp ? DEW_DROP.lowMul : 1)) this.dropItem('dew', e.x, e.y);
 		if (e.def === ENEMIES.brute && this.time >= this.nextMagnetT) {
@@ -5823,7 +5834,7 @@ export class Room {
 		for (const e of near) {
 			const rr = b.r + e.r * 0.5;
 			if (e.dead || e === b.skip || dist2(e.x, e.y, b.x, b.y) >= rr * rr) continue;
-			this.hurtEnemy(e, e.boss && b.bossMul ? b.edmg * b.bossMul : b.edmg, b.owner, b.src);
+			this.hurtEnemy(e, e.boss && b.bossMul ? b.edmg * b.bossMul : b.edmg, b.owner, b.src, e.x - b.x, e.y - b.y);
 			if (b.burn && !e.dead) this.burn(e, b.owner, b.edmg * b.burn.frac, b.burn.dur);
 			if (b.kb && !e.dead && !e.boss) this.knock(e, b.x, b.y, b.kb);
 		}
@@ -5837,7 +5848,7 @@ export class Room {
 		if (b.owner) this.breakAround(b.x, b.y, b.r, b.owner);
 	}
 
-	dropGem(x, y, xp, gold = false) {
+	dropGem(x, y, xp, gold = false, enemyId) {
 		let cool = false;
 		if (this.gems.length >= MAX_GEMS) {
 			// G1: fold the gem farthest from every player into the new one, so XP never drifts out of reach.
@@ -5872,7 +5883,9 @@ export class Room {
 			this.gems[wi] = this.gems[this.gems.length - 1];
 			this.gems.pop();
 		}
-		this.gems.push({ id: this.nextId++, x, y, xp, gold, pull: null, born: this.time, cool, base: xp,
+		const id = this.nextId++;
+		if (enemyId !== undefined && this.smithyClock?.forgeLevels) (this.enemyDrops ??= []).push(enemyId, id);
+		this.gems.push({ id, x, y, xp, gold, pull: null, born: this.time, cool, base: xp,
 			...(this.smithyClock?.forgeLevels ? { from: { x, y } } : {}) });
 	}
 
@@ -6750,7 +6763,7 @@ export class Room {
 						this.puddles.push({ id: this.nextId++, owner: h, x: t.x, y: t.y, r: 72 * areaMul, life: 2.4,
 							dmg: dmg * 0.12, tick: 0.5, t: 0, wet: true, src: SRC.flask });
 					}
-					this.hurtEnemy(t, dmg, h, src);
+					this.hurtEnemy(t, dmg, h, src, 0, 1);
 					if (!t.dead && h.mods.emberHeat > 0 && t.heat > 0) { // Гроза + Уголёк: the bolt burns the heat at once
 						const d = t.heat * EMBER.boltMul;
 						t.heat = 0;
@@ -6763,7 +6776,7 @@ export class Room {
 						if (!next) break;
 						this.fx.push(['zap', Math.round(t.x), Math.round(t.y), Math.round(next.x), Math.round(next.y)]);
 						hit.push(next);
-						this.hurtEnemy(next, dmg, h, src);
+						this.hurtEnemy(next, dmg, h, src, next.x - t.x, next.y - t.y);
 						t = next;
 					}
 					if (oc === 'blast') this.explode({ x: t.x, y: t.y, r: 70 * areaMul, pdmg: 0, edmg: dmg * 0.5, owner: h, kind: 0, src });
@@ -7307,7 +7320,7 @@ export class Room {
 			const dmg = L.strikeDmg * dmgMul;
 			this.fx.push(['zap', Math.round(t.x), Math.round(t.y - 320), Math.round(t.x), Math.round(t.y)]);
 			const hit = [t];
-			this.hurtEnemy(t, dmg, h, SRC.stormlight);
+			this.hurtEnemy(t, dmg, h, SRC.stormlight, 0, 1);
 			for (let c = 0; c < chain; c++) {
 				let next = null, bd = CHAIN_RANGE * CHAIN_RANGE;
 				for (const e of this.grid.query(t.x, t.y, CHAIN_RANGE, this.q3)) {
@@ -7321,7 +7334,7 @@ export class Room {
 				if (!next) break;
 				this.fx.push(['zap', Math.round(t.x), Math.round(t.y), Math.round(next.x), Math.round(next.y)]);
 				hit.push(next);
-				this.hurtEnemy(next, dmg, h, SRC.stormlight);
+				this.hurtEnemy(next, dmg, h, SRC.stormlight, next.x - t.x, next.y - t.y);
 				t = next;
 			}
 		}
@@ -7712,13 +7725,13 @@ export class Room {
 		if (!t) return;
 		this.fx.push(['zap', Math.round(t.x), Math.round(t.y - 320), Math.round(t.x), Math.round(t.y)]);
 		const hit = [t];
-		this.hurtEnemy(t, dmg, h, src);
+		this.hurtEnemy(t, dmg, h, src, 0, 1);
 		for (let c = 0; c < chain; c++) {
 			const next = this.nearestFrom(t, hit, CHAIN_RANGE);
 			if (!next) break;
 			this.fx.push(['zap', Math.round(t.x), Math.round(t.y), Math.round(next.x), Math.round(next.y)]);
 			hit.push(next);
-			this.hurtEnemy(next, dmg, h, src);
+			this.hurtEnemy(next, dmg, h, src, next.x - t.x, next.y - t.y);
 			t = next;
 		}
 	}
@@ -7736,7 +7749,7 @@ export class Room {
 			const a = (i / L.fan) * Math.PI * 2;
 			const x = e ? e.x : h.x + Math.cos(a) * range, y = e ? e.y : h.y + Math.sin(a) * range;
 			this.fx.push(['zap', Math.round(h.x), Math.round(h.y), Math.round(x), Math.round(y)]);
-			if (e && !e.dead) this.hurtEnemy(e, dmg, h, src);
+			if (e && !e.dead) this.hurtEnemy(e, dmg, h, src, e.x - h.x, e.y - h.y);
 		}
 	}
 
@@ -7758,7 +7771,7 @@ export class Room {
 			struck?.add(e);
 			targets?.add(e);
 			n++;
-			this.hurtEnemy(e, mul ? dmg * mul(e) : dmg, h, src);
+			this.hurtEnemy(e, mul ? dmg * mul(e) : dmg, h, src, e.x - origin.x, e.y - origin.y);
 			if (hit && !e.dead) hit.push(e);
 		}
 		const mid = arc >= 360 ? 0 : range / 2;
@@ -8028,14 +8041,14 @@ export class Room {
 					const d = dist2(e.x, e.y, o.x, o.y);
 					if (e.dead || d >= rr * rr) continue;
 					if (zaps++ < 3) this.fx.push(['zap', Math.round(o.x), Math.round(o.y), Math.round(e.x), Math.round(e.y)]);
-					this.hurtEnemy(e, o.dmg, o.owner, o.src);
+					this.hurtEnemy(e, o.dmg, o.owner, o.src, e.x - o.x, e.y - o.y);
 					if (!e.dead && d < cd) {
 						cd = d;
 						core = e;
 					}
 				}
 				// The core discharge: the nearest enemy takes a heavy bolt, so a lone boss still melts.
-				if (core && o.zap > 0) this.hurtEnemy(core, o.zap, o.owner, o.src);
+				if (core && o.zap > 0) this.hurtEnemy(core, o.zap, o.owner, o.src, core.x - o.x, core.y - o.y);
 			}
 			o.life -= dt;
 			if (o.life <= 0) {
@@ -8287,7 +8300,7 @@ export class Room {
 				if (p.src === SRC.sickle && p.outT > 0 && p.owner.mods.piercePower > 0) (p.outHits ??= new Set()).add(e.id);
 				const followUp = p.hit.length > 1 || (p.outT <= 0 && p.outHits?.has(e.id));
 				const lens = followUp ? Math.min(0.65, p.owner.mods.piercePower) : 0;
-				this.hurtEnemy(e, p.dmg * (1 + ram * (p.hit.length - 1)) * (1 + lens), p.owner, p.src);
+				this.hurtEnemy(e, p.dmg * (1 + ram * (p.hit.length - 1)) * (1 + lens), p.owner, p.src, p.vx, p.vy);
 				if (p.onHit) p.onHit(p, e);
 				if (this.lastCrit && p.src === SRC.knives && !p.critPierced) { // Ножи + Острота
 					p.critPierced = true;
@@ -8423,7 +8436,7 @@ export class Room {
 						if (z.charged) {
 							z.charged = false;
 							this.fx.push(['zap', Math.round(e.x), Math.round(e.y - 180), Math.round(e.x), Math.round(e.y)]);
-							this.hurtEnemy(e, z.dmg * 2.4, z.owner, SRC_CHARGED); // wakes no perks (DESIGN: perks only from weapon hits)
+							this.hurtEnemy(e, z.dmg * 2.4, z.owner, SRC_CHARGED, 0, 1); // wakes no perks (DESIGN: perks only from weapon hits)
 						}
 						let src = z.src ?? (z.heal ? SRC.censer : SRC.flask);
 						if (z.firstTick && !z.firstTick.seen.has(e.id)) {
@@ -8955,6 +8968,11 @@ export class Room {
 			fx: this.fx, boss: bossBar, op: outpostSnapshot(this), trophy: ps.filter(h => h.victoryBanner).map(h => h.pid),
 			wardGift: ps.flatMap(h => { const gift=activeWardGift(h,this.time);return gift?[[h.pid,gift.until]]:[]; }),
 		};
+		if (this.enemyDrops) {
+			// Удержанную цель мог добить напарник в том же пакете. Клиент выберет ID своей видимой цепи.
+			if (this.fx.some(ev => ev[0] === 'forgefx' && ev[2] === 74)) msg.stormDrops = this.enemyDrops;
+			this.enemyDrops = null;
+		}
 		if (zLooks) msg.zLooks = zLooks;
 		// Active peak: [index into PEAKS, seconds left, duration]; drives the client's eclipse mask, dawn tint and HUD.
 		if (this.peak) msg.pk = [this.peak.i, Math.round((this.peak.at + this.peak.dur - this.time) * 10) / 10, this.peak.dur];
