@@ -3,7 +3,6 @@ import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
 import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, GEM_PULL_SPEED, ST, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
-import { circleOverlapsArc } from '/shared/combat-geometry.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { ROUTES } from '/shared/living-routes.js';
 import { HUNTS, WANDERER } from '/shared/living-encounters.js';
@@ -108,53 +107,6 @@ function matchEnemyFalls(previous, snap) {
 			special: !!(st & (WANDERER | ST.elite)), transformed: !!(st & (ST.glass | ST.gold | ST.statue)) });
 	}
 	return matches;
-}
-
-// die не содержит автора. Берём источник последней подходящей атаки до этого
-// события: сектор, эпицентр, конец молнии или адресный критический удар.
-function fallDirection(ev, snap, radius, shots) {
-	const [, x, y] = ev;
-	const fx = snap?.fx ?? EMPTY;
-	const at = fx.indexOf(ev);
-	const end = at >= 0 && fx[at + 1];
-	// При последнем пробитии движок ставит pend сразу за попаданием.
-	if (end?.[0] === 'pend' && Math.hypot(end[2] - x, end[3] - y) <= radius + 12) {
-		const shot = shots.get(end[1]);
-		const speed = shot && Math.hypot(shot.vx, shot.vy);
-		if (speed) return { dx: shot.vx / speed, dy: shot.vy / speed };
-	}
-	let origin, attacker;
-	for (let i = at - 1; i >= 0 && !origin; i--) {
-		const a = fx[i];
-		switch (a?.[0]) {
-			case 'arc':
-				if (circleOverlapsArc(x, y, radius, a[5], a[6], a[2] / 100, a[3] * Math.PI / 360, a[4])) origin = [a[5], a[6]];
-				break;
-			case 'boom':
-				if (Math.hypot(x - a[1], y - a[2]) < a[3] + radius / 2) origin = [a[1], a[2]];
-				break;
-			case 'zap':
-				if (a[3] === x && a[4] === y) origin = [a[1], a[2]];
-				break;
-			case 'hit': {
-				const hero = a[1] === x && a[2] === y && snap.pMap?.get(a[5]);
-				if (hero && !attacker) attacker = [hero[P.x], hero[P.y]];
-				break;
-			}
-		}
-	}
-	origin ??= attacker;
-	if (!origin || (origin[0] === x && origin[1] === y)) {
-		let best = Infinity;
-		for (const hero of snap?.p ?? EMPTY) {
-			if (hero[P.st]) continue;
-			const d = (hero[P.x] - x) ** 2 + (hero[P.y] - y) ** 2;
-			if (d < best && d > 0) { best = d; origin = [hero[P.x], hero[P.y]]; }
-		}
-	}
-	const dx = x - (origin?.[0] ?? x), dy = y - (origin?.[1] ?? y);
-	const length = Math.hypot(dx, dy);
-	return length ? { dx: dx / length, dy: dy / length } : { dx: 1, dy: 0 };
 }
 
 // В паре снимков уже виден будущий дроп. Переносим время его показа по id,
@@ -2110,9 +2062,10 @@ export class Game {
 				const body = snap?.fallBodies?.get(ev);
 				if (body?.transformed) break;
 				if (!def.boss && !def.special && !body?.special) {
-					if (this.enemyFalls.length >= this.enemyFallLimit) break;
 					const x = +ev[1], y = +ev[2];
-					const { dx, dy } = fallDirection(ev, snap, def.r, this.shots);
+					// Старые снимки и удары без направления дают падение на месте.
+					const length = Math.hypot(ev[4], ev[5]);
+					const dx = length ? ev[4] / length : 0, dy = length ? ev[5] / length : 0;
 					const flip = body && x !== body.fromX ? x < body.fromX : dx > 0;
 					this.enemyFalls.push({ x, y, type, id: body?.id, dx, dy, flip, t: 0, life: type === 'brute' ? .33 : .30 });
 					break;
@@ -2532,7 +2485,6 @@ export class Game {
 	// New visual settings; numbers already on screen that the new mode hides go away at once.
 	setVisual(v) {
 		this.visual = v;
-		if (this.enemyFalls.length > this.enemyFallLimit) this.enemyFalls.length = this.enemyFallLimit;
 		if (v.numbers !== 'all') this.numbers = this.numbers.filter((n) => v.numbers === 'crits' && n.crit);
 	}
 

@@ -41,6 +41,7 @@ import { BUBBLE, bubbleLayout, wrapLines, placeBubbles, farness } from './chat-b
 const visualWeapons = (list) => Array.isArray(list) ? list : [];
 
 const TILE = 96;
+const VIEW_PAD = 60;
 const CAMERA_GLIDE_SECONDS = 0.45; // #182: ease of the camera pulled home by a revive
 const GEM_COLORS = ['#4fc3f7', '#81c784', '#f06292', '#ffd54f'];
 const GEM_SIZE = [5, 6.5, 8.5, 9.5];
@@ -390,8 +391,8 @@ export class Renderer {
 			sy = (Math.random() - 0.5) * game.shake;
 		}
 		const halfW = w / 2 / z, halfH = h / 2 / z;
-		const vx0 = this.camX - halfW - 60, vx1 = this.camX + halfW + 60;
-		const vy0 = this.camY - halfH - 60, vy1 = this.camY + halfH + 60;
+		const vx0 = this.camX - halfW - VIEW_PAD, vx1 = this.camX + halfW + VIEW_PAD;
+		const vy0 = this.camY - halfH - VIEW_PAD, vy1 = this.camY + halfH + VIEW_PAD;
 		this.vx0 = vx0; this.vx1 = vx1; this.vy0 = vy0; this.vy1 = vy1;
 
 		this.ox = (w / 2 + sx - this.camX * z) * dpr;
@@ -774,8 +775,8 @@ export class Renderer {
 		ctx.fill();
 	}
 
-	visible(x, y) {
-		return x > this.vx0 && x < this.vx1 && y > this.vy0 && y < this.vy1;
+	visible(x, y, inset = 0) {
+		return x > this.vx0 + inset && x < this.vx1 - inset && y > this.vy0 + inset && y < this.vy1 - inset;
 	}
 
 	// Puddles that slow enemies are announced by a 'slowz' event; snapshots are scanned once each.
@@ -1135,27 +1136,15 @@ export class Renderer {
 
 	drawEnemyFalls(ctx, game, now) {
 		const { b, t } = game.view;
-		// b уже без убитого, хотя часы показа ещё между a и b.
-		if (b?.fallBodies && !b.applied) {
-			let room = game.enemyFallLimit - game.enemyFalls.length;
-			for (const body of b.fallBodies.values()) {
-				if (room <= 0) break;
-				if (body.special || body.transformed) continue;
-				const x = body.fromX + (body.x - body.fromX) * t, y = body.fromY + (body.y - body.fromY) * t;
-				if (!this.visible(x, y)) continue;
-				const s = enemyArt(this.sprites, body.type);
-				if (!s) continue;
-				const frame = body.st & (ST.frozen | ST.root) ? 0 : walkFrame(s, now, body.id);
-				blit(ctx, s, frame, x, y + ENEMIES[body.type].r * .85, ART, this.sides?.get(body.id)?.left ?? body.x < body.fromX);
-				room--;
-			}
-		}
+		let room = game.enemyFallLimit;
 		const lite = game.visual.effects === 'lite';
 		let flashes = lite ? 2 : 4;
 		for (const f of game.enemyFalls) {
-			if (!this.visible(f.x, f.y)) continue;
+			if (room === 0) break;
+			if (!this.visible(f.x, f.y, VIEW_PAD)) continue;
 			const s = this.sprites.get('fall_' + f.type);
 			if (!s) continue;
+			room--;
 			const r = ENEMIES[f.type].r, heavy = f.type === 'brute';
 			const flight = Math.min(1, f.t / (heavy ? .185 : .135));
 			const travel = r * 1.35 * flight * (2 - flight);
@@ -1184,6 +1173,20 @@ export class Renderer {
 			}
 		}
 		ctx.globalAlpha = 1;
+		// b уже без убитого, хотя часы показа ещё между a и b.
+		if (b?.fallBodies && !b.applied) {
+			for (const body of b.fallBodies.values()) {
+				if (room <= 0) break;
+				if (body.special || body.transformed) continue;
+				const x = body.fromX + (body.x - body.fromX) * t, y = body.fromY + (body.y - body.fromY) * t;
+				if (!this.visible(x, y, VIEW_PAD)) continue;
+				const s = enemyArt(this.sprites, body.type);
+				if (!s) continue;
+				const frame = body.st & (ST.frozen | ST.root) ? 0 : walkFrame(s, now, body.id);
+				blit(ctx, s, frame, x, y + ENEMIES[body.type].r * .85, ART, this.sides?.get(body.id)?.left ?? body.x < body.fromX);
+				room--;
+			}
+		}
 	}
 
 	drawEnemies(ctx, view, now) {

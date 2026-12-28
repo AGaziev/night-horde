@@ -35,9 +35,9 @@ function begin(c) {
 	s.smithSlam = { at: now, hit: now + LIFT, x: at.x, y: at.y, from: { x: from.x - h.x, y: from.y - h.y } };
 }
 
-function hurt(c, e, power, src) {
+function hurt(c, e, power, src, dx, dy) {
 	const { room, h } = c;
-	if (!(room.hurtEnemy(e, power, h, src) > 0) || e.dead || e.boss || e.outpost || e.caravan) return;
+	if (!(room.hurtEnemy(e, power, h, src, dx, dy) > 0) || e.dead || e.boss || e.outpost || e.caravan) return;
 	if (heavy(e)) room.slowEnemy(e, .55, 2, h);
 	else if (!(e.windT > 0)) room.stun(e, STUN);
 }
@@ -53,7 +53,7 @@ function blow(c, api) {
 	for (const e of room.grid.query(q.x, q.y, r + room.maxEnemyR, [])) {
 		if (e.dead || distance(e, q) > r + e.r * .5) continue;
 		under.add(e.id);
-		hurt(c, e, power * (e.boss || heavy(e) ? WHOLE : SMALL), src);
+		hurt(c, e, power * (e.boss || heavy(e) ? WHOLE : SMALL), src, e.x - q.x, e.y - q.y);
 	}
 	struck(c, q, q, null, power);
 	room.breakAround(q.x, q.y, r, h);
@@ -62,7 +62,7 @@ function blow(c, api) {
 	if (b.special) {
 		const wide = splash(c, 'special');
 		for (const e of room.grid.query(q.x, q.y, r + 50 + room.maxEnemyR, []))
-			if (!e.dead && !under.has(e.id) && distance(e, q) < r + 50) room.hurtEnemy(e, power * .65, h, wide);
+			if (!e.dead && !under.has(e.id) && distance(e, q) < r + 50) room.hurtEnemy(e, power * .65, h, wide, e.x - q.x, e.y - q.y);
 		count(h, 'special');
 	}
 	if (!b.smithCrack) return;
@@ -80,7 +80,7 @@ function split(c, api) {
 	for (const e of api.nearLine(room, before, q.head, half)) {
 		if (e.dead || q.hit.has(e.id) || api.edge(before, q.head, e) > e.r * .5 + half) continue;
 		q.hit.add(e.id);
-		hurt(c, e, q.power * SPLIT, src);
+		hurt(c, e, q.power * SPLIT, src, q.to.x - q.from.x, q.to.y - q.from.y);
 	}
 	struck(c, before, q.head, q, q.power, 0);
 	if (k >= 1) s.smithCrack = null;

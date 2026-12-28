@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { Room } from './game.js';
+import { packFx } from './snapshot-codec.js';
+import { PROTO, unpackFx } from '../public/js/snapshot-codec.js';
 import { ENEMIES, ENEMY_TYPES, ST } from '../public/shared/content.js';
 
 const hooks = registerHooks({
@@ -17,9 +20,9 @@ const atlas = JSON.parse(readFileSync(new URL('../public/sprites/manifest.json',
 const regular = ENEMY_TYPES.filter(type => !ENEMIES[type].boss && !ENEMIES[type].special);
 const snapshot = { p: [[1, -40, 0], [2, 40, 0]] };
 
-function draw(game) {
+function draw(game, camX = 0) {
 	const renderer = Object.assign(Object.create(Renderer.prototype), {
-		vx0: -100, vx1: 100, vy0: -100, vy1: 100,
+		vx0: camX - 700, vx1: camX + 700, vy0: -420, vy1: 420,
 		sprites: { get(id) {
 			const m = atlas[id];
 			return m && { img: id, flip: id + '-left', cw: m.cell[0], ch: m.cell[1],
@@ -40,7 +43,7 @@ for (const mode of ['full', 'lite']) {
 				const g = new Game({});
 				g.me = me;
 				g.setVisual({ effects: mode, numbers: 'off' });
-				g.effect(['die', -30, 7, ENEMY_TYPES.indexOf(type)], snapshot);
+				g.effect(['die', -30, 7, ENEMY_TYPES.indexOf(type), 1, 0], snapshot);
 				assert.deepEqual([g.particles.length, g.rings.length], [0, 0]);
 				const m = atlas['fall_' + type];
 				for (const [dt, frame] of [[0,3],[.065,0],[.075,1],[.12,2]]) {
@@ -79,7 +82,7 @@ test('пик смертей ограничен также при переклю�
 
 test('за камерой, на живой цели и при гибели особого врага обычное тело не рисуется', () => {
 	const g = new Game({});
-	g.effect(['die', 300, 0, 1], snapshot);
+	g.effect(['die', 900, 0, 1], snapshot);
 	g.effect(['hit', 0, 0, 2], snapshot);
 	for (const type of ENEMY_TYPES.filter(t => !regular.includes(t))) {
 		g.effect(['die', 5, 0, ENEMY_TYPES.indexOf(type)], snapshot);
@@ -144,7 +147,7 @@ test('боковой удар отбрасывает тело минимум н�
 	g.begin({players:[]});
 	const type = ENEMY_TYPES.indexOf('ghoul');
 	g.onSnapshot({tm:2, p:[[1,50,0]], e:[12,type,40,0,100,0]});
-	g.onSnapshot({tm:2.1, p:[[1,50,0]], e:[], fx:[['boom',0,0,70,0], ['die',40,0,type]]});
+	g.onSnapshot({tm:2.1, p:[[1,50,0]], e:[], fx:[['boom',0,0,70,0], ['die',40,0,type,1,0]]});
 	const [a,b] = g.snaps;
 	Object.assign(g.view,{a,b,t:1,tm:b.tm});
 	g.applyEffects();
@@ -187,12 +190,13 @@ test('32 громилы разлетаются от одного взрыва, �
 		const type = ENEMY_TYPES.indexOf('brute'), fx = [['boom',0,0,80,0]];
 		for (let i=0; i<32; i++) {
 			const a = 2*Math.PI*i/32;
-			fx.push(['die',Math.round(45*Math.cos(a)),Math.round(45*Math.sin(a)),type]);
+			const x = Math.round(45*Math.cos(a)), y = Math.round(45*Math.sin(a));
+			fx.push(['die',x,y,type,x,y]);
 		}
 		g.onSnapshot({tm:1, e:[], p:[], fx});
 		g.view.tm = 1;
 		g.applyEffects();
-		assert.equal(g.enemyFalls.length,limit);
+		assert.equal(draw(g).length,limit);
 		for (const f of g.enemyFalls) {
 			const d = Math.hypot(f.x,f.y);
 			assert.equal(f.dx,f.x/d);
@@ -208,41 +212,146 @@ test('32 громилы разлетаются от одного взрыва, �
 		assert.equal(frameNos().filter(k=>k===5).length,mode==='full'?limit:0);
 		assert.equal(frameNos().length,mode==='full'?96:8);
 		g.updateEffects(.12);
-		assert.equal(g.enemyFalls.length,limit);
+		assert.equal(frameNos().filter(k=>k===2).length,mode==='full'?2*limit:limit);
 		g.updateEffects(.02);
 		assert.deepEqual(draw(g),[]);
 	}
 });
 
-test('отброс учитывает конец молнии и сектор, при промахе — ближайшего живого героя', () => {
-	for (const [attack, direction] of [
-		[['zap',0,-60,0,0],[0,1]],
-		[['arc',1,0,90,80,-60,0,0],[1,0]],
-		[['arc',1,314,90,80,-60,0,0],[0,-1]],
-		[['zap',80,0,70,0],[0,-1]],
-		[['hit',0,0,40,1,2],[-1,0]],
-	]) {
+function battle() {
+	const room = new Room('FALL', () => {});
+	room.addPlayer(1, 'Герой 1', 'knight');
+	room.addPlayer(2, 'Герой 2', 'ranger');
+	assert.ok(room.start());
+	const [left, right] = room.heroes.values();
+	Object.assign(left, { x: -40, y: 0 });
+	Object.assign(right, { x: 40, y: 0 });
+	const enemy = room.spawnEnemy('ghoul', [left, right], 1, [0, 0]);
+	room.grid.insert(enemy);
+	room.time = 1;
+	const g = new Game({});
+	g.begin({ players: [] });
+	g.onSnapshot(room.snapshot());
+	return { room, g, left, right, enemy };
+}
+
+function display(g, tm) {
+	g.view.tm = tm;
+	g.applyEffects();
+	g.advanceShots();
+}
+
+for (const [mode, limit] of [['full', 24], ['lite', 8]]) {
+	test(mode + ' · удалённая пачка и смерти за краем экрана оставляют место падению у героя', () => {
 		const g = new Game({});
-		g.begin({players:[]});
-		g.onSnapshot({tm:1, e:[], p:[[1,0,10],[2,50,0],[3,0,-1,0,1,0,0,0,1]], fx:[attack,['die',0,0,1]]});
-		g.view.tm=1;
-		g.applyEffects();
-		const { dx,dy }=g.enemyFalls[0];
-		assert.deepEqual([dx,dy],direction);
+		g.begin({ players: [] });
+		g.setVisual({ effects: mode, numbers: 'off' });
+		const fx = Array.from({length: limit}, (_, i) => ['die', 3000+i, 0, 1]);
+		fx.push(...Array.from({length: limit}, () => ['die', 695, 0, 1]), ['die', 0, 0, 0]);
+		g.onSnapshot({tm:1, p:[[1,0,0],[2,3000,0]], e:[], fx});
+		display(g, 1);
+		assert.deepEqual(draw(g).map(i => i.args[0]), ['fall_bat']);
+		assert.equal(draw(g, 3000).length, limit);
+	});
+}
+
+test('после слабого взрыва слева тело отлетает от добившего справа', () => {
+	const { room, g, left, right, enemy } = battle();
+	room.time = 1.1;
+	room.explode({x:-40, y:0, r:90, edmg:1, pdmg:0, kind:0, owner:left});
+	assert.equal(enemy.dead, false);
+	right.mods.critChance = 1;
+	room.hurtEnemy(enemy, 300, right);
+	assert.equal(enemy.dead, true);
+	g.onSnapshot(room.snapshot());
+	display(g, 1.1);
+	assert.deepEqual(g.enemyFalls.map(f => [f.dx, f.dy]), [[-1, 0]]);
+});
+
+test('одиночный взрыв на краю громилы сохраняет источник, неуязвимый босс остаётся жив', () => {
+	const { room, g, right } = battle();
+	const at = [20, 90], heroes = [...room.heroes.values()];
+	const brute = room.spawnEnemy('brute', heroes, 1, at);
+	const boss = room.spawnEnemy('boss', heroes, 1, at);
+	boss.immuneT = 3;
+	room.rebuildGrid();
+	room.time = 1.1;
+	room.explode({x:-39, y:90, r:50, edmg:100000, pdmg:0, kind:0, owner:right});
+	assert.equal(boss.dead, false);
+	assert.equal(brute.dead, true);
+	const packet = room.snapshot();
+	const wire = packFx(packet.fx, 1100);
+	assert.equal(PROTO, 65);
+	const fx = unpackFx(wire.f, wire.fv, wire.fn, 1100);
+	assert.deepEqual(fx, packet.fx);
+	g.onSnapshot({...packet, fx});
+	display(g, 1.1);
+	assert.deepEqual(g.enemyFalls.map(f => [f.type, f.dx, f.dy]), [['brute', 1, 0]]);
+});
+
+test('сектор и молния направляют падение только поражённой цели', () => {
+	for (const kind of ['arc', 'zap']) {
+		const { room, g, left, enemy } = battle();
+		room.time = 1.1;
+		const src = room.srcOf(kind === 'arc' ? 'blade' : 'bolt');
+		if (kind === 'arc') {
+			room.bladeArc(left, Math.PI, 90, 80, 300, src);
+			assert.equal(enemy.dead, false);
+			room.bladeArc(left, 0, 90, 80, 300, src);
+		} else room.strikeAt(left, enemy, 300, 0, src);
+		g.onSnapshot(room.snapshot());
+		display(g, 1.1);
+		assert.deepEqual(g.enemyFalls.map(f => [f.dx, f.dy]), [kind === 'arc' ? [1,0] : [0,1]]);
 	}
 });
 
-test('у закончившей полёт стрелы отброс направлен по скорости снаряда', () => {
+test('скорость смертельной стрелы сохраняется после конца полёта между снимками', () => {
+	const { room, g, left, right, enemy } = battle();
+	left.x = -300;
+	right.x = 0;
+	right.y = 40;
+	room.addProjectile(right, 'bolt', 0, 240, 300, 1, .9, null, 0, {x:-12, y:0, src:room.srcOf('bolt')});
+	const shot = room.projectiles[0].id;
+	room.time = 1.01;
+	g.onSnapshot(room.snapshot());
+	display(g, 1.01);
+	assert.ok(g.shots.has(shot));
+	room.time = 1.033;
+	room.updateProjectiles(1/30);
+	assert.equal(enemy.dead, true);
+	room.time = 1.1;
+	const packet = room.snapshot();
+	assert.ok(packet.fx.some(ev => ev[0] === 'pend' && ev[1] === shot && ev[4] === 1.033));
+	g.onSnapshot(packet);
+	display(g, 1.085);
+	assert.equal(g.shots.has(shot), false);
+	assert.equal(g.enemyFalls.length, 0);
+	display(g, 1.1);
+	assert.deepEqual(g.enemyFalls.map(f => [f.dx, f.dy]), [[1, 0]]);
+});
+
+test('при неизвестном источнике падение остаётся на месте даже рядом с чужой атакой', () => {
+	for (const attack of [['boom',-30,0,80,0], ['arc',1,0,90,80,-30,0,0], ['zap',0,-60,0,0], ['hit',0,0,40,1,2]]) {
+		const g = new Game({});
+		g.begin({players:[]});
+		g.onSnapshot({tm:1, e:[], p:[[1,0,10],[2,50,0]], fx:[attack,['die',0,0,1]]});
+		display(g, 1);
+		assert.deepEqual(g.enemyFalls.map(f => [f.dx, f.dy]), [[0, 0]]);
+		g.updateEffects(.15);
+		assert.equal(draw(g)[0].args[5] + 16, 0);
+	}
+});
+
+test('повтор пакета и снимок с пропуском не повторяют падение', () => {
 	const g = new Game({});
-	g.begin({ players:[] });
-	g.onSnapshot({tm:1, p:[[1,0,40]], e:[], fx:[
-		['shot',7,0,-40,0,240,0,.5,-1,.9],
-		['die',0,0,1], ['pend',7,-4,0,1]
-	]});
-	g.view.tm = 1;
-	g.applyEffects();
-	const { dx, dy } = g.enemyFalls[0];
-	assert.deepEqual([dx, dy], [1, 0]);
+	g.begin({players:[]});
+	const packet = {tm:1, e:[], p:[], fx:[['die',0,0,1,1,0]]};
+	g.onSnapshot(packet);
+	g.onSnapshot(packet);
+	display(g, 1);
+	g.onSnapshot({...packet, tm:1.1, gap:true});
+	display(g, 1.1);
+	assert.equal(g.enemyFalls.length, 1);
 });
 
 test('опыт, подобранный за время падения, не появляется позже в точке гибели', () => {
