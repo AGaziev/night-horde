@@ -222,7 +222,7 @@ export class Sprites {
 		const frames = Math.max(1, m.frames | 0);
 		// Silhouettes are drawn with clean cell edges; only atlas sheets carry slicing slivers.
 		// #181: pre-checked clear margins, radial strips never face left. Avoid a 26 MiB mirror pair.
-		const radial = id.startsWith('blade_') || id === 'item_smoke' || id === 'item_horn';
+		const radial = id.startsWith('blade_') || id.startsWith('evo_smith_ring') || id === 'item_smoke' || id === 'item_horn';
 		const clean = !radial && frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
 		const box = mask ? opaqueBox(clean, cw, ch, frames - 1) : null;
 		const img = await bitmap(clean);
@@ -322,6 +322,32 @@ export function blit(ctx, s, k, x, y, scale, flip) {
 	const w = s.cw * scale, h = s.ch * scale;
 	const ax = (flip ? s.cw - s.ax : s.ax) * scale;
 	ctx.drawImage(flip ? s.flip : s.img, k * s.cw, 0, s.cw, s.ch, x - ax, y - s.ay * scale, w, h);
+}
+
+// Светлая кромка повторяет позу врага, в том числе поворот и взмах крыла.
+// Копии строятся средствами Canvas один раз на ленту, без чтения пикселей.
+const smithRims = new WeakMap();
+export function ringingSheet(sheet) {
+	if (smithRims.has(sheet)) return smithRims.get(sheet);
+	const pad = 3, cw = sheet.cw + 2 * pad, ch = sheet.ch + 2 * pad;
+	const light = src => {
+		const c = canvas(cw * sheet.frames, ch), ctx = ctx2d(c);
+		const cells = (dx, dy) => {
+			for (let k = 0; k < sheet.frames; k++)
+				ctx.drawImage(src, k * sheet.cw, 0, sheet.cw, sheet.ch, k * cw + pad + dx, pad + dy, sheet.cw, sheet.ch);
+		};
+		cells(-pad, 0); cells(pad, 0); cells(0, -pad); cells(0, pad);
+		ctx.globalCompositeOperation = 'source-in';
+		ctx.fillStyle = '#fff2c7';
+		ctx.fillRect(0, 0, c.width, c.height);
+		ctx.globalCompositeOperation = 'source-over';
+		cells(0, 0);
+		return c;
+	};
+	const img = light(sheet.img);
+	const lit = { ...sheet, img, flip: sheet.img === sheet.flip ? img : light(sheet.flip), cw, ch, ax: sheet.ax + pad, ay: sheet.ay + pad };
+	smithRims.set(sheet, lit);
+	return lit;
 }
 
 // Walk frame from time and id so neighbours are out of phase.

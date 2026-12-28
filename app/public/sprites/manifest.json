@@ -3392,14 +3392,14 @@
   "evo_smith_anvil": {
     "file": "evo_smith_anvil.png",
     "cell": [
-      88,
-      64
+      128,
+      96
     ],
     "frames": 5,
     "fps": 0,
     "anchor": [
-      38,
-      62
+      64,
+      92
     ],
     "bodyRadius": 0
   },
@@ -3602,14 +3602,84 @@
   "evo_smith_ring": {
     "file": "evo_smith_ring.png",
     "cell": [
-      96,
-      64
+      768,
+      512
     ],
-    "frames": 3,
+    "frames": 4,
     "fps": 0,
     "anchor": [
-      48,
-      32
+      256,
+      256
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_ring_copper": {
+    "file": "evo_smith_ring_copper.png",
+    "cell": [
+      768,
+      512
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      256,
+      256
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_ring_orange": {
+    "file": "evo_smith_ring_orange.png",
+    "cell": [
+      768,
+      512
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      256,
+      256
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_ring_gold": {
+    "file": "evo_smith_ring_gold.png",
+    "cell": [
+      768,
+      512
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      256,
+      256
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_ring_hot": {
+    "file": "evo_smith_ring_hot.png",
+    "cell": [
+      768,
+      512
+    ],
+    "frames": 4,
+    "fps": 0,
+    "anchor": [
+      256,
+      256
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_scale": {
+    "file": "evo_smith_scale.png",
+    "cell": [
+      256,
+      256
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      128,
+      128
     ],
     "bodyRadius": 0
   },
@@ -3630,14 +3700,14 @@
   "evo_smith_sparks": {
     "file": "evo_smith_sparks.png",
     "cell": [
-      56,
-      38
+      124,
+      80
     ],
-    "frames": 1,
+    "frames": 3,
     "fps": 0,
     "anchor": [
-      28,
-      19
+      62,
+      79
     ],
     "bodyRadius": 0
   },

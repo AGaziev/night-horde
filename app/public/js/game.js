@@ -1964,7 +1964,17 @@ export class Game {
 				if (!this.forgeFx.has(pid)) this.forgeFx.set(pid, []);
 				const list = this.forgeFx.get(pid);
 				if (list.length >= 48) list.shift();
-				list.push({ data: ev.slice(2), start: this.fxTm ?? snap.tm, age: 0 });
+				let start = this.fxTm ?? snap.tm;
+				if ((ev[2] === 30 || ev[2] === 32) && this.players.get(pid)?.hero === 'smith') {
+					const iron = snap.pMap?.get(pid)?.[P.arsenal]?.[9]?.[2];
+					// Снимок может прийти через несколько тактов после удара или рывка.
+					// При повторном рывке волна остаётся на месте прежней наковальни.
+					if (iron && iron[1] === ev[3] && iron[2] === ev[4]) {
+						const at = iron[ev[2] === 30 ? 3 : 0] / 100;
+						if (at > 0 && Math.abs(start - at) <= 1 / SNAPSHOT_HZ + .005) start = at;
+					}
+				}
+				list.push({ data: ev.slice(2), start, age: 0 });
 				break;
 			}
 			case 'living':
