@@ -15,6 +15,7 @@ const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE, GEM_EMERGE_TIME } from './game.js';
+import { drawRamSpear, drawRamTurf, ramPose } from './evo-spearmaiden.js';
 import { stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
@@ -415,11 +416,13 @@ export class Renderer {
 			this.drawOutposts(ctx, game, now);
 			this.drawCaravan(ctx, game);
 			this.drawIceTrail(ctx, game);
+			drawRamTurf(ctx, this, game);
 			this.drawPuddles(ctx, view.b, now, game);
 			if (game.enemyFalls?.length || (!view.b.applied && view.b.fallBodies?.size)) this.drawEnemyFalls(ctx, game, now);
 			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
+			this.lightningLift?.clear();
 			collectSkins(this, game);
 			if (game.forgeLevels) {
 				this.drawPlacedWeapons(ctx, game, now);
@@ -918,7 +921,7 @@ export class Renderer {
 
 	drawGems(ctx, view, now) {
 		const { a, b, t } = view;
-		const g = b.g;
+		const g = t < 1 && b.beforeBreakGems || b.g;
 		if (!g.length) return;
 		// #123: pixel gems from the Codex sheet; the soft tier glow under them stays an effect layer.
 		// #156: tier + 4 is a cooled gem («Хвост кометы»): its own sheet, an ember glow and, while it crawls, a spark tail.
@@ -1198,7 +1201,7 @@ export class Renderer {
 
 	drawEnemies(ctx, view, now) {
 		const b = view.b;
-		const e = b.e;
+		const e = view.t < 1 && b.beforeBreakEnemies || b.e;
 		const cnt = this.ecount;
 		cnt.fill(0);
 		const p = this.tmp;
@@ -1207,7 +1210,7 @@ export class Renderer {
 		for (let i = 0; i + E_STRIDE <= e.length; i += E_STRIDE) {
 			const type = e[i + 1] | 0;
 			if (type < 0 || type >= TYPE_COUNT) continue;
-			lerpEnemy(view, i, p);
+			lerpEnemy(view, i, p, e);
 			if (!this.visible(p.x, p.y) && !BOSS_SET.has(type)) continue;
 			const st = e[i + 5] | 0;
 			if (st & ST.elite) {
@@ -1252,6 +1255,13 @@ export class Renderer {
 		ctx.fill();
 
 		this.drawWindupWarnings(ctx, cnt, now);
+		// Тени и круги атаки используют координаты земли. Поднимаем только тела.
+		if (this.lightningLift?.size) {
+			for (let ty = 0; ty < TYPE_COUNT; ty++) {
+				for (let k = 0; k < cnt[ty]; k++) this.ey[ty][k] -= this.lightningLift.get(this.eid[ty][k]) ?? 0;
+			}
+			for (const el of elites) el.y -= this.lightningLift.get(el.id) ?? 0;
+		}
 		// #701: those who cannot hurt lie under those who can.
 		for (this.pass = 1; this.pass < 3; this.pass++) for (let ty = 0; ty < TYPE_COUNT; ty++) if (!BOSS_SET.has(ty)) this.drawType(ctx, ty, cnt[ty], now);
 		this.pass = 0;
@@ -4680,16 +4690,22 @@ export class Renderer {
 				fy = ra[P.fy] + (row[P.fy] - ra[P.fy]) * t;
 			}
 			const moving = (!ownLayer || me) && this.heroMoving(pid, x, y);
-			const sprite = this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null;
+			const ram = !down && ramPose(game, pid);
+			const pose = ram && this.sprites.ready && this.sprites.tinted('ram_thrust', meta.color);
+			const sprite = pose || (this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null);
 			if (down) {
 				if (!atFeet || ownLayer) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			} else {
 				if (!living && meta.hero === 'witch' && !row[P.arsenal]?.[8]) this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
 				// Aim the sprite and marker without changing movement or dash direction.
-				const ux = me && aim ? aim.x : (living && fy ? fx : fx || 1);
-				const uy = me && aim ? aim.y : fy || 0;
+				const ux = ram ? ram.ux : me && aim ? aim.x : (living && fy ? fx : fx || 1);
+				const uy = ram ? ram.uy : me && aim ? aim.y : fy || 0;
 				const look = this.heroSkins?.size ? this.heroSkins.get(pid) : null;
-				if (look && sprite) {
+				if (ram) drawRamSpear(ctx, this, game, ram, x, y, me);
+				if (pose) {
+					const frame = game.view.tm - ram.start > .18 ? 1 : 0;
+					this.drawHeroSprite(ctx, pose, x, y, meta.color, ux, uy, now, me, moving, pid, meta, false, frame);
+				} else if (look && sprite) {
 					const top = y - (look.lift ?? 0), k = look.scale ?? 1;
 					look.under?.(ctx, x, top, { fx: ux, fy: uy, moving });
 					if (!look.hide) {
@@ -4877,7 +4893,7 @@ export class Renderer {
 		}
 	}
 
-	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true) {
+	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true, frame = null) {
 		const r = 14;
 		ctx.fillStyle = 'rgba(0,0,0,0.38)';
 		ctx.beginPath();
@@ -4910,7 +4926,7 @@ export class Renderer {
 			ctx.fill();
 			ctx.globalAlpha = alpha;
 		}
-		const k = moving ? walkFrame(s, now, pid) : 0, scale = ART * r / (s.body || r);
+		const k = frame ?? (moving ? walkFrame(s, now, pid) : 0), scale = ART * r / (s.body || r);
 		if (me && this.arrowBox) {
 			const left = x - (ux < -0.2 ? s.cw - s.ax : s.ax) * scale, top = y + HERO_FOOT - s.ay * scale;
 			this.protectHero(ctx, left, top, left + s.cw * scale, top + s.ch * scale);

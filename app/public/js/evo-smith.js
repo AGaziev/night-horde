@@ -157,29 +157,74 @@ function slam({ ctx, renderer, layer, x, y, tm, own }, q) {
 // --- «Наковальня» ---
 // The same numbers as heat() of server/evo-smith-anvil.js.
 const HOLDS = 4, FLASH = .3;
-function anvil(view, q, now) {
+const LAND = .16;
+function anvil(view, q) {
 	const { ctx, renderer, layer, tm, own } = view, sheet = renderer.sprites.get('evo_smith_anvil');
 	const born = q ? tm - q[0] / 100 : -1;
 	if (born < 0 || !sheet) return;
-	const [, x, y, rang, heat] = q, since = rang ? tm - rang / 100 : Infinity;
+	const [, x, y, rang, heat] = q;
+	const since = rang ? tm - rang / 100 : Infinity;
 	const hot = max(0, heat - max(0, Math.ceil(since - HOLDS)));
-	const drop = clamp(born / .16), jolt = since >= 0 && since < FLASH ? 1 - since / FLASH : 0;
+	const drop = clamp(born / LAND), landed = born - LAND;
+	const settle = landed >= 0 && landed < .14 ? sin(PI * landed / .14) * (1 - landed / .14) : 0;
+	const recoil = since >= 0 && since < FLASH ? sin(since * 64) * (1 - since / FLASH) ** 2 : 0;
 	ctx.save();
 	ctx.globalAlpha *= own ? 1 : .5;
 	if (layer === 'ground') {
-		ctx.fillStyle = 'rgba(16,18,40,.5)';
+		ctx.fillStyle = 'rgba(16,18,30,.5)';
 		ctx.beginPath();
-		ctx.ellipse(x, y + 13, 38, 12, 0, 0, TAU);
+		ctx.ellipse(x, y + 11, 17 + 9 * drop, 4 + 4 * drop, 0, 0, TAU);
 		ctx.fill();
 	} else {
 		ctx.imageSmoothingEnabled = false;
-		ctx.translate(x + sin(now * 90) * 3 * jolt, y + 18 - (1 - drop) ** 2 * 60);
-		ctx.scale(1 + .1 * jolt, 1 - .16 * jolt * cos(since * 40));
-		// A blow lights the iron for a blink even without the second card.
-		const frame = min(sheet.frames - 1, max(hot, jolt > .2 ? 1 : 0));
+		ctx.translate(x + 2 * recoil, y + 14 - (1 - drop * drop) * 62);
+		ctx.scale(.5 * (1 + .12 * settle + .05 * recoil), .5 * (1 - .22 * settle - .1 * recoil));
+		const frame = min(sheet.frames - 1, hot);
 		ctx.drawImage(sheet.img, frame * sheet.cw, 0, sheet.cw, sheet.ch, -sheet.ax, -sheet.ay, sheet.cw, sheet.ch);
 	}
 	ctx.restore();
+}
+
+const TRAVEL = .22;
+const ringSheets = ['evo_smith_ring', 'evo_smith_ring_copper', 'evo_smith_ring_orange', 'evo_smith_ring_gold', 'evo_smith_ring_hot'];
+const ringLife = heat => .38 + .045 * heat;
+
+// Справа от полного рисунка упакованы его уменьшенные копии.
+// Берём ближайшую к плотности героев (два пикселя рисунка на единицу мира).
+function ringStamp(ctx, sheet, phase, r, alpha) {
+	if (!sheet || alpha <= 0) return;
+	const big = sheet.ch;
+	const level = max(0, min(Math.log2(big), round(Math.log2(big / (4 * r)))));
+	const side = big >> level;
+	const sx = phase * sheet.cw + (level ? big : 0);
+	const sy = level ? big - 2 * side : 0;
+	ctx.save();
+	ctx.globalAlpha *= alpha;
+	ctx.drawImage(sheet.img, sx, sy, side, side, -r, -r, 2*r, 2*r);
+	ctx.restore();
+}
+
+function resonance({ renderer, ctx }, x, y, radius, heat, age) {
+	const r = radius * min(1, age / TRAVEL);
+	if (!r) return;
+	const life = ringLife(heat);
+	const decay = clamp((age - TRAVEL) / (life - TRAVEL));
+	// Во всех трёх толщинах внешний край совпадает. Хвост и блики сходятся к нему.
+	const crest = decay < .48 ? (renderer.lite ? 1 : 0) : 2;
+	const next = decay < .48 ? 2 : 3;
+	const blend = decay < .48 ? decay / .48 : clamp((decay - .48) / .41);
+	// Последний полупрозрачный кадр должен пережить округление альфы у напарника.
+	const fade = max(1 / 64, (1 - decay) ** .83);
+	const art = renderer.sprites;
+	const sheet = art.get(ringSheets[heat]) ?? art.get(ringSheets[0]) ?? art.get(ringSheets[4]);
+	ctx.translate(x, y);
+	ctx.imageSmoothingEnabled = false;
+	ringStamp(ctx, sheet, crest, r, (1 - blend) * fade);
+	ringStamp(ctx, sheet, next, r, blend * fade);
+	if (!renderer.lite && decay > 0) {
+		const size = 2 * r * (1.045 + .12 * decay);
+		stamp(ctx, art.get('evo_smith_scale'), 0, 0, 0, size, size, .68 * sin(PI * decay));
+	}
 }
 
 // --- Bodies ---
@@ -253,14 +298,14 @@ function splitting({ ctx, layer }, art, x, y, x2, y2, age, life) {
 
 function event(view, e) {
 	const { ctx, renderer, layer, own, x: hx, y: hy } = view, art = renderer.sprites, { data, age } = e;
-	const [kind, x, y, radius, y2] = data, life = lifetimes[kind];
+	const [kind, x, y, radius, y2] = data, life = kind === 30 ? ringLife(y2) : lifetimes[kind];
 	if (!life || age < 0 || age >= life) return;
-	const u = age / life, front = layer === 'front';
+	const u = age / lifetimes[kind], front = layer === 'front';
 	const only = kind === 1 ? 'front' : kind === 20 || kind === 30 || kind === 31 ? '' : 'ground';
 	if (only && only !== layer) return;
 	sound(view, e);
 	ctx.save();
-	ctx.globalAlpha *= (own ? 1 : .4) * min(1, (1 - u) * 2);
+	ctx.globalAlpha *= (own ? 1 : .4) * (kind === 30 && !front ? 1 : min(1, (1 - u) * 2));
 	const burst = (px, py, w, k) => stamp(ctx, art.get('evo_smith_clods'), min(2, floor(k * 3)), px, py - w * .1, w, w);
 	switch (kind) {
 		case 1: sprite(ctx, art.get('evo_smith_hit'), 0, x, y, .5 * u, .57); break;
@@ -290,32 +335,38 @@ function event(view, e) {
 				}
 			}
 			break;
-		case 30: { // the ring runs out as fast as the wave of the server hurts
-			const r = radius * (.25 + .75 * min(1, age / .22)), sheet = art.get('evo_smith_ring');
-			if (!front && sheet) {
-				// One link of the drawn ring laid along the true circle, so the pixels stay small at any radius.
-				const n = round(r / 9);
-				ctx.imageSmoothingEnabled = false;
-				for (let i = 0; i < n; i++) {
-					const a = i * TAU / n;
-					ctx.save();
-					ctx.translate(x + cos(a) * r, y + sin(a) * r);
-					ctx.rotate(a + PI / 2);
-					ctx.drawImage(sheet.img, sheet.cw + 36, 7, 24, 12, -18, -9, 36, 18);
-					ctx.restore();
+		case 30: {
+			const heat = y2;
+			if (!front) {
+				if (!renderer.lite && age < .2) {
+					stamp(ctx, art.get('evo_smith_dust'), 0, x, y + 10, 46 + age * 230, 17 + age * 70, .45 * (1 - age / .2));
 				}
+				resonance(view, x, y, radius, heat, age);
+			} else if (age < (renderer.lite ? .12 : .27)) {
+				const k = min(2, floor(age / .075)), w = 68 + heat * 6, h = w * 80 / 124;
+				stamp(ctx, art.get('evo_smith_sparks'), k, x, y - 22 - h / 2, w, h, 1 - .35 * u);
 			}
-			if (front && age < .2) stamp(ctx, art.get('evo_smith_sparks'), 0, x, y - 58, 76 + 14 * y2, 52 + 9 * y2);
 			break;
 		}
 		case 31: splitting(view, art, x, y, radius, y2, age, life); break;
-		case 32: burst(x, y + 8, 70, .34 + u * .66); break;
+		case 32: {
+			const landing = age - LAND;
+			if (landing < 0) break;
+			if (own && !renderer.lite && !e.landed) {
+				e.landed = true;
+				quake(view.game, x, y, 3);
+			}
+			const k = landing / (life - LAND);
+			if (!renderer.lite) stamp(ctx, art.get('evo_smith_dust'), 0, x, y + 12, 44 + k * 62, 16 + k * 20, .8 * (1 - k));
+			burst(x, y + 14, 58 + k * 22, k);
+			break;
+		}
 	}
 	ctx.restore();
 }
 
 export function draw(view) {
-	const { ctx, layer, state, prev, extra, prevExtra, t, tm, now, events } = view;
+	const { ctx, layer, state, prev, extra, prevExtra, t, tm, events } = view;
 	// The newest row may have begun after the moment on the screen.
 	const pick = i => {
 		const a = extra?.[i] || null, b = t < 1 ? prevExtra?.[i] || null : null;
@@ -330,7 +381,9 @@ export function draw(view) {
 	if (blow?.[0] === last) slam(view, blow);
 	const idle = q => moves && q[5] & 16 && !(q[5] & 2) && q[0] < last;
 	view.hammerAt = last / 100;
-	anvil(view, pick(2), now);
+	const iron = pick(2), before = prevExtra?.[2];
+	// Следующий снимок может показать жар от удара, до которого ещё не дошли часы отрисовки.
+	anvil(view, t < 1 && before && before[0] === iron?.[0] && iron[3] / 100 > tm ? before : iron);
 	if (layer === 'front') {
 		if (state) for (const q of state) if (!idle(q)) hammer(view, q, state.length > 3);
 		if (prev && t < 1) for (const q of prev) {
