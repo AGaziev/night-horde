@@ -77,7 +77,8 @@ export const bossPowerHp = (slot, soloHp, boss, prev, players = 1, forgeLevels =
 		let seconds = FORGE_BOSS_SECONDS[slot];
 		if (boss.bk === 'ram') seconds *= boss.rest / (boss.rest + boss.dashTime);
 		if (boss.splitAt) seconds /= 1 - boss.splitAt + boss.halfHp;
-		return Math.min(capHp, Math.max(floorHp, rate * gearGrowth * seconds * weight));
+		const hp = Math.min(capHp, Math.max(floorHp, rate * gearGrowth * seconds * weight));
+		return hp * (1 + 0.08 * Math.max(0, n - 4));
 	}
 	const want = rate * P.sec[slot] * n ** P.groupPow * defHp / P.ref;
 	return Math.min(P.cap * base, Math.max(P.floor * base, want));

@@ -111,9 +111,12 @@ console.log('run: OK');
 
 // #866. Урон отряда уже учитывает всех, кто попал. У первого босса и Владыки свои кривые.
 {
-	const measure = { dealt: 5400, near: 30 };
+	const measure = { dealt: 4800, near: 30 };
 	const forge = n => bossPowerHp(1, 2000, BOSS_POWER.ref, measure, n, true);
-	assert.equal(forge(2), forge(8));
+	for (let n = 1; n <= 8; n++) {
+		// Для этого замера прогноз внутри границ у всех восьми составов.
+		assert.ok(near(forge(n), 23200 * (1 + Math.max(0, n - 4) * 0.08)));
+	}
 	assert.equal(bossPowerHp(1, 2000, BOSS_POWER.ref, { dealt: 1, near: 60 }, 4, true), 9600);
 	assert.ok(bossPowerHp(2, 2000, BOSS_POWER.ref, { dealt: 1, near: 60 }, 4, true) < 8000);
 	assert.equal(bossPowerHp(0, 1000, 2475, measure, 8, true), bossPowerHp(0, 1000, 2475, measure, 8));
@@ -144,7 +147,7 @@ console.log('run: OK');
 	party.time = party.bossAt[1];
 	const second = party.spawnBoss('ram', alive(party), 1);
 	const groupCurve = ENEMIES.ram.hp * bossHpScale(party.nt, 8, 1) * modeHpMul('night', 8);
-	assert.ok(near(second.maxHp, 1.1 * groupCurve / Math.sqrt(ENEMIES.ram.hp / BOSS_POWER.ref)),
+	assert.ok(near(second.maxHp, 1.32 * 1.1 * groupCurve / Math.sqrt(ENEMIES.ram.hp / BOSS_POWER.ref)),
 		'при слабом первом замере комната применяет кривую восьмерых');
 
 	const r = new Room('LIFE', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
