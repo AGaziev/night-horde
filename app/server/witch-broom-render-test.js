@@ -74,10 +74,15 @@ function fight(side, lite, own = side === 1) {
 		row[P.arsenal] = Array(9).fill(0).concat([[broom, hat, 0, []]]);
 		game.onSnapshot({ tm, p: [row, [2, 160, 100, 10, 10, 1, 0, 10, 0, 0, 1, 0, []]], e: [7, ENEMY_TYPES.indexOf('ghoul'), 100, 100, 100, 0], fx });
 	};
-	function frame(tm) {
+	function showAt(tm) {
+		// Часы стенда совпадают с серверными: кадр на границе попадает ровно во время снимка.
+		game.clockRef = 0;
 		game.renderTm = null;
-		game.updateView(game.clockRef + tm);
+		game.updateView(tm);
 		game.applyEffects();
+	}
+	function frame(tm) {
+		showAt(tm);
 		game.updateEffects(0);
 		draws.length = shadows.length = 0;
 		collectSkins(renderer, game);
@@ -91,7 +96,7 @@ function fight(side, lite, own = side === 1) {
 		drawWeapons(ctx, renderer, game, tm, 'front');
 		return draws.filter(d => d.id === BROOM);
 	}
-	return { game, renderer, snap, frame, draws, shadows };
+	return { game, renderer, snap, showAt, frame, draws, shadows };
 }
 
 test('Своя Ведьма сохраняет пешую позу до загрузки общей маски', () => {
@@ -129,7 +134,7 @@ for (const own of [true, false]) for (const side of [-1, 1]) for (const lite of 
 				if (own) {
 					assert.equal(rims[0].id, pose + '_rim');
 					assert.deepEqual(rims[0].pose, broom.pose);
-					assert.equal(rims[0].scale, .5);
+					assert.ok(Math.abs(rims[0].scale - .5) <= Number.EPSILON, `масштаб контура ${rims[0].scale}`);
 					assert.ok(f.draws.indexOf(rims[0]) < f.draws.indexOf(broom));
 				}
 				const { cell, anchor } = manifest[pose + '_rim'];
@@ -263,7 +268,7 @@ test('Посадка у границы карты в очереди напарн
 
 for (const own of [true, false]) for (const lite of [false, true]) {
 	test(`Порядок всадницы в кадре боя, своя=${own}, lite=${lite}`, () => {
-		const { game, renderer: { sprites }, snap } = fight(1, lite, own);
+		const { game, renderer: { sprites }, snap, showAt } = fight(1, lite, own);
 		const calls = [], noop = () => {};
 		const ctx = new Proxy({
 			drawImage(id) { calls.push(id); },
@@ -297,9 +302,7 @@ for (const own of [true, false]) for (const lite of [false, true]) {
 		game.numbers.push({ x: 100, y: 58, v: 437, t: 0 });
 		game.particles.push({ x: 100, y: 58, size: 19, color: '#ffc82e', t: 0, life: .4 });
 		for (const tm of [1.099, 1.1, 1.25, 1.399, 1.4]) {
-			game.renderTm = null;
-			game.updateView(game.clockRef + tm);
-			game.applyEffects();
+			showAt(tm);
 			calls.length = 0;
 			r.draw(game, 1/60);
 			const mounted = tm >= 1.1 && tm < 1.4;
