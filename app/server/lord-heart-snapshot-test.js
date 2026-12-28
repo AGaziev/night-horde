@@ -39,3 +39,23 @@ test('ключ и дельта отличают последнее окно от
 	}
 	assert.deepEqual(sample('last', FINALE.open.last), sample('crash', FINALE.open.crash));
 });
+
+test('на первом такте диска Отмашки под критом ключ уже гасит ядро', () => {
+	const room = soloRoomWithLord(Room);
+	const lord = room.fin.lord;
+	room.lordOpen(lord, 'heart');
+	for (let i = 0; i < 35; i++) room.time += 1 / 30;
+	assert.equal(room.snapshot().fin[9], 1);
+	room.time += 1 / 30;
+	room.updateTimers();
+	room.fx.push(['hit', lord.x, lord.y, 99, 1, 1]);
+	let key;
+	room.send = (pid, msg, json) => { if (msg.t === 's') key = JSON.parse(json); };
+	room.resync(1);
+	room.snapshot();
+	assert.equal(key.K, 1);
+	const snap = new SnapshotDecoder().decode(key);
+	assert.ok(snap.fx.some(ev => ev[0] === 'warn' && ev[3] === FINALE.atk.slap.r));
+	assert.ok(snap.fx.some(ev => ev[0] === 'hit' && ev[4] === 1));
+	assert.equal(snap.fin[9], 0);
+});

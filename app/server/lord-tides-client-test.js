@@ -709,12 +709,12 @@ for (const ruleset of ['pve', 'living']) {
 			push(10, 1, 0, 1);
 			frame(game, 10);
 			assert.equal(lordGesture(game).t, 1.5);
-			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 0]);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 32]);
 			assert.equal(draw(-1)[0], 'lord_heart-left');
 			game.setPause(true, true);
 			game.updateEffects(4);
 			assert.equal(lordGesture(game).t, 1.5);
-			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 0]);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 32]);
 			game.setPause(false);
 
 			push(11, 0, 0, 0);
@@ -727,7 +727,7 @@ for (const ruleset of ['pve', 'living']) {
 			frame(game, 13.19);
 			assert.equal(draw(1)[0], 'lord_heart');
 			frame(game, 13.2);
-			assert.equal(draw(1)[0], 'lord_slap');
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 16]);
 			assert.equal(game.warns.length, 1);
 
 			push(15, .6, 260, 1);
@@ -742,9 +742,33 @@ for (const ruleset of ['pve', 'living']) {
 			assert.equal(draw(1)[0], 'boss');
 			push(21, .5, 260, 1); // Вход посреди обычного окна, без lopen.
 			frame(game, 21);
-			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 16]);
+			assert.deepEqual(draw(1).slice(0, 2), ['lord_heart', 32]);
 			game.stop();
 			assert.equal(draw(1)[0], 'boss');
 		}
 	});
 }
+
+test('Камень C следует кадру, опоре и отражению позы, включая остаток замаха после входа', () => {
+	const { game, renderer } = scene();
+	game.onSnapshot({ tm: 12, fin: [2, 30, 0, 0, 440, 440, 1, 0, 0, 0] });
+	const poses = {
+		open2: [[123, 96, 0], [121, 96, 1], [120, 96, 2], [121, 96, 2]],
+		slap: [[121, 94, 1], [119, 94, 0], null, null],
+	};
+	for (const [kind, frames] of Object.entries(poses)) {
+		for (const [frame, clasp] of frames.entries()) for (const flip of [false, true]) {
+			const calls = [];
+			const ctx = { drawImage(...args) { calls.push(args); } };
+			renderer.drawLordPose(ctx, { kind, t: 0, offset: frame / 6, heart: kind === 'open2', flip }, 0, 0, 40, 0);
+			const side = flip ? '-left' : '';
+			const expected = [['lord_' + kind + side, 192 * frame, 0, 192, 192, -48, -58, 96, 96]];
+			if (clasp) {
+				const [x, y, cell] = clasp;
+				expected.push(['lord_heart' + side, cell * 16, 0, 16, 16,
+					((flip ? 192 - x : x) - 96) / 2 - 4, (y - 116) / 2 - 4, 8, 8]);
+			}
+			assert.deepEqual(calls, expected);
+		}
+	}
+});
