@@ -1,5 +1,6 @@
 // Forge levels only. All paths are advanced by the room clock, including delayed
 // cuts. No timer owns the hero after his arsenal state has been discarded.
+import { takeDashMove } from './mobility.js';
 import { BLADE_MEND } from '../public/shared/content.js';
 import { angle, distance, point, position, round } from './smithy-native.js';
 import { count, usable } from './arsenal-effects.js';
@@ -173,7 +174,7 @@ export function dash(room, h) {
 	if (!v) return;
 	v.ready = false;
 	v.dashAt = room.time;
-	if (h.arsenal.knightSpringboard) v.lay = layAt(h);
+	if (h.arsenal.knightSpringboard && takeDashMove(room, h)) v.lay = layAt(h);
 }
 
 export const shot = (room, h, q, radius, start, step, ox, oy) => gateShot(room, h, q, radius, start, step, ox, oy);

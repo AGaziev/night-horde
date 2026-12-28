@@ -1,9 +1,27 @@
-export const DASH = Object.freeze({ distance: 180, duration: 0.15, cooldown: 12 });
+export const DASH = Object.freeze({ distance: 180, duration: 0.15, cooldown: 2.8, hordeCooldown: 12 });
+
+export const spurCooldown = rank => DASH.cooldown - 0.24 * rank;
+
+// У каждого героя один приём с отдельным запасом. Движение остаётся доступным, пока он заряжается.
+export const DASH_MOVES = Object.freeze({
+	witch: { card: 'sabbath', cooldown: 12 },
+	ranger: { card: 'rangerHeads', cooldown: 8 },
+	herald: { card: 'heraldStreet', cooldown: 10 },
+	knight: { card: 'knightSpringboard', cooldown: 9 },
+	spearmaiden: { card: 'spearmaidenFence', cooldown: 4.5 },
+});
 
 export const dashBounds = (arena, radius) => arena ? {
  minX: arena.minX + radius, maxX: arena.maxX - radius,
  minY: arena.minY + radius, maxY: arena.maxY - radius,
 } : null;
+
+// null — обычный рывок, 0 — разворот на месте, положительное время — короткий путь до кольца.
+export function freeRingDashTime(x, y, dx, dy, ring, heroRadius) {
+	if (!ring) return null;
+	const { duration } = clipDash(x, y, dx, dy, DASH.duration, ring);
+	return duration <= heroRadius * DASH.duration / DASH.distance ? duration : null;
+}
 
 // Several rounded projection/root operations can leave a few coordinate ULPs.
 // Such a residual is stationary, not a path that can enter an earlier hit phase.

@@ -1,9 +1,9 @@
-export { DASH, clipDash, dashBounds } from './mobility.js';
+export { DASH, clipDash, dashBounds, freeRingDashTime } from './mobility.js';
 // Shared game content and tuning. Imported by the server (Node ESM) and the browser.
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v104.1';
+export const GAME_VERSION = 'v105';
 // #662: this default ships in the versioned app archive. Switch it off for a classic-rules release.
 export const SMITHY_DEFAULT = true;
 export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
@@ -82,8 +82,8 @@ export const HERO_VERBS = {
 	},
 	witch: {
 		name: 'Отзвук', line: 'Кружи — двойник бьёт с фланга', family: ['bolt', 'prism', 'bomb'], items: ['lantern'],
-		desc: 'За Ведьмой идёт двойник — её место 1,5 с назад. Родное оружие он повторяет из своей точки с 20% урона. Рывок оставляет двойника на месте старта на 2,5 с.',
-		delay: 1.5, damage: 0.2, dashHold: 2.5,
+		desc: 'За Ведьмой идёт двойник — её место 1,5 с назад. Родное оружие он повторяет из своей точки с 20% урона. Рывок оставляет двойника на месте старта на 1 с.',
+		delay: 1.5, damage: 0.2, dashHold: 1, sabbathHold: 2.5,
 	},
 	ranger: {
 		name: 'Гон', line: 'Беги — и ловушки лягут на след', family: ['knives', 'sickle', 'traps'],
@@ -92,8 +92,8 @@ export const HERO_VERBS = {
 	},
 	spearmaiden: {
 		name: 'Таранный рывок', line: 'Врывайся в строй — рывок бьёт копьём', family: ['spear', 'prism', 'whip'],
-		desc: 'Рывок — удар копьём по линии 260: урон растёт за каждого пронзённого, враги отлетают в стороны. Каждый пронзённый снимает 0,7 с с перезарядки рывка (не меньше 4 с), родной удар по 3+ врагам — ещё 1,5 с.',
-		reach: 260, width: 26, dmg: 44, perLevel: 1.5, ram: 0.4, maxRam: 6, kb: 50, refund: 0.7, floor: 4, pierceRefund: 1.5, pierceHits: 3,
+		desc: 'Рывок — удар копьём по линии 260: урон растёт за каждого пронзённого, враги отлетают в стороны. Каждый пронзённый снимает 0,14 с с перезарядки рывка (не меньше 1,2 с), родной удар по 3+ врагам — ещё 0,3 с.',
+		reach: 260, width: 26, dmg: 22, perLevel: 0.75, ram: 0.4, maxRam: 6, kb: 50, refund: 0.14, floor: 1.2, pierceRefund: 0.3, pierceHits: 3,
 	},
 	stormcaller: {
 		name: 'Сеть', line: 'Развесь заряды — замкни сеть рывком', family: ['lightning', 'bolt', 'flask'],
@@ -113,7 +113,7 @@ export const HERO_VERBS = {
 	alchemist: {
 		name: 'Полевая лаборатория', line: 'Готовь поле — лужи принимают стихию', family: ['flask', 'frost', 'trail'],
 		desc: 'Родные лужи живут на 80% дольше, замедляют врагов на 35% и окрашиваются стихией попавшего в них удара любого союзника: огонь поджигает, холод замедляет до 55%, молния проводит разряд. Рывок разливает склянку вдоль пути. Следы оружия и облака Кадила лабораторией не становятся, но облака Кадила замедляют врагов на 35%. Не больше 8 луж.',
-		life: 1.8, cap: 8, slow: 0.35, coldSlow: 0.55, dashStep: 60, dashLife: 1.8, dashR: 42,
+		life: 1.8, cap: 8, slow: 0.35, coldSlow: 0.55, dashStep: 60, dashLife: 1, dashR: 42,
 	},
 };
 
@@ -887,6 +887,10 @@ export const ENEMIES = {
 	},
 };
 
+// Предельная скорость погони в «Обеде» и «Полной ночи» до поправок на местность и замедление.
+export const PURSUIT_SPEED = { ghoul: 78, skel: 90, brute: 56, bat: 132, wisp: 158 };
+export const PVE_SHIELD_CHARGE = { ...ENEMIES.shield, dashSpeed: 460, dashTime: 252 / 460 };
+
 // v19: every charge, blink and the Lord's shock wave warn ≥ WARN_MIN s ahead (a person needs ~1–1.5 s to react and step out).
 export const WARN_MIN = 1.2;
 
@@ -1417,12 +1421,12 @@ export const DUOS = {
 	firestep: {
 		name: 'Огненный рывок', icon: '⇢', parts: ['whip', 'trail'], tags: ['phys', 'fire'], sprite: 'icon_duo_firedash.png', offerPull: false, ruleSlot: true,
 		signaturePower: 2.6, // no walking trail: the fire comes from the dash; the blade alone still beats the parts (pm/duo-bench.mjs with and without DASH=1)
-		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 6/5/4 с',
+		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 2,4/2,1/1,8 с, с Кукловодом — через 6/5/4 с',
 		// dashCd replaces DASH.cooldown for the owner; pathW: corridor width; trailEvery: px between fire patches.
 		levels: [
-			{ dmg: 24, cd: 1.0, range: 145, arc: 150, back: 0, dashCd: 6, pathDmg: 60, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3, trailDmg: 8, trailTick: 0.3, burn: 10, landR: 120, landDmg: 40 },
-			{ dmg: 30, cd: 0.95, range: 155, arc: 160, back: 0, dashCd: 5, pathDmg: 80, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3.5, trailDmg: 10, trailTick: 0.3, burn: 14, landR: 120, landDmg: 55 },
-			{ dmg: 37, cd: 0.9, range: 165, arc: 170, back: 130, dashCd: 4, pathDmg: 105, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 4, trailDmg: 12, trailTick: 0.3, burn: 18, landR: 130, landDmg: 70 },
+			{ dmg: 24, cd: 1.0, range: 145, arc: 150, back: 0, dashCd: 2.4, pathDmg: 30, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3, trailDmg: 4, trailTick: 0.3, burn: 5, landR: 120, landDmg: 20 },
+			{ dmg: 30, cd: 0.95, range: 155, arc: 160, back: 0, dashCd: 2.1, pathDmg: 40, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3.5, trailDmg: 5, trailTick: 0.3, burn: 7, landR: 120, landDmg: 28 },
+			{ dmg: 37, cd: 0.9, range: 165, arc: 170, back: 130, dashCd: 1.8, pathDmg: 53, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 4, trailDmg: 6, trailTick: 0.3, burn: 9, landR: 130, landDmg: 35 },
 		],
 	},
 };
