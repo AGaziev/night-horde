@@ -1,35 +1,30 @@
 // #685. One travelling drop, one stored charge. Secondary cauldrons, spring
 // shots and echoes still leave their ordinary pools without copying the dose.
-// #687. The oil lives in evo-fuel.js, the pink flask in evo-alchemist-tiny.js.
+// #687, #758. The oil lives in evo-fuel.js, the glass in evo-alchemist-glass.js.
 import { distance, position, round } from './smithy-native.js';
 import { count, effectSource, usable } from './arsenal-effects.js';
 import { dropFuel, flint, fuelExtra, fuelRow, fuelState, stepFuel } from './evo-fuel.js';
-import { dropTiny, pinkReady, splash, statuette, stepTiny, tinyBusy, tinyExtra, tinyState } from './evo-alchemist-tiny.js';
+import { glassBusy, glassRow, glassState, stepGlass } from './evo-alchemist-glass.js';
 
 const RISE = .46, LIFE = 4.1, SPEED = 131, PICKUP = 42, TRAVEL = 190;
 const CREST = .35, GOLD = 1.5;
 
 function state(c) {
-	return c.s.evo ??= { finale: c.room.fin, drop: null, charge: null, waves: [], ...fuelState(), tiny: tinyState() };
+	return c.s.evo ??= { finale: c.room.fin, drop: null, charge: null, waves: [], ...fuelState(), flask: glassState() };
 }
 
 export function pour(c, small) {
-	if (small || c.kind !== 'main' || !(c.b.quicksilver || c.b.alchemistTiny)) return null;
+	if (small || c.kind !== 'main' || !c.b.quicksilver) return null;
 	const m = state(c);
 	const charge = m.charge;
 	m.charge = null;
-	// A flask with a caught drop stays mercury, the next one is pink. The pack is
-	// shrunk just before this very flask lands on it.
-	const pink = !charge && !!c.b.alchemistTiny && pinkReady(c, m.tiny);
-	if (pink) splash(c, m.tiny, position(c.target));
-	return { brew: m, charge, pink };
+	return { brew: m, charge };
 }
 
 export function land(c, dose, pool, damage) {
 	const { h, room, s, b, src, area } = c;
 	if (!dose || s !== h.arsenalState || s.evo !== dose.brew || dose.brew.finale !== room.fin || !usable(room, h)) return;
 	const { brew: m, charge } = dose, now = room.time;
-	if (!b.quicksilver) return;
 	if (charge) {
 		m.waves.push({
 			...position(pool), start: now, gold: charge.gold, max: (70 + 40 * charge.growth) * area, r: 0,
@@ -54,6 +49,11 @@ function meets(old, h, q, next) {
 	return (x + t * dx) ** 2 + (y + t * dy) ** 2 <= PICKUP ** 2;
 }
 
+const path = (p, a, b) => {
+	const dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+	return Math.hypot(p.x - a.x - u * dx, p.y - a.y - u * dy);
+};
+
 function roll(c, m, q, dt) {
 	const { room, h } = c, now = room.time;
 	if (now < q.ready) { q.prior = position(h); return; }
@@ -61,14 +61,16 @@ function roll(c, m, q, dt) {
 	const d = distance(q, h) || 1, step = Math.min(d, SPEED * dt);
 	const next = { x: q.x + (h.x - q.x) * step / d, y: q.y + (h.y - q.y) * step / d };
 	const caught = meets(q.prior, h, q, next);
+	const from = position(q);
 	q.prior = position(h);
 	q.x = next.x;
 	q.y = next.y;
 	q.travel += step;
 	const growth = Math.min(1, q.travel / TRAVEL);
 	q.radius = q.fullSize * (.74 + .26 * growth);
-	for (const e of room.grid.query(q.x, q.y, q.radius + room.maxEnemyR, [])) {
-		if (e.dead || distance(q, e) > q.radius + .5 * e.r || q.hits.get(e.id) > now + 1e-8) continue;
+	// #758. Whoever the drop touches on its way is hurt: a whole body against its whole drawn size.
+	for (const e of room.grid.query(q.x, q.y, q.radius + step + room.maxEnemyR, [])) {
+		if (e.dead || path(e, from, q) > q.radius + e.r || q.hits.get(e.id) > now + 1e-8) continue;
 		q.hits.set(e.id, now + .4);
 		room.hurtEnemy(e, q.power, h, q.src);
 	}
@@ -88,7 +90,6 @@ function ripple(c, m, w) {
 		const d = distance(w, e);
 		if (d > w.r + .5 * e.r || d < last - .5 * e.r) continue;
 		w.seen.add(e.id);
-		if (w.gold && statuette(e, h, now + GOLD)) { count(h, 'gild'); continue; }
 		const hit = room.hurtEnemy(e, w.power, h, w.src);
 		if (!(hit > 0) || !w.gold || e.dead || e.boss || e.elite || e.champion || e.def.special ||
 			e.ai || e.def.body || e.outpost || e.caravan || e.bk || e.chain) continue;
@@ -103,24 +104,24 @@ function ripple(c, m, w) {
 
 export function step(c, dt, old) {
 	const { room, h, s, b } = c;
-	if (!b.quicksilver && !b.fuel && !b.alchemistTiny) return;
+	if (!b.quicksilver && !b.fuel && !b.alchemistGlass) return;
 	const m = state(c);
 	if (m.finale !== room.fin || distance(old, h) > 120) {
 		dropFuel(h);
-		dropTiny(h);
 		s.evo = null;
 		return;
 	}
 	if (m.drop) roll(c, m, m.drop, dt);
 	for (const w of m.waves) if (w.r < w.max) ripple(c, m, w);
 	if (m.waves.length) m.waves = m.waves.filter(w => room.time - w.start < CREST + .19);
-	if (b.alchemistTiny) stepTiny(c, m.tiny, dt, old);
+	if (b.alchemistGlass) stepGlass(c, m.flask);
 	if (b.fuel) stepFuel(c, m, old);
 }
 
 export function dash(room, h) {
-	const m = h.arsenal?.fuel && h.arsenalState?.evo;
-	if (m) flint(m, h);
+	const b = h.arsenal, m = h.arsenalState?.evo;
+	if (!m) return;
+	if (b.fuel) flint(m, h);
 }
 
 // Potions fly at the free crowd. A body led by a move is the last target, the flask is never silent.
@@ -148,9 +149,9 @@ export function row(h) {
 	];
 }
 
-// [lizard, burning bodies, oily paws, small ones, small copies, giant, sitting and flat]
+// [lizard, burning bodies, oily paws, the flask in the hand, its flight]
 export function extraRow(h, room) {
 	const m = h.arsenalState?.evo, now = room.time;
-	if (!m || !(m.lizard || m.hot.length || m.oily.size || tinyBusy(m.tiny, now))) return null;
-	return [...fuelExtra(m, now), ...tinyExtra(m.tiny, now)];
+	if (!m || !(m.lizard || m.hot.length || m.oily.size || glassBusy(m.flask))) return null;
+	return [...fuelExtra(m, now), ...glassRow(m.flask)];
 }

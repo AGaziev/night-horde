@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { LIVING, CARDS } from '../public/shared/living.js';
 import { LIVING_STATS, livingDashCooldown } from '../public/shared/living-stats.js';
 import * as draft from './living-draft.js';
@@ -46,6 +47,7 @@ import {
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
+import { blow } from './evo-alchemist-glass.js';
 import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts } from './arsenal-combat.js';
 import { overhead } from './evo-common.js';
 import { deferred, drive, harmless, mountSpeed, owe } from './evo-puppet.js';
@@ -68,6 +70,7 @@ import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
 import { lordSoloHp, hatRunStats, hatTick, hatsOfRun, hatChatLine } from './hats-run.js';
 import { movingCircleImpact, circleOverlapsArc } from '../public/shared/combat-geometry.js';
 import { DASH } from '../public/shared/mobility.js';
+import { sandboxOf, sandboxAction, sandboxPlay, sandboxSweep, sandboxTick } from './sandbox.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { thundermarksCast, updatePoles, polesSnapshot, nighthunterCast, icefortressTick, breakStatue, firestepCast, firestepCooldown, startFireDash, updateFireDashes } from './duo-wave1.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
@@ -279,7 +282,7 @@ export const sanitizeUnlocked = (v) => {
 };
 // Kills by knives or anything grown out of them count for the «Следопыт» unlock.
 // #147: per-weapon damage window for the duo card and the fusion report.
-const DMG_SAMPLE_S = 2, DMG_SAMPLES = 11, DMG_MIN_SPAN_S = 6, DUO_REPORT_S = 20;
+const DMG_SAMPLE_S = 2, DMG_WINDOW_S = 20, DMG_MIN_SPAN_S = 6, DUO_REPORT_S = 20;
 const KNIFE_SRC = new Set(['knives', EVO_BY_WEAPON.knives, ...DUO_IDS.filter((id) => DUOS[id].parts.includes('knives'))]);
 
 class Grid {
@@ -430,6 +433,7 @@ export class Room {
 		this.heroes = new Map();
 		this.lateDrafts = new Map(); // #9: pid -> catch-up hero drafting its levels outside the simulation
 		this.departed = new Set(); // #9: uid or pid of those who left this run: no second entry
+		this.sandboxes = new Map(); // #708: pid -> the meadow where this lobby member tries his hero
 		this.chat = new Chat(); // lives with the room through lobby, run and results; memory only
 	}
 
@@ -551,7 +555,7 @@ export class Room {
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		const want = sanitizeHero(hero) ?? 'knight';
-		const m = { pid, name, hero: null, role: 'hero', ready: false, color, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
+		const m = { pid, name, putKey: randomUUID(), hero: null, role: 'hero', ready: false, color, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
 		this.autoHero(m, want); // #391: before the member is in, so he does not hold his own wish
 		m.seat = this.freeSeat();
 		this.members.set(pid, m);
@@ -559,7 +563,7 @@ export class Room {
 		this.sendLobby();
 		this.tellSwap(m, want);
 		this.sendChat(pid);
-		if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg()); // #432: bundles at the fire
+		this.send(pid, this.circle.msg()); // #432: bundles at the fire
 		return null;
 	}
 
@@ -573,14 +577,14 @@ export class Room {
 	// The new tab gets the place of the old one: order, hero, colour, seat and the host's role; ready is asked again.
 	takePlace(twin, fields) {
 		const { pid } = fields;
-		const m = { ...fields, hero: null, role: 'hero', ready: false, color: twin.color, seat: twin.seat };
+		const m = { ...fields, putKey: randomUUID(), hero: null, role: 'hero', ready: false, color: twin.color, seat: twin.seat };
 		this.setHero(m, twin.hero);
 		this.members = new Map([...this.members].map(([id, o]) => (id === twin.pid ? [pid, m] : [id, o])));
 		if (this.host === twin.pid) this.host = pid;
 		this.circle?.leave(twin.pid);
 		this.sendLobby();
 		this.sendChat(pid);
-		if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg());
+		this.send(pid, this.circle.msg());
 	}
 
 	// #453: a random free place of the MAX_PLAYERS at the camp fire. It stays the player's while he is in the room, so the
@@ -641,6 +645,7 @@ export class Room {
 	removePlayer(pid) {
 		const m = this.members.get(pid);
 		if (!this.members.delete(pid)) return;
+		this.sandboxes.delete(pid);
 		if (this.state === 'play') this.departed.add(lateKey(pid, m?.uid));
 		this.lateDrafts.delete(pid);
 		const had = this.heroes.size;
@@ -754,6 +759,7 @@ export class Room {
 	// free target; with nobody left online the run waits (solo too). The server keeps the hero for PLAY_GRACE.
 	setOffline(pid, off) {
 		if (this.isHorde && pid === this.directorPid) return;
+		this.sandboxes.get(pid)?.setOffline(pid, off);
 		const h = this.heroes.get(pid);
 		if (!h || this.state !== 'play' || h.offline === off) return;
 		h.offline = off;
@@ -801,12 +807,15 @@ export class Room {
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
-			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat, loan, wear, seat }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null, loan: !!loan, wear: wear ?? null, seat })),
+			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat, loan, wear, seat, putKey }) => ({ pid, name, putKey, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null, loan: !!loan, wear: wear ?? null, seat, ...(this.sandboxes.has(pid) ? { sandbox: true } : {}) })),
 		};
 	}
 
 	sendLobby() {
+		const back = sandboxSweep(this);
 		this.broadcast(this.lobbyMsg());
+		// The bundles at the fire come after the lobby, as on a reconnect.
+		for (const pid of back) this.send(pid, this.circle.msg());
 	}
 
 	startMsg() {
@@ -819,9 +828,40 @@ export class Room {
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
-			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, cos: h.cos, hat: h.hat ?? null, ...combatLook(h), x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
+			// Клиент возобновляет отправку pos с этой точки. Округление имитирует шаг и прерывает стойку.
+			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, cos: h.cos, hat: h.hat ?? null, ...combatLook(h), x: h.x, y: h.y, fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
 			broken: this.brokenList ?? [],
 		};
+	}
+
+	// #369: возвращаем игроку то, что ещё видно на поле.
+	resumeRelicField(events = []) {
+		const rows = [];
+		for (const [kind, zones] of [['salt', this.salts], ['camp', this.camps]]) {
+			for (const z of zones ?? []) if (z.t > this.time) {
+				const row = [kind, Math.round(z.x), Math.round(z.y), z.r, z.t];
+				if (kind === 'camp') row.push(z.born);
+				rows.push(row);
+			}
+		}
+		const itemCones = new Set();
+		for (const h of this.heroes.values()) {
+			const cone = h.itemLight?.cone;
+			if (cone) itemCones.add(cone.fx);
+			if (h.lanternT > this.time) {
+				rows.push(['ilight', h.pid, h.lanternT, RELIC_IDS.indexOf('lantern')]);
+			}
+			if (cone?.end > this.time) rows.push([...cone.fx, cone.born, cone.end]);
+			if (h.beaconT > this.time) rows.push(['ilight', h.pid, h.beaconT, RELIC_IDS.indexOf('beacon')]);
+		}
+		// Эти события уже представлены в состоянии поля на момент ключевого снимка.
+		const pending = [];
+		for (const [i, ev] of events.entries()) {
+			const itemUse = ev[0] === 'use' && ['camp', 'salt', 'lantern', 'beacon'].includes(RELIC_IDS[ev[2]]);
+			if (itemUse || ev[0] === 'salt' || ev[0] === 'camp' || ev[0] === 'ilight' || itemCones.has(ev)) pending.push(i);
+		}
+		if (pending.length) return { rows, pending };
+		if (rows.length) return { rows };
 	}
 
 	// Re-sends current state to a reconnected player.
@@ -834,13 +874,15 @@ export class Room {
 		if (this.state === 'lobby') {
 			this.send(pid, this.lobbyMsg());
 			this.sendChat(pid);
-			if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg());
+			this.send(pid, this.circle.msg());
+			this.sandboxes.get(pid)?.resync(pid);
 			return;
 		}
 		if (this.state === 'play' && this.lateDrafts.has(pid)) {
 			const h = this.lateDrafts.get(pid);
 			this.send(pid, this.lateMsg(h));
 			this.sendPassives(h);
+			if (h.lastForge) this.send(pid, h.lastForge);
 			if (h.offer) this.sendOffer(h);
 			this.sendChat(pid);
 			return;
@@ -848,6 +890,8 @@ export class Room {
 		if (this.state === 'play') {
 			this.needKey?.add(pid);
 			const start = this.startMsg();
+			// Граница очереди отделяет применения до возврата от новых применений союзников.
+			start.relicResume = { sq: this.snapCodec.sq + 1, fxCount: this.fx.length };
 			// #634: only the reconnecting player missed earlier launches. A queued
 			// launch can already have hit, so it need not be among the live shots.
 			const live = this.hostile.filter(s => s.fanShot && s.life > 0).map(s => s.fanShot);
@@ -871,7 +915,10 @@ export class Room {
 			}
 			if (h?.offer) this.sendOffer(h);
 			// A paused solo game has no next tick to deliver the key requested above.
-			if (h?.smithy && this.frozen && this.isSolo()) this.snapshot();
+			if (this.frozen && this.isSolo()) {
+				this.snapshot();
+				if (!needsLegacyRows(pid)) this.send(pid, this.pauseMsg());
+			}
 			// #208: the finale's telegraphs under way (a Midnight with its islands too), with the time they have left.
 			const tele = this.fin?.lord && !this.fin.lord.dead ? this.finTeleNow() : [];
 			const pose = this.resumeLordPose();
@@ -892,7 +939,11 @@ export class Room {
 			this.send(pid, { t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть за орду' });
 			return;
 		}
+		if (this.sandboxes.has(pid) && sandboxPlay(this, pid, msg)) return;
 		switch (msg.t) {
+			case 'sandbox':
+				sandboxAction(this, pid, msg, Sandbox);
+				break;
 			case 'chat': {
 				const r = this.chat.accept(pid, m.name, msg.text, msg.cid, m.wear, m.role === 'hero' ? m.hero : null);
 				if (r.error) this.send(pid, { t: 'chat-err', code: this.code, cid: r.cid, msg: r.error });
@@ -1281,6 +1332,7 @@ export class Room {
 		if (this.smithy) this.smithyClock = smithyClock(this.mode, this.forgeItems, this.forgeLevels);
 		this.forgeQueue = null;
 		this.circle?.reset(); // #432: unopened bundles go back to their owners
+		this.sandboxes.clear(); // #708: everyone plays from here on
 		this.state = 'play';
 		this.heroes.clear();
 		const members = [...this.members.values()];
@@ -1295,6 +1347,7 @@ export class Room {
 			h.author = this.nextAuthor++;
 			if (this.smithyClock) initSmithy(this, h);
 			else h.recent = this.recentWeapons(m);
+			this.equip(h);
 			this.recalcMods(h);
 			h.hp = h.maxHp;
 			this.heroes.set(m.pid, h);
@@ -1312,6 +1365,8 @@ export class Room {
 		return true;
 	}
 
+	equip() {} // #708: the sandbox deals its cards here
+
 	// --- solo pause: the menu (Esc / ⏸) and an open level-up offer both stop the tick ---
 
 	isSolo() {
@@ -1325,7 +1380,9 @@ export class Room {
 	}
 
 	pauseMsg() {
-		return { t: 'pause', on: this.frozen, menu: this.paused, ...(this.smithyClock ? { smithy: this.smithyOpen } : {}) };
+		const msg = { t: 'pause', on: this.frozen, menu: this.paused, ...(this.smithyClock ? { smithy: this.smithyOpen } : {}) };
+		if (this.frozen && this.isSolo() && !needsLegacyRows(this.heroes.keys().next().value)) msg.keySq = this.snapCodec.sq;
+		return msg;
 	}
 
 	updateFrozen() {
@@ -1560,25 +1617,12 @@ export class Room {
 			if (swap.length) return swap;
 			h.swapPending = false;
 		}
-		if (!reroll) {
-			h.offerBoost = h.boostQueue > 0;
-			if (h.offerBoost) h.boostQueue--;
-			h.offerFloor = h.floors.shift() ?? 0;
-			h.offerSpin = h.spinQueue > 0;
-			if (h.offerSpin) h.spinQueue--;
-			h.offerElite = h.eliteQueue > 0;
-			if (h.offerElite) h.eliteQueue--;
-			// #40 / #151: a boss chest brings two items to choose from, an elite chest sometimes one; a reroll or a banish of
-			// this offer keeps them (no new draw).
-			// «Трофей отряда»: in a big party this boss chest's items went to another hero.
-			const skip = h.offerSpin && h.trophyQueue.shift() === false;
-			h.offerTrophy = h.offerSpin && !skip && this.bigParty();
-			h.offerRelics = h.offerSpin ? (skip ? null : this.rollRelics(h, RELIC_BOSS_CARDS, true))
-				: h.offerElite && this.canRollRelic(h) && Math.random() < RELIC_ELITE_CHANCE * (1 + h.mods.luck) ? this.rollRelics(h, 1) : null;
-		} else h.offerSpin = false;
-		const boost = h.offerBoost;
-		h.offerNo++;
-		this.updateCombos(h);
+		const cards = this.rollChoiceCandidates(h, reroll);
+		for (const card of cards) this.applyCardReforge(h, card);
+		return cards;
+	}
+
+	regularChoicePool(h) {
 		const ups = [], newW = [], newP = [];
 		for (const id of [...WEAPON_IDS, ...DUO_IDS, ...EVO_IDS]) {
 			const w = h.weapons.get(id);
@@ -1607,6 +1651,30 @@ export class Room {
 				(lvl ? ups : newP).push({ id, kind: 'passive', name: P.name, icon: P.icon, desc: P.desc, level: lvl + 1 });
 			}
 		}
+		return { ups, newW, newP };
+	}
+
+	rollChoiceCandidates(h, reroll) {
+		if (!reroll) {
+			h.offerBoost = h.boostQueue > 0;
+			if (h.offerBoost) h.boostQueue--;
+			h.offerFloor = h.floors.shift() ?? 0;
+			h.offerSpin = h.spinQueue > 0;
+			if (h.offerSpin) h.spinQueue--;
+			h.offerElite = h.eliteQueue > 0;
+			if (h.offerElite) h.eliteQueue--;
+			// #40 / #151: a boss chest brings two items to choose from, an elite chest sometimes one; a reroll or a banish of
+			// this offer keeps them (no new draw).
+			// «Трофей отряда»: in a big party this boss chest's items went to another hero.
+			const skip = h.offerSpin && h.trophyQueue.shift() === false;
+			h.offerTrophy = h.offerSpin && !skip && this.bigParty();
+			h.offerRelics = h.offerSpin ? (skip ? null : this.rollRelics(h, RELIC_BOSS_CARDS, true))
+				: h.offerElite && this.canRollRelic(h) && Math.random() < RELIC_ELITE_CHANCE * (1 + h.mods.luck) ? this.rollRelics(h, 1) : null;
+		} else h.offerSpin = false;
+		const boost = h.offerBoost;
+		h.offerNo++;
+		this.updateCombos(h);
+		const { ups, newW, newP } = this.regularChoicePool(h);
 		shuffle(ups);
 		shuffle(newW);
 		shuffle(newP);
@@ -1721,16 +1789,21 @@ export class Room {
 		if (floor > 0 && cards.length && !cards.some((c) => c.rar >= floor)) {
 			this.setRarity(h, cards[Math.floor(Math.random() * cards.length)], rollRarity(fortune, floor));
 		}
-		// #232: own weapon cards carry the hero's badge; the first own weapon of the run comes at least «Редкая»;
-		// Кузнец's «перековка» lifts the next own weapon card one step.
+		// #232: own weapon cards carry the hero's badge; the first own weapon of the run comes at least «Редкая».
 		for (const c of cards) {
 			if (c.kind !== 'weapon' || !isNativeCard(h.hero, c.id)) continue;
 			c.native = h.hero;
-			let rar = c.rar;
-			if (!h.weapons.has(c.id) && ![...h.weapons.keys()].some((id) => id !== h.startWeapon && isNativeCard(h.hero, id))) rar = Math.max(rar, 1);
-			rar = reforgeCard(h, c, rar, RARITIES.length - 1);
-			if (rar !== c.rar) this.setRarity(h, c, rar);
+			if (c.rar < 1 && !h.weapons.has(c.id) && ![...h.weapons.keys()].some((id) => id !== h.startWeapon && isNativeCard(h.hero, id))) {
+				this.setRarity(h, c, 1);
+			}
 		}
+	}
+
+	// Заряд расходуется только на карту, которая попадёт в предложение.
+	applyCardReforge(h, card) {
+		if (!card.native) return;
+		const rar = reforgeCard(h, card, card.rar, RARITIES.length - 1);
+		if (rar !== card.rar) this.setRarity(h, card, rar);
 	}
 
 	// Final numbers of a card at rarity `rar`: weapons +levels (and rerolls), artifacts a scaled step.
@@ -1767,6 +1840,21 @@ export class Room {
 			...[...h.passives].filter(([id, lvl]) => lvl < MAX_LEVEL && !PASSIVES[id].noRarity).map(([id]) => ({ id, kind: 'passive' }))];
 	}
 
+	caravanOnlyEmbers(h) {
+		if (h.swapPending) return false;
+		if (h.offer) {
+			if (h.offer.some(c => !['ember', 'relic', 'heal'].includes(c.kind))) return false;
+			const wouldOfferHeal = !h.offerRelics?.length && h.st === 0 && h.hp < h.maxHp * HEAL_OFFER_HP;
+			if (h.offer.some(c => c.kind === 'heal') !== wouldOfferHeal) return false;
+		}
+		// Отложенные связки, эволюции и перековки ещё могут вернуться в выбор.
+		const next = { ...h, offerNo: Infinity };
+		const { ups, newW, newP } = this.regularChoicePool(next);
+		if (ups.length || newW.length || newP.length) return false;
+		return !this.updateCombos(next).some(c => c.ready) && !this.forgeCards(next).length
+			&& !this.readyEvo(next) && !this.ovrList(next, true).length;
+	}
+
 	sendReforge(h, receipt) {
 		if (receipt.source === 'forge') {
 			receipt.offerEpoch = h.offerEpoch;
@@ -1788,10 +1876,14 @@ export class Room {
 		if (!item) {
 			const receipt = { t: 'reforge', source, result: null };
 			if (source === 'caravan') {
-				h.rerolls++;
-				receipt.fallback = { kind: 'reroll', amount: 1 };
-				this.runLog?.reforged(this, h, source, { fallback: 'reroll', amount: 1 });
-				if (h.offer) this.sendOffer(h);
+				const kind = this.caravanOnlyEmbers(h) ? 'ember_dmg' : 'reroll';
+				if (kind === 'ember_dmg') this.grantEmber(h, kind);
+				else {
+					h.rerolls++;
+					if (h.offer) this.sendOffer(h);
+				}
+				receipt.fallback = { kind, amount: 1 };
+				this.runLog?.reforged(this, h, source, { fallback: kind, amount: 1 });
 			}
 			this.sendReforge(h, receipt);
 			return null;
@@ -1863,8 +1955,13 @@ export class Room {
 				// #464: only the card that can no longer be taken (and «Кузня удачи» with nothing left to reforge) is
 				// replaced, in its own place; the other cards and their order stay as the player saw them.
 				const gone = c => (c.kind === kind && c.id === id) || (c.kind === 'rare' && c.id === 'forge' && !this.reforgePool(h).length);
-				const fresh = this.makeChoices(h, true).filter(n => !gone(n) && !h.offer.some(c => c.kind === n.kind && c.id === n.id));
-				h.offer = h.offer.map(c => (gone(c) ? fresh.shift() : c)).filter(Boolean);
+				const fresh = this.rollChoiceCandidates(h, true).filter(n => !gone(n) && !h.offer.some(c => c.kind === n.kind && c.id === n.id));
+				h.offer = h.offer.map(c => {
+					if (!gone(c)) return c;
+					const replacement = fresh.shift();
+					if (replacement) this.applyCardReforge(h, replacement);
+					return replacement;
+				}).filter(Boolean);
 			} else for (const c of h.offer) if (c.kind === kind && c.id === id) {
 				c.level = result.to + 1;
 				if (c.rar !== undefined) this.setRarity(h, c, c.rar);
@@ -1987,7 +2084,7 @@ export class Room {
 			partNames: [partDef(c.a).name, partDef(c.b).name], partIcons: [partDef(c.a).icon, partDef(c.b).icon],
 			loseOvr: this.ovrNames(h, [c.a, c.b]), ...(items.length ? { items } : {}),
 			// #147: what the two parts deal right now, so the card shows the real price of the fusion.
-			...(now !== null ? { now } : {}),
+			now: now ?? undefined,
 		};
 	}
 
@@ -2008,7 +2105,8 @@ export class Room {
 			else {
 				rep.seen = this.time;
 				if (this.time - rep.at >= DUO_REPORT_S) {
-					const after = Math.round(((h.dmgBy[rep.id] ?? 0) - rep.base) / (this.time - rep.at));
+					const dealt = rep.sources.reduce((sum, [id, base]) => sum + ((h.dmgBy[id] ?? 0) - base), 0);
+					const after = Math.round(dealt / (this.time - rep.at));
 					const before = rep.startPhase === this.damagePhase() ? rep.before : null;
 					this.send(h.pid, { t: 'duorep', id: rep.id, after, ...(before !== null ? { before } : {}) });
 					this.runLog?.duoGain?.(this, h, rep.id, before, after);
@@ -2018,17 +2116,34 @@ export class Room {
 		}
 		if (win.length && this.time - win[win.length - 1].t < DMG_SAMPLE_S) return;
 		win.push({ t: this.time, phase: this.damagePhase(), by: { ...h.dmgBy } });
-		if (win.length > DMG_SAMPLES) win.shift();
+		if (win.length > 1 + DMG_WINDOW_S / DMG_SAMPLE_S) win.shift();
+		// Когда снова набралось шесть секунд, возвращаем сравнение в открытый выбор.
+		if (h.offer) this.refreshDuoDps(h, true);
+	}
+
+	// Пока герой лежит, образцы не записываются, но время забега идёт.
+	damageBaseline(h) {
+		return h.dmgWin?.find(s => this.time - s.t <= DMG_WINDOW_S);
 	}
 
 	// Damage per second of these weapons over the window; null until there are at least DMG_MIN_SPAN_S of samples.
 	weaponDps(h, ids) {
-		const old = h.dmgWin?.[0];
+		const old = this.damageBaseline(h);
 		const span = old ? this.time - old.t : 0;
 		if (span < DMG_MIN_SPAN_S) return null;
 		let dealt = 0;
 		for (const id of ids) dealt += (h.dmgBy[id] ?? 0) - (old.by[id] ?? 0);
 		return Math.max(0, Math.round(dealt / span));
+	}
+
+	refreshDuoDps(h, missingOnly = false) {
+		const card = h.offer?.find(c => c.kind === 'duo');
+		if (!card || (missingOnly && card.now != null)) return;
+		const now = this.weaponDps(h, card.parts) ?? undefined;
+		if (card.now === now) return;
+		card.now = now;
+		h.offerEpochRequired = true;
+		this.sendOffer(h);
 	}
 
 	currentDuoCard(h, card) {
@@ -2095,9 +2210,17 @@ export class Room {
 			const hint = reactionHint(c.id, mine) ?? reactionHint(c.id, team);
 			if (hint) c.reactHint = { name: REACTIONS[hint.reaction].name, withName: weaponDef(hint.with).name, ally: !mine.includes(hint.with) };
 		}
-		const syn = SYNERGIES.find((x) => (c.kind === 'weapon' && x.weapon === c.id && h.passives.has(x.passive))
-			|| (c.kind === 'passive' && x.passive === c.id && h.weapons.has(x.weapon)));
-		if (syn) c.synHint = { withName: c.kind === 'weapon' ? PASSIVES[syn.passive].name : WEAPONS[syn.weapon].name, desc: syn.desc };
+		for (const { weapon, relic, passive, desc } of SYNERGIES) {
+			const partner = relic ?? weapon;
+			if (c.kind === 'passive' && c.id === passive && (relic ? h.relics : h.weapons).has(partner)) {
+				c.synHint = { withName: (relic ? RELICS : WEAPONS)[partner].name, desc };
+				break;
+			}
+			if (c.kind === (relic ? 'relic' : 'weapon') && c.id === partner && h.passives.has(passive)) {
+				c.synHint = { withName: PASSIVES[passive].name, desc };
+				break;
+			}
+		}
 	}
 
 	// --- v20: overclocks and banishing ---
@@ -2212,12 +2335,13 @@ export class Room {
 			else if (!weaponParts.includes(id)) next.set(id, w);
 		}
 		if (!weaponParts.length) next.set(card.id, duo);
-		const before = this.weaponDps(h, [a, b]);
+		const before = current.now ?? null;
 		h.weapons = next;
 		for (const part of weaponParts) h.fused.add(part);
-		// #147: the parts' dps now vs the duo's over the next DUO_REPORT_S; a new window starts with the duo.
-		const startPhase = h.dmgWin?.[0]?.phase; // Same oldest sample as weaponDps, even if the fight changed before fusion.
-		h.duoRep = { id: card.id, before, startPhase, at: this.time, seen: this.time, base: h.dmgBy[card.id] ?? 0 };
+		// После слияния урон наносят сама связка и оставшиеся в поясе части рецепта.
+		const sources = [card.id, ...(current.items ?? [])].map(id => [id, h.dmgBy[id] ?? 0]);
+		const startPhase = this.damageBaseline(h)?.phase;
+		h.duoRep = { id: card.id, before, startPhase, at: this.time, seen: this.time, sources };
 		h.dmgWin = [];
 		// Consumed attacks end at fusion; unrelated weapons keep their own fields and missiles.
 		const consumed = (effect) => effect.owner === h && card.parts.includes(effect.src?.weapon);
@@ -2306,11 +2430,7 @@ export class Room {
 		} else if (c.kind === 'ovr') {
 			this.overclock(h, c);
 		} else if (c.kind === 'ember') {
-			h.embers[c.id] = (h.embers[c.id] ?? 0) + 1;
-			this.sendEmbers(h);
-			const before = h.maxHp;
-			this.recalcMods(h);
-			if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + (h.maxHp - before) + (EMBERS[c.id].heal ?? 0));
+			this.grantEmber(h, c.id);
 		} else if (c.kind === 'weapon') {
 			const w = h.weapons.get(c.id);
 			if (w?.lvl >= weaponMaxLevel(c.id)) { this.nextOffer(h); return; }
@@ -2350,7 +2470,10 @@ export class Room {
 	}
 
 	relicOwned(h, id) {
-		return h.relics.has(id) || (RELIC_AWAKEN[id] && h.relics.has(RELIC_AWAKEN[id][1]));
+		for (const held of h.relics) {
+			if (held === id || RELIC_AWAKEN[held]?.[1] === id || RELIC_AWAKEN[id]?.[1] === held) return true;
+		}
+		return false;
 	}
 
 	// #151 wave 2: what a boss-chest item can replace when it does not fit — an active item only the active one,
@@ -2419,10 +2542,11 @@ export class Room {
 	// #151 wave 2: rebuild the item cards of an open offer after the belt changed. A card that can no longer be taken is
 	// dropped; an offer left empty becomes an ordinary one. Returns true when the offer changed.
 	refreshRelicCards(h) {
-		if (!h.offer?.some((c) => c.kind === 'relic')) return false;
+		if (!h.offer?.some((c) => c.kind === 'relic' || (c.kind === 'passive' && c.id === 'counterweight' && !c.synHint && h.relics.has('ward')))) return false;
 		const before = JSON.stringify(h.offer);
 		const next = [];
 		for (const c of h.offer) {
+			if (c.kind === 'passive') this.waveHints(h, c);
 			if (c.kind !== 'relic') next.push(c);
 			else if (this.relicOffered(h, c.id, true)) next.push({ ...this.relicCard(h, c.id), ...(c.trophy ? { trophy: 1 } : {}) });
 		}
@@ -2462,6 +2586,7 @@ export class Room {
 			list.sort((a, b) => b.lvl - a.lvl);
 			if (list.length) card.duoHints = list.slice(0, 2);
 		}
+		this.waveHints(h, card);
 		return card;
 	}
 
@@ -2516,12 +2641,14 @@ export class Room {
 
 	useHorn(h) {
 		const H = RELIC_HORN;
+		const recipients = [];
 		for (const o of this.heroes.values()) {
 			if (o.st !== 0 || o.offline || dist2(o.x, o.y, h.x, h.y) > H.radius ** 2) continue;
 			o.hornT = this.time + H.dur;
+			recipients.push(o.pid);
 			if (o.hp < o.maxHp) this.healSupport(h, o, H.heal);
 		}
-		this.fx.push(['horn', h.pid, Math.round(h.x), Math.round(h.y), H.radius, H.dur]);
+		this.fx.push(['horn', h.pid, Math.round(h.x), Math.round(h.y), H.radius, H.dur, recipients]);
 		return true;
 	}
 
@@ -2553,7 +2680,7 @@ export class Room {
 	useCamp(h) {
 		const C = RELIC_CAMP;
 		const r = Math.round(C.radius * h.mods.areaMul), dur = C.dur * h.mods.durMul;
-		(this.camps ??= []).push({ x: h.x, y: h.y, r, t: this.time + dur, owner: h, tickT: 0 });
+		(this.camps ??= []).push({ x: h.x, y: h.y, r, t: this.time + dur, born: this.time, owner: h, tickT: 0 });
 		this.fx.push(['camp', Math.round(h.x), Math.round(h.y), r, round3(dur)]);
 		return true;
 	}
@@ -2624,7 +2751,7 @@ export class Room {
 		if (h.relics.has('lantern') && h.lanternT > this.time) {
 			const L = this.itemLanternLevel(h);
 			h.itemLight.t -= dt;
-			if (h.itemLight.t <= 0) h.itemLight.t = this.lanternTick(h, L, this.weaponSource(h, SRC.lantern)) ? L.tick : 0.2;
+			if (h.itemLight.t <= 0) h.itemLight.t = this.lanternTick(h, L, this.weaponSource(h, SRC.lantern), h.itemLight) ? L.tick : 0.2;
 		}
 		if (h.relics.has('beacon') && h.beaconT > this.time) this.beaconTick(h, h.itemLight, this.itemBeaconLevel(h), dt);
 	}
@@ -2863,7 +2990,7 @@ export class Room {
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		const want = sanitizeHero(hero) ?? 'knight';
-		const m = { pid, name, hero: null, role: 'hero', ready: true, color, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
+		const m = { pid, name, putKey: randomUUID(), hero: null, role: 'hero', ready: true, color, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
 		this.autoHero(m, want); // #391: only a hero nobody in the run (or in its catch-up draft) holds
 		m.seat = this.freeSeat();
 		this.members.set(pid, m);
@@ -2912,6 +3039,7 @@ export class Room {
 		const had = this.heroes.size;
 		h.author = this.nextAuthor++;
 		this.heroes.set(h.pid, h);
+		this.updateSynergy();
 		if (this.isLiving && this.outposts?.status === 'active') h.trophies = draft.trophies(h);
 		const uid = this.members.get(h.pid)?.uid;
 		if (uid) this.runUids?.push(uid);
@@ -2990,6 +3118,7 @@ export class Room {
 	// --- simulation ---
 
 	tick(dt) {
+		if (this.sandboxes.size) sandboxTick(this, dt);
 		if (this.state === 'play') this.runLog?.netTick(this); // #328: before step(), which returns early while frozen
 		if (!this.fin?.lord || this.state !== 'play') return this.step(dt);
 		const t0 = performance.now();
@@ -3002,7 +3131,10 @@ export class Room {
 		if (this.lateDrafts.size && !this.lateWindowOpen()) for (const h of [...this.lateDrafts.values()]) this.closeLate(h);
 		if (this.frozen) {
 			this.updateFrozen();
-			if (this.frozen) return;
+			if (this.frozen) {
+				if (this.needKey.size && this.isSolo() && this.needKey.has(this.heroes.keys().next().value)) this.snapshot();
+				return;
+			}
 		}
 		this.time += dt;
 		// At 30 Hz, 27,000 additions of dt fall just short of 900 s. Snap only the final step.
@@ -3569,6 +3701,7 @@ export class Room {
 			if (h.st !== 1 || h.offline) continue;
 			h.st = 0;
 			if (this.isLiving && h.offer) this.sendOffer(h);
+			else this.refreshDuoDps(h);
 			h.downCause = null;
 			h.rev = 0;
 			h.hp = h.maxHp * REVIVE_HP_FRACTION;
@@ -4149,7 +4282,12 @@ export class Room {
 				this.finFx(['lspk', Math.round(x), Math.round(y), a0, A.shots, len, round3(A.warn)], 'fan');
 				this.finFx(['lspk', Math.round(x), Math.round(y), a1, A.shots, len, round3(A.warn + A.again)], 'fan');
 				this.waltzStrike(kind, alive);
-				const salvo = (b) => { for (let i = 0; i < A.shots; i++) this.lordShot(e, x, y, b + (i / A.shots) * Math.PI * 2, A.speed, A.life, A.pct, 'boss:shot'); };
+				// У двух залпов общий список героев, которые ещё могут уклониться от этого «Веера».
+				const fanDodgers = new Set(alive.map(h => h.pid));
+				const salvo = (b) => {
+					for (let i = 0; i < A.shots; i++)
+						this.lordShot(e, x, y, b + (i / A.shots) * Math.PI * 2, A.speed, A.life, A.pct, 'boss:shot', fanDodgers);
+				};
 				this.after(A.warn, () => this.lordLive(e, ep) && salvo(a0));
 				this.after(A.warn + A.again, () => {
 					if (!this.lordLive(e, ep)) return;
@@ -4663,10 +4801,11 @@ export class Room {
 	}
 
 	// One needle of the Lord from a fixed point (a spiral arm); its damage is pct of the hero it hits.
-	lordShot(e, x, y, a, speed, life, pct, from) {
+	lordShot(e, x, y, a, speed, life, pct, from, fanDodgers) {
 		if (this.hostile.length >= MAX_LORD_SHOTS) return;
 		const s = { id: this.nextId++, x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, dmg: 0, pct, from };
 		s.bornAt = this.time;
+		if (fanDodgers) s.fanDodgers = fanDodgers;
 		this.hostile.push(s);
 		const shot = ['eshot', s.id, Math.round(x), Math.round(y), Math.round(s.vx), Math.round(s.vy), round3(life), round3(this.time)];
 		this.fx.push(shot);
@@ -4754,10 +4893,8 @@ export class Room {
 		if (bi >= 0) this.bosses.splice(bi, 1);
 		this.fx.push(['blink', Math.round(e.x), Math.round(e.y)]);
 		for (const side of [-1, 1]) {
-			const h = this.spawnEnemy('twinhalf', [...this.heroes.values()].filter((p) => p.st === 0), 1);
+			const h = this.spawnEnemy('twinhalf', [], 1, [e.x + side * 50, e.y]);
 			h.hp = h.maxHp = e.maxHp * E.halfHp;
-			h.x = e.x + side * 50;
-			h.y = e.y;
 			h.dmgMul = e.dmgMul;
 			h.dmg = h.def.dmg * e.dmgMul;
 			h.group = e.group;
@@ -4794,6 +4931,7 @@ export class Room {
 		const d = Math.hypot(dx, dy) || 1;
 		const s = {
 			id: this.nextId++, x: e.x, y: e.y, vx: (dx / d) * E.shotSpeed, vy: (dy / d) * E.shotSpeed,
+			commonShot: !e.boss && !e.elite && !e.champion && !e.def.special && !e.def.body && !e.outpost && !e.caravan,
 			life: E.shotLife, dmg: E.shotDmg * e.dmgMul * (this.events.inFog(e) ? FOG_DEF.dmgMul : 1), from: (e.elite ? 'elite' : enemyKey(e)) + ':shot',
 		};
 		boundGuardShot(e, s);
@@ -4905,9 +5043,14 @@ export class Room {
 			const elapsed = Math.max(0, this.time - start), step = Math.min(elapsed, Math.max(0, s.life));
 			const ox = s.x, oy = s.y;
 			s.life -= elapsed; s.x += s.vx * step; s.y += s.vy * step;
-			motions.set(s, {start, step, ox, oy});
+			const motion = {start, step, ox, oy, smokeAt: Infinity};
+			motions.set(s, motion);
 			// Positive-life newborns may overlap at their birth endpoint, but never traverse pre-birth history.
 			if (step <= 0 && !(elapsed === 0 && s.life > 0 && start <= this.time)) continue;
+			for (const c of this.smokes) {
+				const t = movingCircleImpact(ox, oy, s.x, s.y, c.x, c.y, c.x, c.y, c.r);
+				if (t !== null) motion.smokeAt = Math.min(motion.smokeAt, start + t * step);
+			}
 			if (this.forgeLevels) {
 				// Collect candidates first. A shot cannot spend a later defence
 				// if it already hit a player or another weapon earlier in this tick.
@@ -4947,7 +5090,8 @@ export class Room {
 		try {
 		while (events.length) {
 			const { s, h, e, at, kind, resolve, wave: crest, x, y } = events.shift();
-			if (h.st !== 0 || e?.dead || s && impacts.has(s) || e?.goldFrom <= at && e.goldUntil > at) continue;
+			if (s && at > motions.get(s).smokeAt) continue;
+			if (h.st !== 0 || e?.dead || s && impacts.has(s) || e?.goldFrom <= at && e.goldUntil > at || e?.glass?.at <= at && e.glassUntil > at) continue;
 			if (e && !s && (harmless(e) || overhead(h, e, at))) continue;
 			if (kind < 0) {
 				if (resolve()) impacts.set(s, at);
@@ -4959,7 +5103,8 @@ export class Room {
 					this.waltzDmg(h, FINALE.atk[crest.kind].pct), 'boss:' + crest.kind, at, { x, y }));
 			} else if (s) {
 				impacts.set(s,at); // A protected entry still consumes its projectile, exactly as on main.
-				applyContact(h,frames.get(h),at,()=>this.hurtPlayer(h,s.pct?this.waltzDmg(h,s.pct):s.dmg,s.from,at));
+				applyContact(h, frames.get(h), at, () =>
+					this.hurtPlayer(h, s.pct ? this.waltzDmg(h, s.pct) : s.dmg, s.from, at, h, s.fanDodgers));
 			} else if (e.ai === 'exploder') {
 				if (e.fuseT <= 0) {e.fuseT=e.def.fuse;e.fuseBy=null;}
 			} else if (e.dmg > 0 && !(e.immuneT > now)) {
@@ -4986,10 +5131,11 @@ export class Room {
 		} finally {this.dashContactChanged=null;}
 		let j = 0;
 		for (const s of this.hostile) {
-			const {start, step, ox, oy} = motions.get(s), at = impacts.get(s);
-			const done = at !== undefined || s.life <= 0 || (s.outpost && dist2(s.x,s.y,s.outpost.x,s.outpost.y) > OUTPOST.shotRange ** 2);
+			const {start, step, ox, oy, smokeAt} = motions.get(s), at = impacts.get(s);
+			const end = at ?? smokeAt;
+			const done = end !== Infinity || s.life <= 0 || (s.outpost && dist2(s.x,s.y,s.outpost.x,s.outpost.y) > OUTPOST.shotRange ** 2);
 			if (done) {
-				const travel = at === undefined ? step : at - start;
+				const travel = end === Infinity ? step : end - start;
 				this.fx.push(['epend',s.id,round3(start+travel),round3(ox+s.vx*travel),round3(oy+s.vy*travel),at === undefined ? 0 : 1]);
 			} else this.hostile[j++] = s;
 		}
@@ -5101,6 +5247,7 @@ export class Room {
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
 		if (e.immuneT > this.time) return 0; // the finale Lord while he comes out
 		if (e.hold && deferred(e, h, src)) return owe(e, dmg, h, src);
+		if (e.glassUntil > this.time && e.glass && blow(this, e, dmg, h, src)) return 0; // #758
 		if (src.living) {
 			// Keep crowds and early bosses manageable without speeding up the final duel.
 			const scale = e.finLord ? 1 : e.boss ? 1.65 : 1 + .014 * Math.min(h.level - 1, 40);
@@ -5818,6 +5965,7 @@ export class Room {
 				// Shared like a boss chest: elites do not multiply with players, so every hero (downed too) gets an offer,
 				// the one who opened it with the boost (v18.1).
 				this.fx.push(['open', h.pid, Math.round(it.x), Math.round(it.y)]);
+				if (this.smithyClock) this.smithyClock.eliteChests++;
 				for (const o of this.heroes.values()) this.grantOffer(o, o === h, CHEST_FLOOR.elite, false, o === h || !this.bigParty());
 				break;
 			case 'star':
@@ -5904,7 +6052,7 @@ export class Room {
 				// Observe the body event that freeze suppresses only after early shots
 				// have established this hero's actual endpoint protection.
 				if (e.frozenT > now && h.iframes <= 0 && e.dmg > 0 && !(e.immuneT > now)) controlTick(e, now, dt, 'lock', this.controlCredited);
-				if (h.iframes > 0 || e.dmg <= 0 || e.frozenT > now || e.immuneT > now || e.goldUntil > now) continue;
+				if (h.iframes > 0 || e.dmg <= 0 || e.frozenT > now || e.immuneT > now || e.goldUntil > now || e.glassUntil > now) continue;
 				this.bodyContact(h, e);
 				if (h.st !== 0) break;
 			}
@@ -5947,7 +6095,7 @@ export class Room {
 	healSupport(owner, target, amount, field = false) { return healSupport(this, owner, target, amount, field); }
 
 
-	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h) {
+	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h, fanDodgers) {
 		// Swept contacts use their entry time; ordinary/early AI hazards use this.time.
 		// Only gift eligibility uses contactAt: do not rewind the room or other perks.
 		if (h.arsenal) dmg *= arsenalIncoming(h.hero, from, this.heroes.size);
@@ -5973,7 +6121,7 @@ export class Room {
 		h.hp -= lost;
 		h.taken += lost; // #138 «Перо невредимого»
 		const saved = h.hp <= 0 && this.tryTotem(h, from);
-		this.runLog?.hurt(this, h, lost, from);
+		this.runLog?.hurt(this, h, lost, from, fanDodgers);
 		h.iframes = saved ? Math.max(PLAYER_IFRAMES, RELIC_TOTEM.iframes) : PLAYER_IFRAMES;
 		this.fx.push(['hurt', h.pid]);
 		if (this.isLiving && this.fin?.lord && from.startsWith('boss:')) {
@@ -6856,6 +7004,14 @@ export class Room {
 		return true;
 	}
 
+	grantEmber(h, id) {
+		h.embers[id] = (h.embers[id] ?? 0) + 1;
+		this.sendEmbers(h);
+		const before = h.maxHp;
+		this.recalcMods(h);
+		if (h.st === 0) h.hp = Math.min(h.maxHp, h.hp + (h.maxHp - before) + (EMBERS[id].heal ?? 0));
+	}
+
 	emberCards(h, n) {
 		return Object.entries(EMBERS).slice(0, n).map(([id, E]) => ({ id, kind: 'ember', name: E.name, icon: E.icon, desc: E.desc, level: (h.embers[id] ?? 0) + 1 }));
 	}
@@ -6875,9 +7031,13 @@ export class Room {
 	}
 
 	// Lantern: a cone of light on the densest group marks enemies (+damage from everyone).
-	lanternTick(h, L, src) {
-		return this.lightCone(h, L.range * h.mods.areaMul, L.angle, L.mark, 3 * h.mods.durMul, L.dmg * h.mods.dmgMul, src,
-			this.toughest(h, L.range * h.mods.areaMul)) !== null;
+	lanternTick(h, L, src, itemLight) {
+		const cast = this.lightCone(h, L.range * h.mods.areaMul, L.angle, L.mark, 3 * h.mods.durMul, L.dmg * h.mods.dmgMul, src,
+			this.toughest(h, L.range * h.mods.areaMul));
+		if (cast && itemLight) {
+			itemLight.cone = { fx: cast.fx, born: this.time, end: this.time + RELIC_LANTERN.pulse };
+		}
+		return cast !== null;
 	}
 
 	trailTick(h, L, src, w = {}, damageScale = 1) {
@@ -7094,8 +7254,9 @@ export class Room {
 			list.push(e);
 			this.hurtEnemy(e, dmg, h, src);
 		}
-		this.fx.push(['cone', h.pid, Math.round(dir * 100), Math.round(range), Math.round(angleDeg / 2)]);
-		return { dir, list };
+		const fx = ['cone', h.pid, Math.round(dir * 100), Math.round(range), Math.round(angleDeg / 2)];
+		this.fx.push(fx);
+		return { dir, list, fx };
 	}
 
 	// Прожектор бури: the cone marks; lightning strikes a random enemy in it and chains only through marked ones.
@@ -7564,13 +7725,15 @@ export class Room {
 
 	// One blade arc: `arc` degrees wide toward `ang`. The 'arc' event draws exactly this sector at the swing's origin.
 	// kind: 0 steel, 1 thunder, 2 thunder (3rd swing). `hit` gets the enemies still alive after it; `mul(e)` scales per enemy.
-	bladeArc(h, ang, arc, range, dmg, src, kind = 0, hit = null, mul = null, origin = h) {
+	bladeArc(h, ang, arc, range, dmg, src, kind = 0, hit = null, mul = null, origin = h, struck = null, targets = null) {
 		if (!(arc > 0)) return 0;
 		const half = (arc * Math.PI) / 360;
 		this.fx.push(['arc', h.pid, Math.round(ang * 100), Math.round(arc), Math.round(range), round3(origin.x), round3(origin.y), kind]);
 		let n = 0;
 		for (const e of this.grid.query(origin.x, origin.y, range + MAX_ENEMY_R, this.q2)) {
-			if (e.dead || !circleOverlapsArc(e.x, e.y, e.r, origin.x, origin.y, ang, half, range)) continue;
+			if (e.dead || struck?.has(e) || !circleOverlapsArc(e.x, e.y, e.r, origin.x, origin.y, ang, half, range)) continue;
+			struck?.add(e);
+			targets?.add(e);
 			n++;
 			this.hurtEnemy(e, mul ? dmg * mul(e) : dmg, h, src);
 			if (hit && !e.dead) hit.push(e);
@@ -7876,11 +8039,13 @@ export class Room {
 		return best;
 	}
 
-	// Клинок: an arc into the densest group, from level 3 one behind too; a swing through BLADE_MEND.hits enemies heals.
+	// Лечение считает врага один раз за взмах, даже если обе дуги нанесли ему урон.
 	whipSwing(h, L, range, dmg) {
 		const ang = this.bladeAim(h, range);
-		const n = this.bladeArc(h, ang, L.arc, range, dmg, SRC.whip) + this.bladeArc(h, ang + Math.PI, L.back, range, dmg, SRC.whip);
-		if (n >= BLADE_MEND.hits && h.st === 0 && this.time >= (h.mendT ?? 0)) {
+		const targets = new Set();
+		const cut = (angle, arc) => this.bladeArc(h, angle, arc, range, dmg, SRC.whip, 0, null, null, h, null, targets);
+		const n = cut(ang, L.arc) + cut(ang + Math.PI, L.back);
+		if (targets.size >= BLADE_MEND.hits && h.st === 0 && this.time >= (h.mendT ?? 0)) {
 			h.mendT = this.time + BLADE_MEND.every;
 			h.hp = Math.min(h.maxHp, h.hp + BLADE_MEND.hp);
 		}
@@ -8456,6 +8621,7 @@ export class Room {
 	manualRevive(h, helpers, hold = null) {
 		h.st = 0;
 		if (this.isLiving && h.offer) this.sendOffer(h);
+		else this.refreshDuoDps(h);
 		h.downCause = null;
 		h.rev = 0;
 		h.hp = h.maxHp * liftHp(helpers);
@@ -8660,7 +8826,8 @@ export class Room {
 			if (s.tar > t) { st |= ST.mark; break; }
 		}
 		if (en.rootT > t) st |= ST.root;
-		if (en.stunT > t) st |= ST.stun;
+		if (en.glassUntil > t) st |= ST.glass; // #758
+		else if (en.stunT > t) st |= ST.stun;
 		if (en.statueUntil > t) st |= ST.statue;
 		if (en.goldUntil > t) st |= ST.gold;
 		if (en.hookedT > t) st |= ST.hooked;
@@ -8836,7 +9003,7 @@ export class Room {
 				json = cache[format] ??= JSON.stringify(legacySnapshot(v?.msg ?? msg, shortTraps));
 			}
 			else if (out.isKey || this.needKey.has(pid)) {
-				const make = () => ({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
+				const make = () => ({ ...out.key(), relicField: this.resumeRelicField(msg.fx), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
 				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
 			} else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
 			this.needKey.delete(pid);
@@ -8844,6 +9011,8 @@ export class Room {
 		}
 	}
 }
+
+const Sandbox = sandboxOf(Room);
 
 function withoutMarks(o) {
 	const { mk, ...rest } = o;
@@ -8903,7 +9072,10 @@ export class Hub {
 	welcome(pid) {
 		const p = this.players.get(pid);
 		if (!p) return;
-		this.send(pid, { t: 'welcome', v: PROTO, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}), ...(this.forgeItems ? { forgeItems: true } : {}), ...(this.forgeLevels ? { forgeLevels: true } : {}) });
+		const log = p.room?.runLog;
+		const at = log?.clock() ?? performance.now();
+		log?.reconnect(pid, at);
+		this.send(pid, { t: 'welcome', at, v: PROTO, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}), ...(this.forgeItems ? { forgeItems: true } : {}), ...(this.forgeLevels ? { forgeLevels: true } : {}) });
 		if (p.room) p.room.resync(pid);
 	}
 
@@ -8964,7 +9136,11 @@ export class Hub {
 		switch (msg.t) {
 			case 'ping': {
 				const c = msg.c;
-				if (num(c) !== null || (typeof c === 'string' && c.length <= 32)) this.send(pid, { t: 'pong', c });
+				if (num(c) !== null || (typeof c === 'string' && c.length <= 32)) {
+					const pong = { t: 'pong', c };
+					if (msg.rttAt !== undefined) pong.at = p.room?.runLog?.clock() ?? performance.now();
+					this.send(pid, pong);
+				}
 				return;
 			}
 			case 'name': {

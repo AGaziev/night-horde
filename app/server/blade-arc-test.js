@@ -5,8 +5,9 @@ import { Room } from './game.js';
 import { WEAPONS, BLADE_MEND } from '../public/shared/content.js';
 import { circleOverlapsArc } from '../public/shared/combat-geometry.js';
 
-function scene(lvl, foes) {
-	const r = new Room('ARC', () => {});
+function scene(lvl, foes, options) {
+	const r = new Room('ARC', () => {}, options);
+	if (options?.smithy) assert.ok(r.setMode('lunch'));
 	r.addPlayer(1, 'P', 'knight');
 	r.start();
 	r.time = 100;
@@ -16,6 +17,7 @@ function scene(lvl, foes) {
 	h.verb.off = true;
 	h.passives = new Map();
 	h.weapons = new Map([['whip', { lvl, t: 0 }]]);
+	if (h.smithy) h.level = Math.max(1, (lvl - 1) * 3); // В Кузне уровень героя задаёт уровень родного оружия.
 	r.recalcMods(h);
 	const es = foes.map(([x, y, type = 'ghoul']) => Object.assign(r.spawnEnemy(type, [h], 1), { x, y, hp: 1000, maxHp: 1000 }));
 	r.rebuildGrid();
@@ -104,6 +106,55 @@ test('a swing through three enemies heals, at most once per BLADE_MEND.every', (
 	two.swing();
 	assert.equal(two.h.hp, 50, 'two enemies do not heal');
 });
+
+test('Клинок IV наносит урон обеими дугами, но за двух упырей не лечит', () => {
+	const { h, es, swing } = scene(4, [[28, 0], [-8.45, 26.8]]);
+	h.hp = 50;
+	swing();
+	const damage = WEAPONS.whip.levels[3].dmg;
+	assert.deepEqual(es.map(e => 1000 - e.hp), [damage, 2 * damage]);
+	assert.equal(h.hp, 50);
+});
+
+test('три разных врага в двух дугах лечат на 1 раз в 2 секунды', () => {
+	const { r, h, es, swing } = scene(4, [[28, 0], [-8.45, 26.8], [-40, 0]]);
+	h.hp = 50;
+	swing();
+	assert.ok(es.every(e => e.hp < 1000));
+	assert.equal(h.hp, 51);
+	r.time += 1.5;
+	h.weapons.get('whip').t = 0;
+	swing();
+	assert.equal(h.hp, 51);
+	r.time += 0.5;
+	h.weapons.get('whip').t = 0;
+	es[2].hp = 1;
+	swing();
+	assert.ok(es[2].dead);
+	assert.equal(h.hp, 52, 'смертельное попадание тоже учитывается');
+});
+
+for (const forgeItems of [false, true]) {
+	test(`Кузня ${forgeItems ? 'с предметами' : 'без предметов'} считает разные цели Клинка IV за взмах`, () => {
+		const { r, h, es, swing } = scene(4, [[28, 0], [-8.45, 26.8]], { smithy: true, forgeItems, forgeLevels: false });
+		assert.ok(h.smithy);
+		assert.equal(h.weapons.get('whip').lvl, 4);
+		h.hp = 50;
+		swing();
+		const damage = 1000 - es[0].hp;
+		assert.ok(damage > 0);
+		assert.equal(1000 - es[1].hp, 2 * damage);
+		assert.equal(h.hp, 50);
+
+		const third = r.spawnEnemy('ghoul', [h], 1, [-40, 0]);
+		third.hp = 1;
+		r.rebuildGrid();
+		h.weapons.get('whip').t = 0;
+		swing();
+		assert.ok(third.dead);
+		assert.equal(h.hp, 51);
+	});
+}
 
 test('no enemies: the blade swings where the hero looks', () => {
 	const { r, h, swing } = scene(1, []);

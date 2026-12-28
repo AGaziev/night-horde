@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { CONFLUENCES } from '../public/shared/confluences.js';
-import { DUOS } from '../public/shared/content.js';
+import { DUOS, weaponDef } from '../public/shared/content.js';
 
 function room() {
 	const r = new Room('F168', () => {});
@@ -128,4 +128,16 @@ for (const [id, keys] of [['riposte', ['dmg']], ['phalanx', ['dmg']], ['frostsna
 // Cards say what the focus is.
 assert.match(DUOS.minefield.desc, /босс/);
 for (const id of ['spectral', 'sunprism', 'crystalchoir', 'resonantshield']) assert.match(CONFLUENCES[id].desc, /цел/, `${id}: card names the target`);
+{
+	const { r, h } = room();
+	const id = 'resonantshield';
+	const [a, b] = DUOS[id].parts;
+	h.relics.add(a);
+	h.relics.add(b);
+	const card = r.duoCard(h, { id, a, b });
+	assert.equal(card.desc, weaponDef(id).desc, 'Карточка и подсказка оружия описывают одну волну');
+	assert.doesNotMatch(card.desc, /ближайш\S* (?:крупн\S*|босс\S*)/iu, 'Расстояние не определяет выбор босса');
+	assert.match(card.desc, /босса в кольце/iu);
+	assert.match(card.desc, /без босса — ближайшую цель/iu);
+}
 console.log('control duo focus (#168): boss focus, mine bossMul, level III growth and cards passed');

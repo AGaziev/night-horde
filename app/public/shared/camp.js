@@ -100,10 +100,13 @@ export function plateOf(p) {
 	};
 }
 
+// #708: a player on his own meadow is taken along by the start, nobody waits for him.
+export const SANDBOX_LABEL = 'пробует героя';
+
 // «4/8» on «В ночь»: ready players of the room against the places taken.
 export function readyCount(players) {
 	const list = Array.isArray(players) ? players : [];
-	return { ready: list.filter((p) => p?.ready).length, total: list.length };
+	return { ready: list.filter((p) => p?.ready || p?.sandbox).length, total: list.length };
 }
 
 // Words for the title and the screen reader of a place: «Боб · Ведьма · Сонный, но живой · готов».
@@ -114,7 +117,7 @@ export function seatLabel(p) {
 	else if (HEROES[p.hero]) parts.push(p.loan ? `${HEROES[p.hero].name} на одну ночь` : HEROES[p.hero].name);
 	const t = plateOf(p).title;
 	if (t) parts.push(t);
-	parts.push(p.ready ? 'готов' : 'не готов');
+	parts.push(p.sandbox ? SANDBOX_LABEL : p.ready ? 'готов' : 'не готов');
 	return parts.join(' · ');
 }
 

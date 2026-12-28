@@ -25,10 +25,12 @@ const TONES = {
 
 const mix = (a, b, k) => a + (b - a) * k;
 
-// `boots`: a slowed one next to the hero still bites, so only its feet are blue (#705).
+// Frost starts lower on a slowed enemy next to the hero: it still bites (#705).
 // The feet are found in every cell of `cw` on its own: a bat flaps up and down its sheet.
-export function recolour(p, tone, w = p.length / 4, boots = false, cw = w) {
+export function recolour(p, tone, w = p.length / 4, boots = false, cw = w, flying = false) {
 	const { from, to, mid, feet } = TONES[tone];
+	// У летающих внизу остаются только лапки или кончик пламени.
+	const frostLine = !boots ? .5 : flying ? .58 : .84;
 	const tops = [], bottoms = [];
 	if (feet) for (let i = 0; i < p.length / 4; i++) {
 		if (p[i * 4 + 3] <= 100) continue;
@@ -43,7 +45,7 @@ export function recolour(p, tone, w = p.length / 4, boots = false, cw = w) {
 		if (bottom > top) {
 			const level = (Math.floor(i / 4 / w) - top) / (bottom - top);
 			// A ragged edge in blocks of the drawing instead of a smooth gradient.
-			if (level < (boots ? .84 : .5) + ((x >> 2) * 7 % 5) * .035) keep = .85;
+			if (level < frostLine + ((x >> 2) * 7 % 5) * .035) keep = .85;
 		}
 		const l = (p[i] * .32 + p[i + 1] * .54 + p[i + 2] * .14) / 255;
 		for (let c = 0; c < 3; c++) {
@@ -66,15 +68,20 @@ export function outline(p, w, h, cw, ink = RIM) {
 	}
 }
 
-function paint(img, cw, tone, rim) {
-	const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(img.width, img.height) : document.createElement('canvas');
-	c.width = img.width;
-	c.height = img.height;
+function paint(img, cw, tone, rim, pad) {
+	const step = cw + 2 * pad, width = img.width / cw * step, height = img.height + 2 * pad;
+	const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(width, height) : document.createElement('canvas');
+	c.width = width;
+	c.height = height;
 	const x = c.getContext('2d', { willReadFrequently: true });
-	x.drawImage(img, 0, 0);
-	const data = x.getImageData(0, 0, c.width, c.height);
-	if (tone) recolour(data.data, tone, c.width, rim, cw);
-	if (rim) outline(data.data, c.width, c.height, cw, rim === 'own' ? OWN : RIM);
+	if (pad) {
+		// У мыши и огонька всего три пикселя поля. Оставляем место всей кромке каждого кадра.
+		for (let f = 0; f < img.width / cw; f++)
+			x.drawImage(img, f * cw, 0, cw, img.height, f * step + pad, pad, cw, img.height);
+	} else x.drawImage(img, 0, 0);
+	const data = x.getImageData(0, 0, width, height);
+	if (tone) recolour(data.data, tone, width, rim, step, pad > 0);
+	if (rim) outline(data.data, width, height, step, rim === 'own' ? OWN : RIM);
 	x.putImageData(data, 0, 0);
 	return c;
 }
@@ -88,8 +95,15 @@ export function dress(sheet, tone, rim = false) {
 	if (!looks) dressed.set(sheet, looks = {});
 	const key = (tone || '') + (rim === 'own' ? '=' : rim ? '+' : '');
 	if (looks[key]) return looks[key];
-	const s = looks[key] = { ...sheet, img: paint(sheet.img, sheet.cw, tone, rim), flip: null };
-	s.flip = sheet.flip === sheet.img ? s.img : paint(sheet.flip, sheet.cw, tone, rim);
+	const pad = rim && (sheet.id === 'bat' || sheet.id === 'wisp') ? RIM_WIDTH + 1 : 0;
+	const s = looks[key] = { ...sheet, img: paint(sheet.img, sheet.cw, tone, rim, pad), flip: null };
+	if (pad) {
+		s.cw += 2 * pad;
+		s.ch += 2 * pad;
+		s.ax += pad;
+		s.ay += pad;
+	}
+	s.flip = sheet.flip === sheet.img ? s.img : paint(sheet.flip, sheet.cw, tone, rim, pad);
 	// A canvas read back by getImageData is uploaded again on every draw, a bitmap is not.
 	if (typeof createImageBitmap === 'function') for (const side of ['img', 'flip']) createImageBitmap(s[side]).then(b => { s[side] = b; }, () => {});
 	return s;
@@ -110,9 +124,10 @@ export function warm(sheets, led = [], idle = globalThis.requestIdleCallback ?? 
 
 // Only these cannot hurt by touch (evo-puppet.harmless and the frozen check of the room). A stunned or
 // trapped enemy stands still and still bites, so it must not look safe.
-export const harmless = (st, skin) => !!(skin?.calm || st & (ST.frozen | ST.statue | ST.gold));
+export const harmless = (st, skin) => !!(skin?.calm || st & (ST.frozen | ST.statue | ST.gold | ST.glass));
 
-export const toneOf = (st, skin) => skin?.calm ? 'muted' : st & ST.gold ? null : st & (ST.frozen | ST.statue) ? 'frozen' : st & ST.chill ? 'chill' : null;
+// A body carried on a spear is harmless too, but it is the whole point of the move: `vivid` keeps its colours (#760).
+export const toneOf = (st, skin) => skin?.calm ? (skin.vivid ? null : 'muted') : st & (ST.gold | ST.glass) ? null : st & (ST.frozen | ST.statue) ? 'frozen' : st & ST.chill ? 'chill' : null;
 
 const NEAR = 130 * 130;
 const LANDED = 1.5;

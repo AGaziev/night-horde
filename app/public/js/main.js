@@ -32,6 +32,7 @@ import { setupCircle } from './circle.js';
 import { ChatBubbles } from './chat-bubbles.js';
 import { setupHeroStories } from './hero-stories.js';
 import { setupEvolutionReels } from './evolution-reels.js';
+import { setupSandbox } from './sandbox.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
 import { SmithyUI } from './smithy.js';
@@ -264,10 +265,12 @@ const campPages = [...document.querySelectorAll('.camp-pages button')].map(butto
 	return { button, dialog, section: dialog.querySelector('section') };
 });
 
-const evolutionReels = setupEvolutionReels({ ownHero: () => state.hero });
+const sandbox = setupSandbox({ net, sound, me: () => state.me, hud: ui.hud, notify: (text) => ui.toast(text, 'info') });
+const evolutionReels = setupEvolutionReels({ ownHero: () => state.hero, canTry: () => !!state.lobby?.forgeLevels, onTry: sandbox.open });
 
 function syncCampPages(leaving = false) {
 	if (leaving) evolutionReels.close();
+	else evolutionReels.refresh();
 	for (const { button, dialog, section } of campPages) {
 		button.hidden = section.hidden;
 		if (dialog.open && (leaving || button.hidden)) {
@@ -279,6 +282,7 @@ function syncCampPages(leaving = false) {
 }
 
 function stopGame() {
+	ui.clearReforgeReceipts();
 	if (game.smithy) ui.smithy.stop();
 	input.onSmithy = null;
 	game.forgePause = null;
@@ -286,6 +290,7 @@ function stopGame() {
 }
 
 function goMenu() {
+	sandbox.end();
 	resultsStay.reset();
 	live.reset();
 	syncCampPages(true);
@@ -332,6 +337,7 @@ function joinRoom(code) {
 		ui.toast('Введите код комнаты');
 		return;
 	}
+	state.resumeRoom = null;
 	net.send({ t: 'join', code, hero: state.hero, heroes: [...unlocked()], cos: state.cos, hat: state.hat, ach: ach.stats, wear: shop.wear() });
 }
 
@@ -359,18 +365,37 @@ function announceRescue() {
 
 // Network events
 
-net.on('status', ({ connected, transport }) => {
+net.on('status', ({ connected, transport, replaced }) => {
 	if (!connected) game.clearRescue();
 	if (!connected && game.smithy) ui.smithy.stop();
 	hordeUI.connection();
 	chat.connection(connected);
 	if (!connected) speech.connect(null);
 	ui.setNet(transport, net.ping, connected);
-	ui.setConnecting(!connected);
+	ui.setConnecting(!connected && !replaced);
+	if (replaced) $('session-replaced').showModal();
 });
 net.on('ping', (ping) => ui.setNet(net.transport, ping, net.connected));
 
+function finishLegacyReforgeSync(pid) {
+	game.restoreLegacyReforges = false;
+	for (const slot of ['nh.lastForge', 'nh.lastReforgeEvent']) {
+		const key = slot + '.' + pid;
+		// После восстановления без награды следующий живой результат точно новый.
+		if (game.reforgeReceipt(slot).seen && game.reforgeReceipt(key).seen === null) {
+			game.saveReforgeReceipt(key, { seen: '' });
+		}
+	}
+}
+// Room.resync присылает историю чата после личных наград. Дальше приходят уже новые результаты.
+net.on('chat', msg => { if (game.restoreLegacyReforges && Array.isArray(msg.log)) finishLegacyReforgeSync(game.me); });
 net.on('welcome', (msg) => {
+	game.restoreLegacyReforges = !!msg.room;
+	if (!msg.room) finishLegacyReforgeSync(msg.pid);
+	ui.clearReforgeReceipts();
+	if (game.me !== msg.pid && ui.forgeBusy()) {
+		ui.hideOffer(); // сбрасывает таймер и выбор, ожидавший за чужой карточкой
+	}
 	net.smithy = msg.smithy === true;
 	net.forgeItems = msg.forgeItems === true;
 	net.forgeLevels = msg.forgeLevels === true;
@@ -468,6 +493,12 @@ net.on('rooms', (msg) => {
 const resultsStay = setupResultsStay({ net, me: () => state.me, enter: enterLobby, setHost: (own) => ui.setOverHost(own), notify: (text) => ui.toast(text, 'info') });
 
 function enterLobby(msg) {
+	// #708: the news of the lobby do not take a player off his meadow.
+	if (sandbox.lobby(msg)) {
+		state.lobby = msg;
+		state.host = msg.host;
+		return;
+	}
 	stopGame();
 	hordeUI.stop();
 	$('horde-exit').hidden = true;
@@ -523,6 +554,8 @@ net.on('start', (msg) => {
 	camp.clearChat();
 	if (ui.screen !== 'game') chat.close(); // the run starts with the field free; history stays
 	game.forgePause = null;
+	const sameRun = game.running && game.mobilityRun === msg.mobilityRun;
+	if (game.mobilityRun !== msg.mobilityRun) renderer.verbBars?.clear();
 	game.begin(msg);
 	live.begin(msg);
 	ui.clearLordHint();
@@ -530,6 +563,7 @@ net.on('start', (msg) => {
 	ui.clearHordeDown();
 	chatBubbles.reset();
 	hordeUI.begin();
+	sandbox.begin(msg);
 	const horde = game.ruleset === HORDE_RULESET;
 	const len = +msg.len || (horde ? HORDE_SECONDS : modeOf(msg.mode).seconds);
 	const mapName = !horde && MAPS[msg.map] && msg.map !== DEFAULT_MAP ? ` · ${mapOf(msg.map).short}` : '';
@@ -541,7 +575,7 @@ net.on('start', (msg) => {
 	goGame();
 	shop.setSmithy(!!game.smithy, game.forgeItems);
 	ui.smithy.start();
-	input.onSmithy = game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
+	input.onSmithy = sandbox.active ? action => !chat.isOpen() && sandbox.key(action) : game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
 	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
 	ui.hud.classList.toggle('horde', horde);
 	ui.hud.classList.toggle('director', game.isDirector());
@@ -552,7 +586,7 @@ net.on('start', (msg) => {
 	// #232: one line on the hero's verb at the start of a run (heroes only).
 	const hero = game.meta(state.me)?.hero;
 	const verb = msg.ruleset !== 'living' && !game.isDirector() ? HERO_VERBS[hero] : null;
-	if (verb) ui.toast(heroVerbLine(hero, game.smithy, game.forgeLevels), 'info');
+	if (verb && !sandbox.active && !sameRun) ui.toast(heroVerbLine(hero, game.smithy, game.forgeLevels), 'info');
 });
 
 net.on('smithy', msg => {
@@ -574,7 +608,7 @@ net.on('pause', (msg) => {
 });
 
 function togglePause(on = !game.menuPause) {
-	if (ui.screen !== 'game' || !game.solo()) return;
+	if (ui.screen !== 'game' || !game.solo() || sandbox.active) return;
 	const request = { t: 'pause', v: on };
 	if (on) {
 		if (game.menuPause || game.forgePause?.request) return;
@@ -634,6 +668,10 @@ addEventListener('keydown', (e) => {
 		chat.close();
 		return;
 	}
+	if (sandbox.active) {
+		sandbox.leave();
+		return;
+	}
 	if (game.smithyOpen) {
 		ui.smithy.act('read');
 		return;
@@ -661,11 +699,14 @@ net.on('tele', (msg) => game.onTele(msg));
 net.on('s', (msg) => {
 	// The server resends `start` on reconnect, so stray snapshots outside a run are ignored.
 	if (game.running) {
+		// После повторного start предыдущего снимка нет: героя могли поднять за время обрыва.
+		const wasStanding = game.myRow()?.[P.st] === 0;
 		game.onSnapshot(msg);
 		if (game.smithy) ui.smithy.sync();
 		// A stale solo client may have sent a pause the now cooperative room ignored.
 		if (game.forgePause && !game.solo()) game.forgePause = null;
 		if (game.ruleset === HORDE_RULESET) ui.syncHordeDown(game);
+		else if (!wasStanding && game.myRow()?.[P.st] === 0) ui.dropBanner('down');
 		sound.snapshot(game);
 		teamMarks.announce();
 	}
@@ -695,6 +736,7 @@ net.on('late', (msg) => {
 	state.lobby = null;
 	state.urlRoom = '';
 	game.offer = null;
+	ui.restoringLateOffer = msg.code === state.resumeRoom;
 	// Catch-up choices arrive before Game.begin can clear the previous role.
 	if (msg.ruleset === 'living') {
 		game.ruleset = 'living';
@@ -744,6 +786,8 @@ net.on('lvl', (msg) => {
 	if (!ui.forge?.shown || msg.choices?.length) game.forgePause = null;
 	// #81: the «Кузня удачи» result stays on screen; the next offer waits until it closes.
 	if (ui.holdOffer(msg)) return;
+	const restored = late && ui.restoringLateOffer;
+	ui.restoringLateOffer = false;
 	if (msg.closed || !Array.isArray(msg.choices) || !msg.choices.length) {
 		game.offer = null;
 		ui.hideOffer();
@@ -751,7 +795,7 @@ net.on('lvl', (msg) => {
 	}
 	game.offer = msg;
 	if (late) ui.setLatePicks((msg.pending | 0) + 1);
-	if (ui.showOffer(msg) && msg.choices?.some((c) => c.rar === 3)) sound.legendary();
+	if (ui.showOffer(msg) && !restored && msg.choices?.some((c) => c.rar === 3)) sound.legendary();
 	if (late) ui.focusScreen();
 });
 
@@ -765,8 +809,14 @@ net.on('ps', (msg) => {
 // #40 / #151: the item slots, also after a reconnect or a spent totem; `ready` — server time the active item is ready.
 net.on('rel', (msg) => {
 	if (!game.running || !Array.isArray(msg.ids)) return;
+	const previousReady = game.relicReady;
 	game.relics = msg.ids.filter((id) => RELICS[id]);
 	game.relicReady = msg.ready && typeof msg.ready === 'object' ? { ...msg.ready } : {};
+	game.relicTime = Number.isFinite(msg.time) ? msg.time : 0;
+	const id = game.activeRelic();
+	// После потери ответа на применение новый срок может оказаться уже в прошлом.
+	if (id && (game.relicRemaining(id) > 0 || game.relicReady[id] > previousReady[id])) game.pendingReadyRelic = id;
+	else if (id !== game.pendingReadyRelic) game.pendingReadyRelic = null;
 });
 
 // #147: 20 s after the own fusion — a banner with the duo's measured dps against what its parts dealt right before it.
@@ -865,18 +915,28 @@ net.on('reforge', (msg) => {
 	if (msg.forge) net.emit('reforge', msg.forge);
 	// F5 keeps the tab's session but loses the held card. Remember the two receipts separately:
 	// the toast for a caravan/outpost must never evict a forge result that was already shown.
-	const slot = msg.source === 'forge' ? 'lastForge' : 'lastReforgeEvent';
-	const key = 'nh.' + slot;
-	if (msg.eventId) {
-		if (game[slot] === msg.eventId) return;
-		try { if (sessionStorage.getItem(key) === msg.eventId) return; } catch { /* storage unavailable */ }
+	// В одном забеге у разных игроков могут совпасть eventId.
+	const slot = msg.source === 'forge' ? 'nh.lastForge' : 'nh.lastReforgeEvent';
+	const key = `${slot}.${game.me}`;
+	const receipt = msg.eventId && game.reforgeReceipt(key, msg.eventId);
+	if (receipt) {
+		if (game.restoreLegacyReforges) {
+			if (receipt.seen === null && game.reforgeReceipt(slot).seen === msg.eventId) {
+				// Общий ID без владельца. Личный просмотр запишем только по нажатию.
+				receipt.seen = '';
+				receipt.manual = { id: msg.eventId, source: msg.source, text: reforgeMessage(msg) };
+				game.saveReforgeReceipt(key, receipt);
+			}
+			ui.restoreReforgeReceipts(game, msg.eventId);
+		}
+		if (receipt.seen === msg.eventId || receipt.manual?.id === msg.eventId) return;
 	}
 	const held = ui.showForgeResult(msg);
 	if (held === 'again') return;
 	if (!held) ui.toast(reforgeMessage(msg), 'info');
-	if (msg.eventId) {
-		game[slot] = msg.eventId;
-		try { sessionStorage.setItem(key, msg.eventId); } catch { /* keep the in-page marker */ }
+	if (receipt) {
+		receipt.seen = msg.eventId;
+		game.saveReforgeReceipt(key, receipt);
 	}
 	if (msg.result) sound.legendary();
 });
@@ -916,7 +976,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 	switch (kind) {
 		case 'boss':
 			ui.setBossName(arg);
-			ui.banner(`Явился ${arg || 'босс'}!`);
+			ui.banner(arg ? `Босс: ${arg}!` : 'Босс!');
 			break;
 		case 'chest':
 			ui.banner(game.isDirector() ? 'Герои нашли сундук' : 'Сундук! Всем — улучшение');
@@ -941,6 +1001,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				const down = ui.hordeDown;
 				// Skip a duplicate or an effect still in the render buffer after recovery.
 				if (down?.banner) break;
+				if (game.fxTm != null && game.isAlive()) break;
 				if (game.fxTm != null && game.ruleset === HORDE_RULESET && (!down || game.fxTm < down.since)) break;
 				if (down) down.banner = true;
 				const report = down ? down.report : game.takeDownReport();
@@ -976,9 +1037,17 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg === state.me) ui.toast('🏆 Трофей отряда — ваш: выберите предмет', 'info');
 			else ui.toast(`🏆 Трофей отряда достался: ${game.meta(arg).name}`, 'info');
 			break;
-		case 'horn': // #151: the war horn reaches allies around its owner
-			if (arg !== state.me) ui.toast(`${game.meta(arg).name}: ${RELICS.horn.icon} рог — урон +${Math.round((RELIC_HORN.mul - 1) * 100)}%`, 'info');
+		case 'horn': {
+			const source = arg === state.me ? '' : `${game.meta(arg).name}: `;
+			let text = `${source}${RELICS.horn.icon} ${RELICS.horn.name}`;
+			if (Array.isArray(arg2)) {
+				text += arg2.includes(state.me)
+					? ` — ваш урон +${Math.round((RELIC_HORN.mul - 1) * 100)}% на ${RELIC_HORN.dur} с`
+					: ' — вы не получили усиление';
+			}
+			ui.toast(text, 'info');
 			break;
+		}
 		case 'save':
 			if (arg === state.me) ui.banner(`${RELICS.totem.icon} Тотем спас от гибели`);
 			else ui.toast(`${game.meta(arg).name}: тотем спас от гибели`, 'info');
@@ -994,12 +1063,14 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			break;
 		}
 		case 'evo': {
-			const name = EVOS[arg2]?.name || 'эволюция';
+			const item = RELICS[arg2]?.awakened;
+			const name = item ? RELICS[arg2].name : EVOS[arg2]?.name || 'эволюция';
+			const label = item ? 'Пробуждение' : 'Эволюция';
 			if (arg === state.me) {
-				ui.banner(`Эволюция: ${name}`);
-				ui.flashWeapons();
+				ui.banner(`${label}: ${name}`);
+				ui.flashRow(item ? 'hud-relics' : 'hud-weapons');
 			} else {
-				ui.toast(`${game.meta(arg).name}: эволюция «${name}»`, 'info');
+				ui.toast(`${game.meta(arg).name}: ${label.toLowerCase()} «${name}»`, 'info');
 			}
 			break;
 		}
@@ -1423,7 +1494,7 @@ async function copyLink() {
 
 // Sound controls
 const voiceBox = $('snd-speech');
-const speech = new Speech(sound, game, () => ui.screen,
+const speech = new Speech(sound, game, () => sandbox.speechScreen(ui.screen),
 	text => { $('speech-status').textContent = text; }, msg => net.send(msg));
 net.on('voice', msg => speech.packet(msg));
 voiceBox.checked = speechEnabled(store.get('nh.speech'));
@@ -1532,7 +1603,6 @@ function updateItemButton() {
 		icon.textContent = R.icon;
 		btn.replaceChildren(atlasIcon(icon, 'item', id), document.createTextNode(''));
 		btn.dataset.item = id;
-		btn.dataset.peak = '0';
 	}
 	if (btn.textContent !== label) btn.lastChild.data = label.slice(R.icon.length);
 	if (btn.getAttribute('aria-label') !== accessible) btn.setAttribute('aria-label', accessible);
@@ -1541,11 +1611,10 @@ function updateItemButton() {
 	const dash = $('hud-dash').getBoundingClientRect();
 	const right = dash.width && !shortLandscape.matches ? `${Math.round(innerWidth - dash.left + 12)}px` : '';
 	if (btn.style.right !== right) btn.style.right = right;
-	// Announce the moment it is ready again after a real cooldown (the label alone changes silently).
-	// #151 wave 2: a swap or an awakening puts another item on the button — its cooldown starts a new count.
-	const peak = Math.max(+btn.dataset.peak || 0, left);
-	if (left === 0 && peak >= 3) ui.toast(`${R.icon} ${R.name}: можно применить`, 'info');
-	btn.dataset.peak = left === 0 ? '0' : String(peak);
+	if (left === 0 && game.pendingReadyRelic === id) {
+		game.pendingReadyRelic = null;
+		ui.toast(`${R.icon} ${R.name}: можно применить`, 'info');
+	}
 }
 
 let last = performance.now();
@@ -1555,6 +1624,12 @@ const touchOnly = matchMedia('(hover: none)');
 const shortPortrait = matchMedia('(max-width: 560px) and (orientation: portrait) and (max-height: 720px)');
 // #256: a landscape phone, where the item sits over the dash (the same query as the landscape block in style.css).
 const shortLandscape = matchMedia('(max-height: 500px)');
+function updateGameHud() {
+	if (ui.screen !== 'game') return;
+	ui.trapHint = renderer.trapHint; // #324: the phone toasts keep below the tug hint
+	ui.updateHud(game);
+}
+
 function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
@@ -1564,10 +1639,8 @@ function frame(now) {
 		game.update(dt, input);
 		if (ui.lordHint) ui.syncLordHint(game);
 		speech.update();
-		renderer.draw(game, dt, chatBubbles);
+		renderer.draw(game, dt, chatBubbles, updateGameHud);
 		if (ui.screen === 'game') {
-			ui.trapHint = renderer.trapHint; // #324: the phone toasts keep below the tug hint
-			ui.updateHud(game);
 			if (game.ruleset === 'living') live.update(game.latest());
 			announceRescue();
 			teamMarks.update();

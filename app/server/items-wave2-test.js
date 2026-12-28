@@ -178,6 +178,33 @@ test('full belt: a swap card drops the old item, an ally picks it up, the owner 
 	assert.deepEqual(r.runLog.p.get(1).relicSwaps?.map(([, d, t]) => [d, t]), [['smoke', 'salt']]);
 });
 
+for (const [dropped, held] of [['bastion', 'ward'], ['ward', 'bastion']]) {
+	test(`Подбор с земли: ${RELICS[dropped].name} при предмете «${RELICS[held].name}» в поясе`, () => {
+		const r = room(['ranger', 'knight', 'witch']);
+		const [owner, ally, other] = r.heroes.values();
+		give(r, owner, dropped, 'horn');
+		give(r, ally, held);
+		give(r, other, 'salt');
+		other.x = 300;
+
+		owner.offer = [r.relicCard(owner, 'cloak')];
+		r.handle(owner.pid, { t: 'pick', i: 0, drop: dropped });
+		assert.deepEqual([...owner.relics], ['horn', 'cloak']);
+		assert.deepEqual(r.relicDrops.map(g => g.relic), [dropped]);
+
+		r.updateRelicDrops();
+		assert.deepEqual([...ally.relics], [held]);
+		assert.deepEqual(r.relicDrops.map(g => g.relic), [dropped]);
+		assert.deepEqual(owner.relicGifts, []);
+
+		other.x = owner.x;
+		r.updateRelicDrops();
+		assert.deepEqual([...other.relics], ['salt', dropped]);
+		assert.equal(r.relicDrops.length, 0);
+		assert.deepEqual(owner.relicGifts, [[r.time, dropped, other.pid]]);
+	});
+}
+
 for (const spent of [false, true]) test(`gifted totem: recipient's final build and results after resync (spent=${spent})`, () => {
 	const r = room(['ranger', 'witch']);
 	const [a, b] = r.heroes.values();
@@ -338,6 +365,27 @@ test('an item picked up under an open offer: the cards follow the belt, a stale 
 	assert.ok(sent.some(([pid, m]) => pid === 1 && m.t === 'lvl' && m.choices?.length), 'the choice is open again');
 	r.handle(1, { t: 'pick', i, drop: 'tuning', offerEpoch: a.offerEpoch });
 	assert.ok(a.relics.has('totem') && !a.relics.has('tuning'));
+});
+
+test('Подбор Оберега союзника обновляет открытую карточку Противовеса', () => {
+	const r = room(['ranger', 'knight']);
+	const [hero, ally] = r.heroes.values();
+	give(r, ally, 'ward');
+	hero.offer = [{ kind: 'passive', id: 'counterweight', level: 1 }];
+	r.sendOffer(hero);
+	const initialEpoch = hero.offerEpoch;
+	r.removeRelic(ally, 'ward', true);
+	sent.length = 0;
+	r.updateRelicDrops();
+	assert.ok(hero.relics.has('ward'));
+	const currentOffer = () => sent.findLast(([pid, m]) => pid === hero.pid && m.t === 'lvl')?.[1];
+	const updated = currentOffer();
+	assert.ok(updated, 'герой сразу получил обновлённую карточку');
+	assert.deepEqual(updated.choices[0].synHint, { withName: 'Оберег', desc: 'блок усиливает следующее попадание на 55%' });
+	assert.notEqual(updated.offerEpoch, initialEpoch);
+	sent.length = 0;
+	r.resync(hero.pid);
+	assert.deepEqual(currentOffer(), updated);
 });
 
 test('Оберег: two ward duos share one shield with one refill timer; «Эхо» adds no charge to the item shield', () => {

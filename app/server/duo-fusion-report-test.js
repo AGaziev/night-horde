@@ -104,6 +104,47 @@ function room(players = 1) {
 	assert.deepEqual(r.runLog.p.get(h.pid).duoGain.map((x) => x.slice(1)), logged);
 }
 
+// Сверяем карточку и оба отчёта со счётчиками боя в момент отправки баннера.
+for (const [id, a, b, catalyst] of [
+	['thunderslash', 'whip', 'lightning', false],
+	['spectral', 'prism', 'tuning', true],
+]) {
+	const { r, h, run } = room();
+	h.weapons.set(a, { lvl: 3, t: 0 });
+	if (catalyst) assert.ok(r.takeRelic(h, b));
+	else h.weapons.set(b, { lvl: 3, t: 0 });
+	h.weapons.set('knives', { lvl: 3, t: 0 });
+	run(10);
+	r.updateCombos(h);
+	const card = r.duoCard(h, h.combos.find(c => c.id === id && c.ready));
+	const oldest = h.dmgWin[0];
+	const delta = (source, by) => (h.dmgBy[source] ?? 0) - (by[source] ?? 0);
+	assert.ok(delta(a, oldest.by) > 0 && delta(b, oldest.by) > 0);
+	const before = Math.round((delta(a, oldest.by) + delta(b, oldest.by)) / (r.time - oldest.t));
+	assert.equal(card.now, before);
+	const at = r.time, by = { ...h.dmgBy };
+	h.offer = [card];
+	r.handle(h.pid, { t: 'pick', i: 0 });
+	assert.ok(h.weapons.has(id));
+	let after;
+	const send = r.send;
+	r.send = (pid, msg) => {
+		if (msg.t === 'duorep') {
+			const duoDamage = delta(id, by);
+			const itemDamage = catalyst ? delta(b, by) : 0;
+			assert.ok(duoDamage > 0 && delta('knives', by) > 0);
+			if (catalyst) assert.ok(h.relics.has(b) && itemDamage > 0);
+			after = Math.round((duoDamage + itemDamage) / (r.time - at));
+			assert.equal(msg.before, before);
+			assert.equal(msg.after, after, id);
+		}
+		send(pid, msg);
+	};
+	run(21);
+	assert.ok(after > 0);
+	assert.deepEqual(r.runLog.p.get(h.pid).duoGain.map(entry => entry.slice(1)), [[id, before, after]]);
+}
+
 // Client text: the real ui.js helper.
 {
 	const src = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');

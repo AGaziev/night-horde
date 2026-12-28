@@ -1,0 +1,98 @@
+/* #708. The sandbox: one move to repeat above the field, the evolutions under it. PC only, from 1280×720. */
+/* A place to look at the move: lighter than the night of a run, like the reels of the lobby. */
+body:has(.in-sandbox) #game { filter: brightness(1.45) saturate(1.1); }
+.in-sandbox .hud-xp, .in-sandbox .hud-center, .in-sandbox .hud-allies, .in-sandbox #hud-smithy, .in-sandbox .hud-pause,
+.in-sandbox .hud-marks, .in-sandbox .hud-challenge, .in-sandbox .hud-syn { display: none; }
+.sandbox { --camp-font: 'Alegreya SC', Georgia, serif; font: 500 18px/1.2 var(--camp-font); color: #efe3cc; }
+.sandbox kbd {
+	padding: 2px 7px;
+	border: 1px solid #8d8370;
+	border-bottom-width: 2px;
+	background: #1d1712;
+	color: #efe3cc;
+	font: 700 14px/18px system-ui, sans-serif;
+}
+.sandbox-moves {
+	position: fixed;
+	top: 16px;
+	left: 50%;
+	display: grid;
+	gap: 6px;
+	width: max-content;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	transform: translateX(-50%);
+	pointer-events: none;
+}
+.sandbox-move {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 8px 20px 8px 14px;
+	border: 2px solid #6b5535;
+	background: rgba(24, 19, 14, .92);
+}
+.sandbox-move b { color: #ffe0a2; font-size: 32px; line-height: 1; text-transform: uppercase; }
+.sandbox-text { font-size: 21px; }
+.sandbox-text em { display: block; color: #ff9a3c; font: 700 16px/1 var(--camp-font); }
+.sandbox-praise {
+	position: absolute;
+	left: calc(100% + 10px);
+	padding: 6px 12px;
+	background: #ffc861;
+	color: #1d1712;
+	font: 700 22px/1 var(--camp-font);
+	white-space: nowrap;
+	opacity: 0;
+}
+.sandbox-move.worked { animation: sandbox-worked 1.8s ease-out; }
+.sandbox-move.worked .sandbox-praise { animation: sandbox-praise 1.8s ease-out; }
+@keyframes sandbox-worked { 0%, 60% { border-color: #ffc861; background: rgba(90, 62, 22, .95); } }
+@keyframes sandbox-praise {
+	0% { opacity: 0; transform: scale(1.5); }
+	10%, 80% { opacity: 1; transform: none; }
+	100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+	@keyframes sandbox-praise { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+}
+.sandbox-bar {
+	position: fixed;
+	bottom: 16px;
+	left: 50%;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: stretch;
+	justify-content: center;
+	gap: 8px;
+	width: max-content;
+	transform: translateX(-50%);
+	pointer-events: auto;
+}
+.sandbox-squad { flex-basis: 100%; margin: 0; text-align: center; text-shadow: 0 0 4px #000, 0 1px 2px #000; }
+.sandbox-tabs { display: flex; gap: 6px; }
+.sandbox-tab, .sandbox-grow {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 52px;
+	padding: 4px 12px;
+	border: 2px solid #544739;
+	background: rgba(24, 19, 14, .92);
+	color: #ded4bd;
+	font: 500 18px/1.1 var(--camp-font);
+	cursor: pointer;
+}
+.sandbox-grow { display: grid; grid-template-columns: auto auto 1fr; column-gap: 8px; min-width: 210px; text-align: left; }
+.sandbox-grow kbd, .sandbox-grow .smithy-icon { grid-row: 1 / 3; }
+.sandbox-grow b { grid-column: 3; align-self: end; }
+.sandbox-grow > span:last-child { grid-column: 3; color: #bdb39e; font-size: 15px; }
+.sandbox .smithy-icon { zoom: 2; }
+.sandbox-tab:hover, .sandbox-grow:hover { background: #2b261c; }
+.sandbox-tab[aria-pressed="true"], .sandbox-grow[aria-pressed="true"] { border-color: #ff9a3c; background: #3a2f1e; color: #ffe0a8; }
+.sandbox button:focus-visible { outline: 3px solid #efe3cc; outline-offset: 2px; }
+#screen-lobby.camp #evolutions-try { align-self: center; min-height: 40px; font: 700 21px/1 var(--camp-font); }
+#screen-lobby.camp .reel-body:has(#evolutions-try:not([hidden])) .reel-steps { grid-column: 1; }
+#screen-lobby.camp .camp-away { position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%); white-space: nowrap; color: #ffe0a8; font: 700 16px/1 var(--camp-font); text-shadow: 0 0 4px #000, 0 1px 2px #000; }
