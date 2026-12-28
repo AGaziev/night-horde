@@ -3872,14 +3872,27 @@
   "evo_herald_swell": {
     "file": "evo_herald_swell.png",
     "cell": [
-      48,
-      28
+      512,
+      512
     ],
-    "frames": 1,
+    "frames": 4,
     "fps": 0,
     "anchor": [
-      24,
-      14
+      256,
+      256
+    ]
+  },
+  "evo_herald_walls": {
+    "file": "evo_herald_walls.png",
+    "cell": [
+      420,
+      124
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      210,
+      62
     ]
   },
   "evo_herald_tower": {
