@@ -20,7 +20,7 @@ const saltPreview = typeof Image === 'function' ? Object.assign(new Image(), {
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE, GEM_EMERGE_TIME } from './game.js';
 import { drawRamSpear, drawRamTurf, ramPose } from './evo-spearmaiden.js';
-import { stamp } from './evo-sprites.js';
+import { airPose, drawEvolutionLanding, drawEyeFlares, drawFlightPlume, flightAt, flightMotion, stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { bendBellGrass } from './evo-herald.js';
@@ -145,7 +145,7 @@ const ARROW_OBSTACLES = '#snd, .hud-left > *, #hud-support, #chat-toggle, #hud-m
 // Kept clear too while there is room; given up first on a crowded screen (they pass or only hold text).
 const ARROW_SOFT = '#toasts > *';
 // #695: the rest of the HUD, for the pointers that keep to the line of their target (edge-pointers.js).
-const ARROW_PANELS = '.hud-center > *, #hud-allies, #hud-pause, #hud-caravan, .hud-challenge > *, #hud-spectate, #smithy-dock, #chat-panel, #snd-panel';
+const ARROW_PANELS = '.hud-center > *, #hud-allies, #hud-pause, #hud-caravan, .hud-challenge > *, #hud-spectate, #smithy-dock, #evolution-panel, #chat-panel, #snd-panel';
 const ARROW_SIZE = 15, ARROW_SIZE_DOWN = 20; // обычные указатели у края экрана
 const ARROW_PULSE = 0.15;
 // От центра SVG до дальнего угла стрелки, включая круглую обводку толщиной 2 px.
@@ -155,6 +155,9 @@ const ARROW_STEP = 2; // px between the spots tried along the edges (the gaps in
 const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target's bearing from the screen centre
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
+// Видимый глаз во втором кадре обычного листа, пока лист полёта недоступен.
+const PROFILE_EYE = { knight: [63, 29], witch: [57, 36], ranger: [63, 29], herald: [53, 23],
+	smith: [62, 16], stormcaller: [66, 25], alchemist: [58, 33], spearmaiden: [65, 33] };
 const HERO_FOOT = 14 * 0.95;
 const ENTRANCE_HERO_ZOOM = 0.78;
 const SIGN_SCALE = 0.7; // the board over a fallen hero is bigger than life: it is read from across the fight
@@ -412,6 +415,7 @@ export class Renderer {
 		ctx.setTransform(this.k, 0, 0, this.k, this.ox, this.oy);
 		ctx.imageSmoothingEnabled = false;
 		this.drawGround(ctx, vx0, vy0, vx1, vy1);
+		if (inGame && view.b.flights?.length) this.drawEvolutionLights(ctx, game, now, true);
 		if (inGame && game.arena) this.drawArena(ctx, game.arena);
 
 		if (inGame) {
@@ -436,6 +440,7 @@ export class Renderer {
 				drawWeapons(ctx, this, game, now, 'ground');
 				this.drawFirecrackers(ctx, game.rings, tm, false);
 			}
+			drawEvolutionLanding(ctx, this.sprites, view.b.flights, tm);
 			this.drawEventGround(ctx, game, now);
 			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
@@ -455,6 +460,7 @@ export class Renderer {
 			this.threads?.draw(ctx, this, game);
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
+			if (view.b.flights?.length) this.drawEvolutionLights(ctx, game, now);
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
@@ -4733,6 +4739,61 @@ export class Renderer {
 		this.rescueSlots = slots;
 	}
 
+	drawEvolutionLights(ctx, game, now, beams = false) {
+		const { view } = game;
+		for (const flight of view.b.flights) {
+			const [pid, start, end] = flight;
+			if (view.tm < start || (end !== null && view.tm >= end)) continue;
+			const pos = view.b.pMap.has(pid) && game.playerPos(pid, this.tmp);
+			if (!pos) continue;
+			const { x, y } = pos, motion = flightMotion(view, flight);
+			if (!this.visible(x, y) && !this.visible(x, y - motion.lift, beams ? -220 : 0)) continue;
+			const enlarged = this.lordFrame && pid === game.me;
+			if (enlarged) this.scaleAt(ctx, x, y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
+			if (beams) {
+				const meta = game.meta(pid);
+				const sprite = this.sprites.ready && this.sprites.tinted(meta.hero, meta.color);
+				this.drawAirHero(ctx, x, y, meta, sprite, motion, now, pid === game.me, pid, true);
+			} else drawFlightPlume(ctx, this.sprites, x, y, motion);
+			if (enlarged) ctx.restore();
+		}
+	}
+
+	drawAirHero(ctx, x, y, meta, sprite, motion, now, me, pid, beams = false) {
+		const { age, amount, lift } = motion;
+		const air = this.sprites.tinted?.('evolution_heroes', meta.color);
+		const sheet = air || sprite;
+		if (!sheet) {
+			if (beams) drawEyeFlares(ctx, this.sprites, x - 3, x + 3, y - lift - 3 + .8 * Math.sin(now * 8), motion);
+			else drawHero(ctx, x, y - lift, meta.hero, meta.color, 0, 1, now, me);
+			return;
+		}
+		const size = air ? (2 + amount) / 3 : 1 + .5 * amount;
+		const scale = ART * size * 14 / (sheet.body || 14);
+		const ox = x - sheet.ax * scale, oy = y + HERO_FOOT - lift - sheet.ay * scale;
+		const [eyeX, eyeY] = PROFILE_EYE[meta.hero];
+		const pose = air ? airPose(meta.hero, age) : { frame: 1, left: eyeX - 3, right: eyeX + 2, eyeY };
+		if (beams) {
+			drawEyeFlares(ctx, this.sprites, ox + pose.left * scale, ox + pose.right * scale, oy + pose.eyeY * scale, motion);
+			return;
+		}
+		this.drawHeroSprite(ctx, sheet, x, y, meta.color, air ? 0 : 1, air ? 1 : 0, now, me, false, pid,
+			meta, false, pose.frame, lift, size, true);
+		// На переднем плане возвращаем только те пиксели луча, которые закрыл сам герой.
+		// Вне его силуэта луч остаётся под красным полем, краем предупреждения и вражеским выстрелом.
+		const face = this.airLight ??= makeCanvas(144, 144)?.getContext('2d');
+		if (!face) return;
+		face.clearRect(0, 0, 144, 144);
+		face.save();
+		face.scale(1 / scale, 1 / scale);
+		drawEyeFlares(face, this.sprites, pose.left * scale, pose.right * scale, pose.eyeY * scale, motion);
+		face.restore();
+		face.globalCompositeOperation = 'destination-in';
+		face.drawImage(sheet.img, pose.frame * sheet.cw, 0, sheet.cw, sheet.ch, 0, 0, sheet.cw, sheet.ch);
+		face.globalCompositeOperation = 'source-over';
+		ctx.drawImage(face.canvas, 0, 0, sheet.cw, sheet.ch, ox, oy, sheet.cw * scale, sheet.ch * scale);
+	}
+
 	drawPlayers(ctx, game, now, ownLayer = false) {
 		const living = game.ruleset === 'living';
 		const aim = living ? game.liveAim : null;
@@ -4760,7 +4821,10 @@ export class Renderer {
 			const pos = game.playerPos(pid, this.tmp);
 			if (!pos) continue;
 			const x = pos.x, y = pos.y;
-			if (!this.visible(x, y)) continue;
+			const flight = flightAt(game.view, pid);
+			const motion = flight && flightMotion(game.view, flight);
+			const lift = motion?.lift ?? 0;
+			if (!this.visible(x, y) && !(flight && this.visible(x, y - lift))) continue;
 			// At the entrance the local hero has a separate, enlarged pass. A fall
 			// at their feet paints after that hero, still at the original world scale.
 			// The same for a companion he bends over in a squad: the fallen must not vanish under his rescuer.
@@ -4780,19 +4844,21 @@ export class Renderer {
 				fy = ra[P.fy] + (row[P.fy] - ra[P.fy]) * t;
 			}
 			const moving = (!ownLayer || me) && this.heroMoving(pid, x, y);
-			const ram = !down && ramPose(game, pid);
+			const ram = !down && !flight && ramPose(game, pid);
 			const pose = ram && this.sprites.ready && this.sprites.tinted('ram_thrust', meta.color);
 			const sprite = pose || (this.sprites.ready ? this.sprites.tinted(meta.hero, meta.color) : null);
 			if (down) {
 				if (!atFeet || ownLayer) this.drawDowned(ctx, x, y, meta, row[P.rev] || 0, now, sprite, fx, reviveHelpers(b.p, row));
 			} else {
-				if (!living && meta.hero === 'witch' && !row[P.arsenal]?.[8]) this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
+				if (!flight && !living && meta.hero === 'witch' && !row[P.arsenal]?.[8]) this.drawWitchDouble(ctx, row[P.verb], x, y, sprite, meta, fx || 1, fy || 0, now, me);
 				// Aim the sprite and marker without changing movement or dash direction.
 				const ux = ram ? ram.ux : me && aim ? aim.x : (living && fy ? fx : fx || 1);
 				const uy = ram ? ram.uy : me && aim ? aim.y : fy || 0;
 				const look = this.heroSkins?.size ? this.heroSkins.get(pid) : null;
 				if (ram) drawRamSpear(ctx, this, game, ram, x, y, me);
-				if (pose) {
+				if (flight) {
+					this.drawAirHero(ctx, x, y, meta, sprite, motion, now, me, pid);
+				} else if (pose) {
 					const frame = game.view.tm - ram.start > .18 ? 1 : 0;
 					this.drawHeroSprite(ctx, pose, x, y, meta.color, ux, uy, now, me, moving, pid, meta, false, frame);
 				} else if (look && sprite) {
@@ -4833,7 +4899,8 @@ export class Renderer {
 			// Keep the normal height. Leave the halo point clear, with the name beside it.
 			const look = down ? null : this.heroSkins?.get(pid); // #687 above a grown or flying hero
 			let ny = sprite && !down ? y - 40 - (look?.name ?? 53 * Math.max(0, (look?.scale ?? 1) - 1)) : y - (down && this.sprites.get('down_sign') ? NAME_FALLEN : 34);
-			if (look?.nameBelow) ny = y + (me && this.signs?.cap ? 58 : 44); // Под полосами и ячейками Пружины.
+			if (flight) ny = y + HERO_FOOT - lift - (2 + motion.amount) / 3 * 135 * ART - 8;
+			else if (look?.nameBelow) ny = y + (me && this.signs?.cap ? 58 : 44); // Под полосами и ячейками Пружины.
 			else if (!down && fallen.length) {
 				for (const other of fallen) {
 					const p = game.playerPos(other[P.pid], this.tmp);
@@ -4852,6 +4919,14 @@ export class Renderer {
 				const left = roomLeft > ctx.measureText(meta.name).width + 20;
 				ctx.textAlign = left ? 'right' : 'left';
 				nx += (left ? -1 : 1) * (overGuard ? 24 : 18);
+			}
+			if (flight) {
+				// Длинное имя, в том числе отведённое вбок шляпой, остаётся выше верхней точки взмаха.
+				const width = ctx.measureText(meta.name).width;
+				const reach = Math.abs(nx - x) + width * (ctx.textAlign === 'center' ? .5 : 1);
+				const scale = ART * (2 + motion.amount) / 3;
+				const highestEye = y + HERO_FOOT - lift + (26 - 135) * scale;
+				ny = Math.min(ny, highestEye - Math.min(reach, 192) * Math.tan(20 * Math.PI / 180) - 10);
 			}
 			if (!ownLayer && down && game.numbers.length && this.onScreen(this.toScreen(x, y, this.tmp))) {
 				targets.push({
@@ -4984,7 +5059,7 @@ export class Renderer {
 		}
 	}
 
-	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true, frame = null) {
+	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true, frame = null, lift = 0, size = 1, airborne = false) {
 		const r = 14;
 		ctx.fillStyle = 'rgba(0,0,0,0.38)';
 		ctx.beginPath();
@@ -5003,6 +5078,7 @@ export class Renderer {
 			ctx.lineWidth = 2;
 			ctx.stroke();
 		}
+		y -= lift;
 		const len = Math.hypot(fx, fy) || 1;
 		const ux = fx / len, uy = fy / len;
 		if (marker) {
@@ -5017,13 +5093,14 @@ export class Renderer {
 			ctx.fill();
 			ctx.globalAlpha = alpha;
 		}
-		const k = frame ?? (moving ? walkFrame(s, now, pid) : 0), scale = ART * r / (s.body || r);
+		const k = frame ?? (moving ? walkFrame(s, now, pid) : 0), scale = ART * size * r / (s.body || r);
 		if (me && this.arrowBox) {
 			const left = x - (ux < -0.2 ? s.cw - s.ax : s.ax) * scale, top = y + HERO_FOOT - s.ay * scale;
 			this.protectHero(ctx, left, top, left + s.cw * scale, top + s.ch * scale);
 		}
 		if (meta?.hat) this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
-		blit(ctx, apart ? dress(s, null, 'own') : s, k, x, y + HERO_FOOT, scale, ux < -0.2);
+		// Воздушный лист уже несёт мягкий золотой свет по краю фигуры.
+		blit(ctx, apart && !airborne ? dress(s, null, 'own') : s, k, x, y + HERO_FOOT, scale, ux < -0.2);
 	}
 
 	// #502: all signs float behind the hero. The glint lights only the strip's own pixels.
