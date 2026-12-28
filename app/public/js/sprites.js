@@ -222,7 +222,7 @@ export class Sprites {
 		const frames = Math.max(1, m.frames | 0);
 		// Silhouettes are drawn with clean cell edges; only atlas sheets carry slicing slivers.
 		// #181: pre-checked clear margins, radial strips never face left. Avoid a 26 MiB mirror pair.
-		const radial = id.startsWith('blade_') || id === 'item_smoke' || id === 'item_horn';
+		const radial = id.startsWith('blade_') || id === 'item_smoke' || id === 'item_horn' || id === 'salt_ring';
 		const clean = !radial && frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
 		const box = mask ? opaqueBox(clean, cw, ch, frames - 1) : null;
 		const img = await bitmap(clean);
