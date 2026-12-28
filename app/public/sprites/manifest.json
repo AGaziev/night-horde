@@ -1035,10 +1035,16 @@
   },
   "lord_heart": {
     "file": "lord_heart.png",
-    "cell": [20, 20],
+    "cell": [
+      20,
+      20
+    ],
     "frames": 3,
     "fps": 6,
-    "anchor": [10, 10],
+    "anchor": [
+      10,
+      10
+    ],
     "bodyRadius": 10
   },
   "lord_open2": {
@@ -1767,6 +1773,22 @@
       40
     ],
     "bodyRadius": 14
+  },
+  "salt_ring": {
+    "file": "salt_ring.png",
+    "cell": [320, 320],
+    "frames": 12,
+    "fps": 22,
+    "anchor": [160, 160],
+    "bodyRadius": 130
+  },
+  "salt_spark": {
+    "file": "salt_spark.png",
+    "cell": [28, 28],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [14, 14],
+    "bodyRadius": 0
   },
   "salt_pile": {
     "file": "salt_pile.png",
@@ -2886,118 +2908,58 @@
   "evo_witch_broom": {
     "file": "evo_witch_broom.png",
     "cell": [
-      112,
-      80
+      176,
+      84
     ],
-    "frames": 4,
+    "frames": 1,
     "fps": 0,
     "anchor": [
-      56,
-      79
+      88,
+      46
     ],
     "bodyRadius": 0
   },
   "evo_witch_ride": {
     "file": "evo_witch_ride.png",
     "cell": [
-      112,
-      96
+      82,
+      77
     ],
-    "frames": 5,
-    "fps": 10,
+    "frames": 1,
+    "fps": 0,
     "anchor": [
-      56,
-      95
+      33,
+      50
     ],
     "bodyRadius": 0,
     "mask": "evo_witch_ride_mask.png",
     "hatHalo": [
       [
-        68,
-        6
-      ],
-      [
-        70,
-        7
-      ],
-      [
-        71,
-        7
-      ],
-      [
-        73,
-        20
-      ],
-      [
-        68,
-        6
+        50,
+        2
       ]
     ]
   },
   "evo_witch_ride_bare": {
     "file": "evo_witch_ride_bare.png",
     "cell": [
-      112,
-      96
+      84,
+      71
     ],
-    "frames": 5,
-    "fps": 10,
+    "frames": 1,
+    "fps": 0,
     "anchor": [
-      56,
-      95
+      33,
+      44
     ],
     "bodyRadius": 0,
     "mask": "evo_witch_ride_bare_mask.png",
     "hatHalo": [
       [
-        66,
-        5
-      ],
-      [
-        69,
-        8
-      ],
-      [
-        71,
-        10
-      ],
-      [
-        75,
-        20
-      ],
-      [
-        66,
-        5
+        52,
+        2
       ]
     ]
-  },
-  "evo_witch_broom_fly": {
-    "file": "evo_witch_broom_fly.png",
-    "cell": [
-      112,
-      64
-    ],
-    "frames": 2,
-    "fps": 0,
-    "anchor": [
-      56,
-      32
-    ],
-    "bodyRadius": 0
-  },
-  "evo_witch_broom_stuck": {
-    "file": "evo_witch_broom_stuck.png",
-    "cell": [
-      72,
-      104
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      36,
-      103
-    ],
-    "bodyRadius": 0
   },
   "evo_witch_straw": {
     "file": "evo_witch_straw.png",
@@ -3458,6 +3420,20 @@
     "anchor": [
       28,
       24
+    ],
+    "bodyRadius": 0
+  },
+  "evo_smith_ribbon": {
+    "file": "evo_smith_ribbon.png",
+    "cell": [
+      160,
+      24
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      159,
+      12
     ],
     "bodyRadius": 0
   },
@@ -4000,14 +3976,27 @@
   "evo_herald_swell": {
     "file": "evo_herald_swell.png",
     "cell": [
-      48,
-      28
+      512,
+      512
     ],
-    "frames": 1,
+    "frames": 4,
     "fps": 0,
     "anchor": [
-      24,
-      14
+      256,
+      256
+    ]
+  },
+  "evo_herald_walls": {
+    "file": "evo_herald_walls.png",
+    "cell": [
+      420,
+      124
+    ],
+    "frames": 2,
+    "fps": 0,
+    "anchor": [
+      210,
+      62
     ]
   },
   "evo_herald_tower": {
@@ -4127,6 +4116,76 @@
     "anchor": [
       64,
       64
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_ghoul_rider": {
+    "file": "evo_witch_ghoul_rider.png",
+    "cell": [
+      61,
+      52
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      23,
+      32
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_landing": {
+    "file": "evo_witch_landing.png",
+    "cell": [
+      126,
+      54
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      63,
+      48
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_leaves": {
+    "file": "evo_witch_leaves.png",
+    "cell": [
+      35,
+      13
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      35,
+      7
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_ride_rim": {
+    "file": "evo_witch_ride_rim.png",
+    "cell": [
+      177,
+      87
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      88,
+      55
+    ],
+    "bodyRadius": 0
+  },
+  "evo_witch_ride_bare_rim": {
+    "file": "evo_witch_ride_bare_rim.png",
+    "cell": [
+      177,
+      81
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      88,
+      49
     ],
     "bodyRadius": 0
   },

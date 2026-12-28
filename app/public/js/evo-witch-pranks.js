@@ -1,6 +1,8 @@
 // #687. The living broom, the living hat and the toad. Everything lasting is read from the row,
 // events only add dust, straw and sound, so a lost one never breaks the picture.
+import { ENEMY_TYPES } from '/shared/content.js';
 import { P } from './game.js';
+import { dress } from './squad-clarity.js';
 import { stamp } from './evo-sprites.js';
 
 const TAU = Math.PI * 2, HEAD = 47, FOOT = 13;
@@ -34,9 +36,14 @@ const at = (game, id) => (id ? game.enemyPos(id, {}) : null);
 // Until then the hat, the toad and everybody they hold stay as they were, or they would blink out before the flash.
 function present({ extra, prevExtra, tm, game }) {
 	if (!extra || !prevExtra || tm >= game.view.b.tm) return extra; // a late packet must not hold the past
-	const [broom, hat, toad, bodies] = extra, [, wasHat, wasToad, wasBodies] = prevExtra;
+	const [broom, hat, toad, bodies] = extra, [wasBroom, wasHat, wasToad, wasBodies] = prevExtra;
 	const turn = wasHat?.[0] >= 2 && hat?.[0] !== wasHat[0] && hat?.[0] >= 3, out = wasToad && toad?.[2] !== wasToad[2];
-	return turn || out ? [broom, turn ? wasHat : hat, wasToad, wasBodies] : extra;
+	// Посадка имеет собственное серверное время. Угон и спешивание приходят со своим событием.
+	const changed = broom?.[0] !== wasBroom?.[0] || (broom?.[0] >= 3 && broom[4] !== wasBroom?.[4]);
+	const holdBroom = changed && (broom?.[0] !== 2 || tm < broom[2] / 100);
+	const shown = holdBroom ? wasBroom : broom;
+	if (turn || out) return [shown, turn ? wasHat : hat, wasToad, wasBodies];
+	return holdBroom ? [shown, hat, toad, bodies] : extra;
 }
 
 // ---------------------------------------------------------------- bodies
@@ -72,17 +79,19 @@ export function skins(v, enemy, hero) {
 		for (let i = 5; i < hat.length; i++) enemy(hat[i], { calm: true, lift: Math.abs(Math.sin(tm * 11 + hat[i])) * 11, rot: Math.sin(tm * 11 + hat[i]) * .12, frame: Math.floor(tm * 14 + hat[i]) });
 	}
 	if (broom?.[0] >= 3 && broom[4]) {
-		// Back to front, holding on for dear life.
-		const rides = broom[0] === 4, dir = rides ? Math.cos(broom[3] / 100) : 1;
-		const left = broom[3] / 100 - tm, runs = !rides && left > .24; // the far one runs up to it first
-		const lift = rides ? 25 + Math.sin(tm * 23) * 3 : runs ? Math.abs(Math.sin(tm * 18)) * 8 : 25 * clamp(1 - left / .24) + arc(clamp(1 - left / .24)) * 26;
-		const face = broom[5] && sprites.get(broom[5] === 1 ? 'evo_witch_bat_rider' : 'evo_witch_wisp_rider');
-		if (face && !runs) enemy(broom[4], {
+		const rides = broom[0] === 4, flip = rides ? Math.cos(broom[3] / 100) < 0 : v.row[P.fx] < 0;
+		const left = broom[3] / 100 - tm, runs = !rides && left > .24;
+		const lift = rides ? thiefLift(v) : runs ? Math.abs(Math.sin(tm * 18)) * 8 : arc(clamp(1 - left / .24)) * 32;
+		const rider = thiefArt(v, broom);
+		if (rider?.id === GHOUL_RIDER && (rides || left < .12)) enemy(broom[4], {
 			calm: true, hide: true, lift,
-			// Flies to the right in the picture: the face stays in front, only the wind changes its side.
-			over: (ctx, x, y) => put(ctx, face, Math.floor(tm * 13) % face.frames, x, y + 22, 1, dir < 0, dim, Math.sin(tm * 31) * .1),
+			over: rides ? null : (ctx, x, y) => paintMount(ctx, x, y + HANDLE, flip, -.1, null, rider),
 		});
-		else enemy(broom[4], { calm: true, lift, flip: dir > 0, rot: runs ? 0 : (dir > 0 ? .35 : -.35) + Math.sin(tm * 31) * .13, scale: runs ? 1.1 : 1.3, frame: Math.floor(tm * 18) });
+		else if (broom[5] && rider && !runs) enemy(broom[4], {
+			calm: true, hide: true, lift,
+			over: (ctx, x, y) => put(ctx, rider, Math.floor(tm * 13) % rider.frames, x, y + HANDLE + 3, .72, flip, dim),
+		});
+		else enemy(broom[4], { calm: true, lift, flip, rot: runs ? 0 : (flip ? -.16 : .16), frame: Math.floor(tm * 18) });
 	}
 	wear(v, broom, hat, hero);
 }
@@ -91,45 +100,68 @@ export function skins(v, enemy, hero) {
 function wear(v, broom, hat, hero) {
 	const { renderer, game, row, tm, events, own } = v, pid = row[P.pid], sprites = renderer.sprites;
 	const meta = game.meta(pid), bare = !!hat?.[0];
-	if (broom?.[0] === 2 && tm < broom[1] / 100 + .06) {
+	if (broom?.[0] === 2) {
 		const art = sprites.tinted(bare && sprites.get('evo_witch_ride_bare') ? 'evo_witch_ride_bare' : 'evo_witch_ride', meta.color);
-		if (!art) return;
-		const up = clamp((tm - broom[2] / 100) / .16), left = broom[1] / 100 - tm;
-		const lift = 30 * up + Math.sin(tm * 10) * 2.5;
+		const broomArt = sprites.get('evo_witch_broom');
+		const outlined = own && renderer.apart;
+		const rim = outlined && art ? sprites.get(art.id + '_rim') : null;
+		// Пока атлас догружается, обычная поза своей Ведьмы сохраняет обводку.
+		if (!art || !broomArt || (outlined && !rim)) return;
+		const up = clamp((tm - broom[2] / 100) / .18);
+		const lift = mix(SEAT_LIFT, rideHeight(tm), up);
+		const shadowLift = up * (30 + Math.sin(tm * 10) * 2);
+		const previous = v.prevExtra?.[0];
+		const origin = previous?.[0] === 1 ? previous : null;
+		const from = up < 1 ? events.findLast(e => e.data[0] === 10)?.data ?? origin : null;
+		const dx = from ? (from[1] - v.x) * (1 - up) : 0, dy = from ? (from[2] - v.y) * (1 - up) : 0;
+		const prevRow = game.view.a?.pMap.get(pid) ?? row;
+		const fx = own ? game.local.fx : mix(prevRow[P.fx], row[P.fx], v.t);
+		const fy = own ? game.local.fy : mix(prevRow[P.fy], row[P.fy], v.t);
+		const tilt = mix(-.1, fy * .24, up);
+		const drawRider = (ctx, x, y) => paintMount(ctx, x, y, fx < -.05, tilt, broomArt, art,
+			meta.hat && (() => renderer.drawHat(ctx, art, 0, 0, 0, .5, false, meta, tm, pid)),
+			sprites.get('evo_witch_leaves'), rim);
 		hero(pid, {
-			hide: true, lift, name: 50,
-			under: (ctx, x, y) => shade(ctx, x, y + lift + FOOT, 26, .42),
+			hide: true, lift, nameBelow: true,
+			under: own ? drawRider : null,
+			broom(ctx, x, y, layer) {
+				if (layer === 'ground') broomShade(ctx, x + dx, y + dy, shadowLift);
+				else if (!own) drawRider(ctx, x, y - lift);
+			},
+			over: own ? (ctx, x, y) => {
+				// Стрелка рядом с полосой жизни; вверх и вниз она тоже указывает по движению.
+				marker(ctx, x + (fx < -.05 ? -32 : 32), y + lift + 24, fx, fy, meta.color, 5);
+			} : null,
+		});
+		return;
+	}
+	const hop = events.find(({ data, age }) => data[0] === 11 && age < .26);
+	const airborne = hop ? arc(.5 + hop.age / .52) : 0;
+	const lift = hop ? airborne * rideHeight(hop.start) : 0;
+	if (!hat) {
+		const art = hop && sprites.tinted('witch', meta.color);
+		if (art) hero(pid, {
+			hide: true, lift, nameBelow: true,
+			under: (ctx, x, y) => shade(ctx, x, y + lift + FOOT, 14 - airborne * 2.4),
 			over: (ctx, x, y, { fx, fy }) => {
-				const flip = fx < -.05, tilt = clamp(fy * .42, -.42, .42) * (flip ? -1 : 1);
-				const frame = left < .18 ? 3 : up < 1 ? 3 : Math.floor(tm * 10) % 3;
-				const turn = tilt - (1 - up) * .35 * (flip ? -1 : 1);
-				if (meta.hat) {
-					ctx.save();
-					ctx.translate(x, y + 30 - art.ch * .5);
-					ctx.rotate(turn);
-					renderer.drawHat(ctx, art, frame, 0, art.ch * .5, 1, flip, meta, tm, pid);
-					ctx.restore();
-				}
-				put(ctx, art, frame, x, y + 30, 1, flip, 1, turn, 1, 1);
+				paintMount(ctx, x, y + FOOT, fx < -.05, .15 * airborne, null, own && renderer.apart ? dress(art, null, 'own') : art,
+					meta.hat && (() => renderer.drawHat(ctx, art, 0, 0, 0, .5, false, meta, tm, pid)));
 				if (own) marker(ctx, x, y + lift, fx, fy, meta.color);
 			},
 		});
 		return;
 	}
-	if (!hat) return;
-	const hop = events.find(({ data, age }) => data[0] === 11 && age < .26);
-	const lift = hop ? arc(.5 + hop.age / .52) * 30 : 0;
 	if (bare) {
 		const art = sprites.tinted('evo_witch_bare', meta.color);
 		if (art) hero(pid, {
-			hide: true, lift,
+			hide: true, lift, nameBelow: !!hop,
 			over: (ctx, x, y, { fx, fy, moving }) => renderer.drawHeroSprite(ctx, art, x, y, meta.color, fx, fy, tm, own, moving, pid, meta, true),
 		});
 		return;
 	}
 	const art = sprites.get('evo_witch_hat'), ready = hat[1] / 100, back = clamp((tm - ready + .8) / .18);
 	hero(pid, {
-		lift, name: 20, sign: false,
+		lift, name: 20, nameBelow: !!hop, sign: false,
 		over: (ctx, x, y, { fx, moving }) => {
 			const flip = fx < -.05, step = moving ? Math.sin(tm * 14) : Math.sin(tm * 2.4) * .4;
 			const blink = tm % 2.7 < .13 || tm < ready - .1; // the open eyes say it is ready again
@@ -142,13 +174,13 @@ function wear(v, broom, hat, hero) {
 // The player's own sign floats over the tip of the big hat.
 const TIP = { ax: 48, ay: 95, hatHalo: [[36, 4]] };
 
-function marker(ctx, x, y, fx, fy, color) {
+function marker(ctx, x, y, fx, fy, color, tip = 34) {
 	const l = Math.hypot(fx, fy) || 1, ux = fx / l, uy = fy / l;
 	ctx.fillStyle = color;
 	ctx.beginPath();
-	ctx.moveTo(x + ux * 34, y + uy * 34);
-	ctx.lineTo(x + ux * 25 - uy * 7, y + uy * 25 + ux * 7);
-	ctx.lineTo(x + ux * 25 + uy * 7, y + uy * 25 - ux * 7);
+	ctx.moveTo(x + ux * tip, y + uy * tip);
+	ctx.lineTo(x + ux * (tip - 9) - uy * 7, y + uy * (tip - 9) + ux * 7);
+	ctx.lineTo(x + ux * (tip - 9) + uy * 7, y + uy * (tip - 9) - ux * 7);
 	ctx.fill();
 }
 
@@ -182,53 +214,101 @@ export function pranks(v) {
 		heard.add(e);
 		if (e.age < .3) game.sound?.fx(cry(e.data[1], e.data[2], row[P.pid]), game);
 	}
-	ctx.globalAlpha *= own ? 1 : .55;
 	const [broom, hat, toad] = present(v) ?? [];
-	if (broom) drawBroom(v, broom, prevExtra?.[0]);
+	if (broom?.[0] === 2) v.renderer.heroSkins.get(row[P.pid])?.broom?.(ctx, v.x, v.y, v.layer);
+	ctx.globalAlpha *= own ? 1 : .55;
+	if (broom && broom[0] !== 2) drawBroom(v, broom, prevExtra?.[0]);
 	if (toad) drawToad(v, toad);
 	if (hat) drawHat(v, hat);
-	bursts(v);
+	bursts(v, broom);
 }
 
+const rideHeight = tm => 44 + Math.sin(tm * 10) * 2;
+// Середина рукояти — общая опора метлы и рук в пикселях каждой ленты.
+const HANDLE = 8, SEAT_LIFT = 4, GHOUL_RIDER = 'evo_witch_ghoul_rider';
+
+function drawAtAnchor(ctx, art) {
+	if (art) ctx.drawImage(art.img, 0, 0, art.cw, art.ch, -art.ax * .5, -art.ay * .5, art.cw * .5, art.ch * .5);
+}
+
+function paintMount(ctx, x, y, flip, tilt, broom, rider, sign, leaves, rim) {
+	ctx.save();
+	ctx.imageSmoothingEnabled = false;
+	ctx.translate(x, y);
+	ctx.scale(flip ? -1 : 1, 1);
+	ctx.rotate(tilt);
+	if (leaves && broom) {
+		ctx.save();
+		ctx.translate(-broom.ax * .5 + 1, 2);
+		drawAtAnchor(ctx, leaves);
+		ctx.restore();
+	}
+	drawAtAnchor(ctx, rim);
+	drawAtAnchor(ctx, broom);
+	if (sign) sign();
+	drawAtAnchor(ctx, rider);
+	ctx.restore();
+}
+
+function broomShade(ctx, x, y, lift) {
+	const k = clamp(lift / 60);
+	shade(ctx, x, y + FOOT, 32 - k * 12, .38 - k * .17);
+}
+
+function thiefArt({ game, renderer }, q) {
+	if (q[5]) return renderer.sprites.get(q[5] === 1 ? 'evo_witch_bat_rider' : 'evo_witch_wisp_rider');
+	const b = game.view.b, i = b.eIdx.get(q[4]);
+	return i !== undefined && ENEMY_TYPES[b.e[i + 1]] === 'ghoul' ? renderer.sprites.get(GHOUL_RIDER) : null;
+}
+
+function thiefLift({ events, tm }) {
+	const start = events.findLast(e => e.data[0] === 13);
+	return clamp(start ? (tm - start.start) / .18 : 1) * (24 + Math.sin(tm * 16) * 2);
+}
+
+const bank = q => Math.sin(q[3] / 100) * .24;
+
 function drawBroom(v, q, before) {
-	const { ctx, renderer, layer, tm, t, game } = v, sprites = renderer.sprites;
-	const idle = sprites.get('evo_witch_broom'), fly = sprites.get('evo_witch_broom_fly');
+	const ground = v.layer === 'ground';
+	const { ctx, renderer, tm, game } = v, sprites = renderer.sprites;
+	const facingLeft = v.row[P.fx] < -.05;
 	if (q[0] === 1) {
-		if (layer !== 'ground') return;
 		const [, x, y, land, fx, fy] = q, left = land / 100 - tm;
-		if (left > 0) {
-			const k = clamp(1 - left / .4);
-			if (fx === undefined) put(ctx, idle, 1, x, y + 22 - (1 - k * k) * 190, 1, false, 1, (1 - k) * 7);
-			else {
-				const px = mix(fx, x, k), py = mix(fy, y, k);
-				shade(ctx, px, py + 16, 26, .3);
-				put(ctx, idle, 3, px, py + 22 - arc(k) * 60, 1, x < fx, 1, k * TAU * (x < fx ? -1 : 1));
-			}
-			return;
-		}
-		// Wags like a dog that is called for a walk: two quick wags, a hop, a rest.
-		const beat = tm * 1.25 % 1, hop = beat > .62 && beat < .86 ? arc((beat - .62) / .24) : 0, age = -left;
-		const frame = hop ? 3 : [0, 1, 2, 1][Math.floor(beat / .62 * 8) % 4] ?? 0;
-		const flat = age < .12 ? 1 - age / .12 : 0;
-		shade(ctx, x, y + 17, 42 - hop * 8, .34);
-		put(ctx, idle, frame, x, y + 24 - hop * 13, 1, false, 1, hop * -.12, 1 + flat * .2, 1 - flat * .35);
+		const k = clamp(1 - left / .4), px = mix(fx ?? x, x, k), py = mix(fy ?? y, y, k);
+		const beat = tm * 1.25 % 1, hop = beat > .62 && beat < .86 ? arc((beat - .62) / .24) : 0;
+		const lift = left > 0 ? (fx === undefined ? (1 - k * k) * 190 : arc(k) * 60) : hop * 8;
+		if (ground) broomShade(ctx, px, py, lift);
+		const layer = left > 0 ? 'front' : 'ground';
+		if (v.layer !== layer) return;
+		// Между соседними снимками древко подходит к рукам. В момент посадки опора
+		// уже в точке героя, даже когда он подобрал метлу краем радиуса.
+		const next = v.extra?.[0];
+		const start = game.view.a.tm, seat = next?.[0] === 2 ? next[2] / 100 : 0;
+		const reach = seat > start ? clamp((tm - start) / (seat - start)) : 0;
+		paintMount(ctx, mix(px, v.x, reach), mix(py + HANDLE - lift, v.y - SEAT_LIFT, reach), facingLeft,
+			-.1 + ((1 - k) * TAU - hop * .1) * (1 - reach), sprites.get('evo_witch_broom'));
 		return;
 	}
 	if (q[0] === 3) {
-		if (layer !== 'ground') return;
-		const drop = v.events.findLast(e => e.data[0] === 11), off = drop ? slip(drop, v) : still, k = drop ? clamp(1 - drop.age / .3) : 0;
-		const x = q[1] + off.x * k, y = q[2] + off.y * k;
-		shade(ctx, x, y + 16, 30, .34);
-		put(ctx, fly, Math.floor(tm * 12) % 2, x + Math.sin(tm * 40) * 1.5, y + 10 + Math.sin(tm * 9) * 3, 1, false);
+		if (!ground) return;
+		const drop = v.events.findLast(e => e.data[0] === 11), off = drop ? slip(drop, v) : still;
+		const k = drop ? clamp(1 - (tm - drop.start) / .23) : 0;
+		const x = q[1] + off.x * k, y = q[2] + off.y * k, lift = 30 * k;
+		broomShade(ctx, x, y, lift);
+		paintMount(ctx, x, y + mix(HANDLE, drop ? -rideHeight(drop.start) : HANDLE, k), facingLeft, -.1, sprites.get('evo_witch_broom'));
 		return;
 	}
-	if (q[0] !== 4 || layer !== 'ground') return;
+	if (q[0] !== 4) return;
 	const rider = at(game, q[4]), was = before?.[0] === 4 ? before : q;
-	const x = rider?.x ?? mix(was[1], q[1], t), y = rider?.y ?? mix(was[2], q[2], t), a = q[3] / 100, flip = Math.cos(a) < 0;
-	shade(ctx, x, y + 16, 34, .4);
-	const dust = sprites.get('evo_witch_dust');
-	for (let i = 1; i < 4; i++) put(ctx, dust, Math.min(3, i), x - Math.cos(a) * i * 30, y - Math.sin(a) * i * 30 + 26, .5 + i * .08, flip, .8 - i * .2);
-	put(ctx, fly, Math.floor(tm * 20) % 2, x, y + 14 + Math.sin(tm * 23) * 3, 1.1, flip, 1, clamp(Math.sin(a) * .6, -.6, .6) * (flip ? -1 : 1));
+	const x = rider?.x ?? mix(was[1], q[1], v.t), y = rider?.y ?? mix(was[2], q[2], v.t);
+	const a = q[3] / 100, flip = Math.cos(a) < 0, lift = thiefLift(v);
+	const art = rider && thiefArt(v, q);
+	const ghoul = art?.id === GHOUL_RIDER ? art : null;
+	if (ground) broomShade(ctx, x, y, lift);
+	// Упырь и древко проходят вместе поверх тел. Остальные всадники сохраняют свой слой.
+	if (v.layer === (ghoul ? 'front' : 'ground')) {
+		paintMount(ctx, x, y + HANDLE - lift, flip, bank(q), sprites.get('evo_witch_broom'), ghoul, null, sprites.get('evo_witch_leaves'));
+	}
 }
 
 function drawHat(v, q) {
@@ -330,28 +410,38 @@ function drawToad(v, q) {
 	stamp(ctx, renderer.sprites.get('evo_witch_lick'), 0, tx, ty, 26, 26);
 }
 
-function bursts(v) {
+function bursts(v, broom) {
 	const { ctx, renderer, events, layer } = v;
 	const sprites = renderer.sprites, dust = sprites.get('evo_witch_dust'), straw = sprites.get('evo_witch_straw');
 	const cloud = (x, y, age, size) => { if (age < .5) put(ctx, dust, Math.min(3, Math.floor(age / .11)), x, y + 34 * size, size * (.75 + age * .9), false, 1 - Math.max(0, age - .3) * 4); };
+	// Одно облако последнего движения и несколько щепок достаточно даже при ударе всей толпы.
+	const lastDust = events.findLast(({ data: [kind] }) => kind >= 10 && kind <= 14 && kind !== 12);
+	const loose = layer === 'front' && events.findLast(e => e.data[0] === 14 || e.data[0] === 11 && !e.data[3]);
+	let splinters = renderer.lite ? 1 : 4;
 	for (const e of events) {
 		const { data, age } = e, [kind, , , a] = data, off = slip(e, v), x = data[1] + off.x, y = data[2] + off.y;
 		if (layer === 'ground') {
-			if (kind === 10) cloud(x, y, age, .9);
-			else if (kind === 11) cloud(x, y, age, 1.45);
-			else if (kind === 13) cloud(x, y, age, 1);
+			if (kind >= 10 && kind <= 14 && e !== lastDust) continue;
+			if (kind === 10) cloud(x, y + FOOT, age, .48);
+			else if (kind === 13 && (!renderer.lite || broom?.[0] !== 4)) cloud(x, y + FOOT, age, .52);
 			else if (kind === 14) {
-				cloud(x, y, age, 1.7);
-				const stuck = sprites.get('evo_witch_broom_stuck');
-				if (age < .95) put(ctx, stuck, 0, x, y + 16 - (age > .7 ? ((age - .7) * 34) ** 2 * 4 : 0), 1, false, 1, Math.sin(age * 45) * .3 * Math.max(0, 1 - age * 2.2));
+				cloud(x, y + FOOT, age, .75);
+				const lift = age > .7 ? ((age - .7) * 34) ** 2 * 4 : 0;
+				if (age < .95) paintMount(ctx, x, y - 28 - lift, false, 1.48 + Math.sin(age * 45) * .19 * Math.max(0, 1 - age * 2.2), sprites.get('evo_witch_broom'));
 			} else if (kind === 21) cloud(x, y, age, 1.8);
 			else if (kind === 22) { cloud(x, y, age, 1); }
 			continue;
 		}
-		if (kind === 11 && !a && age < .6) {
-			const fly = sprites.get('evo_witch_broom_fly');
-			put(ctx, fly, Math.floor(age * 16) % 2, x, y + 10 - age * age * 1100 - age * 60, 1, false, 1 - age * .6, -age * 17);
-		} else if (kind === 12 && age < .34) {
+		if (kind === 11 && e === lastDust && age < .48) {
+			const k = age / .48, spread = Math.min(1, k * 5);
+			const settle = clamp((k - .6) / .4);
+			put(ctx, sprites.get('evo_witch_landing'), 0, x, y + FOOT + 5, .68,
+				v.row[P.fx] < 0, 1 - settle * settle, 0, .65 + spread * .4, (.6 + spread * .4) * (1 - .72 * settle));
+		}
+		if (kind === 11 && e === loose && !a && age < .6) {
+			paintMount(ctx, x, y - rideHeight(e.start) - age * age * 1100, v.row[P.fx] < 0, -age * 17, sprites.get('evo_witch_broom'));
+		} else if (kind === 12 && age < .34 && splinters > 0) {
+			splinters--;
 			const k = age / .34;
 			stamp(ctx, straw, 0, x + Math.cos(a / 100) * k * 26, y - 8 - arc(k) * 24, 44, 44, 1 - k * k, k * 3);
 		} else if (kind === 22) {

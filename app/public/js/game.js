@@ -296,6 +296,7 @@ export class Game {
 		this.itemFx = []; // #181: stationary smoke and horn strips, timed like snapshot warnings
 		// #151 wave 2: salt rings and campfires {x, y, r, end} (server time), lights pid -> {end, beacon}, awakened pid -> id.
 		this.salts = [];
+		this.saltSparks = [];
 		this.camps = [];
 		this.lights = new Map();
 		this.awakened = new Map();
@@ -387,6 +388,7 @@ export class Game {
 		this.pvals = {};
 		this.relics = []; // #40: the relic slot (message `rel`), shown in the HUD
 		this.salts.length = 0;
+		this.saltSparks.length = 0;
 		this.resumedRelics = null;
 		this.camps.length = 0;
 		this.lights.clear();
@@ -961,6 +963,13 @@ export class Game {
 			}
 			if (ev[0] === 'buildring' && ev[5] === BLAST_RING && this.forgeLevels && snap.p.length > 4) snap.firecrackerVolley = true;
 			this.shotEvent(ev);
+			// Круг и касание могут начаться между снимками. Рисуем по часам поля.
+			if (ev[0] === 'salt') {
+				const born = ev[5] ?? tm;
+				this.salts.push({ x: ev[1], y: ev[2], r: ev[3], born, end: born + ev[4] });
+			} else if (ev[0] === 'saltTouch') {
+				this.saltSparks.push({ x: ev[1], y: ev[2], born: ev[3], end: Math.min(ev[4], ev[3] + 0.24) });
+			}
 			// The first segment can finish before the snapshot itself. Queue on
 			// receipt, then interpolate on the same display clock as the enemies.
 			if (ev[0] === 'living' && this.ruleset === 'living' && Number.isFinite(ev[10])) {
@@ -2284,12 +2293,11 @@ export class Game {
 				this.addTelegraph(this.itemFx, { sheet: 'item_smoke', x: +ev[1], y: +ev[2], r: +ev[3] || RELIC_SMOKE.radius,
 					t: 0, life: +ev[4] || RELIC_SMOKE.dur });
 				break;
-			case 'salt': // #151 wave 2: a salt ring [x, y, r, seconds] — salt piles from the atlas (render.js)
-			case 'camp': { // a campfire [x, y, r, seconds] — the campfire strip and the thin outline of its warmth
+			case 'camp': {
 				const z = { x: +ev[1], y: +ev[2], r: +ev[3] || 120, end: this.view.tm + (+ev[4] || 4) };
-				(ev[0] === 'salt' ? this.salts : this.camps).push(z);
-				this.rings.push({ x: z.x, y: z.y, t: 0, life: 0.33, r0: z.r * 0.25, r1: z.r, color: ev[0] === 'salt' ? '#eceff1' : '#ffb74d', fill: true });
-				if (ev[0] === 'camp') this.rings.push({ x: z.x, y: z.y, t: 0, life: +ev[4] || 8, r0: z.r, r1: z.r, color: '#ffb74d' });
+				this.camps.push(z);
+				this.rings.push({ x: z.x, y: z.y, t: 0, life: 0.33, r0: z.r * 0.25, r1: z.r, color: '#ffb74d', fill: true });
+				this.rings.push({ x: z.x, y: z.y, t: 0, life: +ev[4] || 8, r0: z.r, r1: z.r, color: '#ffb74d' });
 				break;
 			}
 			case 'rdrop': // #151 wave 2: a swapped-out item on the ground [id, relic index, x, y, owner pid] (drawn from `it`)
@@ -2654,6 +2662,7 @@ export class Game {
 	}
 
 	updateEffects(dt) {
+		compact(this.saltSparks, spark => spark.end > this.view.tm);
 		compact(this.hordeFx, (fx) => (fx.t += dt) < fx.life);
 		for (const [pid, events] of this.forgeFx) {
 			compact(events, fx => (fx.age = Math.max(0, this.view.tm - fx.start)) < 1);
