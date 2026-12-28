@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { icefortressTick } from './duo-wave1.js';
 import { Room } from './game.js';
 import { packFx } from './snapshot-codec.js';
-import { PROTO, unpackFx } from '../public/js/snapshot-codec.js';
-import { ENEMIES, ENEMY_TYPES, ST } from '../public/shared/content.js';
+import { PROTO, SnapshotDecoder, unpackFx } from '../public/js/snapshot-codec.js';
+import { DUOS, ENEMIES, ENEMY_TYPES, orbitAngle, ST } from '../public/shared/content.js';
 
 const hooks = registerHooks({
 	resolve(id, context, next) {
@@ -254,6 +255,107 @@ for (const [mode, limit] of [['full', 24], ['lite', 8]]) {
 		assert.equal(draw(g, 3000).length, limit);
 	});
 }
+
+function freezeWithBlades(room, hero, enemy) {
+	const level = DUOS.icefortress.levels[0];
+	const angle = orbitAngle(room.time, level.rps, 0, level.count);
+	hero.x = enemy.x - Math.cos(angle) * level.radius * hero.mods.areaMul;
+	hero.y = enemy.y - Math.sin(angle) * level.radius * hero.mods.areaMul;
+	hero.mods.critChance = 0;
+	room.rebuildGrid();
+	icefortressTick(room, hero, {}, level);
+	assert.ok(room.enemyState(enemy, room.time) & ST.statue);
+}
+
+for (const key of [false, true]) {
+	test((key ? 'ключ' : 'дельта') + ' · статуя разбивается между снимками, соседний упырь падает', () => {
+		const { room, left, right, enemy } = battle();
+		const neighbour = room.spawnEnemy('ghoul', [left, right], 1, [35, 0]);
+		const game = new Game({});
+		game.begin({ players: [] });
+		const decoder = new SnapshotDecoder();
+		let wire;
+		room.send = (pid, msg, json) => { if (pid === right.pid && msg.t === 's') wire = JSON.parse(json); };
+		room.needKey.add(right.pid);
+		room.snapshot();
+		game.onSnapshot(decoder.decode(wire));
+
+		room.time = 1.07;
+		freezeWithBlades(room, left, enemy);
+		room.killEnemy(enemy, right);
+		room.killEnemy(neighbour, right);
+		room.time = 1.1;
+		if (key) room.needKey.add(right.pid);
+		room.snapshot();
+		assert.equal(wire.K === 1, key);
+		const packet = decoder.decode(wire);
+		assert.deepEqual(packet.fx.map(ev => ev[0]).slice(-4), ['statue', 'icesh', 'die', 'die']);
+		game.onSnapshot(packet);
+		const [a, b] = game.snaps;
+		Object.assign(game.view, { a, b, t: .5 });
+		display(game, 1.05);
+		assert.deepEqual(draw(game).map(i => i.args[0]), ['ghoul', 'ghoul']);
+		assert.equal(game.duoFx.length, 0);
+
+		display(game, 1.1);
+		game.onSnapshot(packet);
+		display(game, 1.1);
+		assert.deepEqual(game.duoFx.map(f => [f.kind, f.x, f.y]), [['icesh', enemy.x, enemy.y]]);
+		assert.deepEqual(game.enemyFalls.map(f => f.id), [neighbour.id]);
+		assert.deepEqual(draw(game).map(i => i.args[0]), ['fall_ghoul']);
+	});
+}
+
+test('физический раскол убивает соседа раньше статуи, обычное тело остаётся у соседа', () => {
+	const { room, g, left, right, enemy } = battle();
+	const neighbour = room.spawnEnemy('ghoul', [left, right], 1, [35, 0]);
+	room.time = 1.02;
+	g.onSnapshot(room.snapshot());
+	room.time = 1.07;
+	freezeWithBlades(room, left, enemy);
+	room.hurtEnemy(enemy, 1000, right, room.srcOf('whip'));
+	room.time = 1.1;
+	const packet = room.snapshot();
+	const wire = packFx(packet.fx, 1100);
+	packet.fx = unpackFx(wire.f, wire.fv, wire.fn, 1100);
+	assert.deepEqual(packet.fx.filter(ev => ev[0] === 'die').map(ev => ev[1]), [neighbour.x, enemy.x]);
+	g.onSnapshot(packet);
+	display(g, 1.1);
+	assert.equal(g.duoFx.filter(f => f.kind === 'icesh').length, 1);
+	assert.deepEqual(g.enemyFalls.map(f => f.id), [neighbour.id]);
+});
+
+test('камера напарника у границы карты видит падения, вошедшие из-за правой рамки', () => {
+	const { room, g, left, right } = battle();
+	const boundary = -100000;
+	left.st = 1;
+	right.x = boundary + 10;
+	const targets = [645, 670].map(dx => room.spawnEnemy('ghoul', [right], 1, [boundary + dx, 0]));
+	g.me = left.pid;
+	g.setVisual({ effects: 'lite', numbers: 'off' });
+	room.time = 1.02;
+	g.onSnapshot(room.snapshot());
+	assert.ok(g.spectateStep(1));
+	room.time = 1.1;
+	room.onPos(right.pid, { x: boundary - 10, y: 0 });
+	assert.equal(right.x, boundary);
+	for (const target of targets) room.killEnemy(target, right, undefined, -1, 0);
+	const packet = room.snapshot();
+	const wire = packFx(packet.fx, 1100);
+	g.onSnapshot({ ...packet, fx: unpackFx(wire.f, wire.fv, wire.fn, 1100) });
+	const [a,b] = g.snaps.slice(-2);
+	Object.assign(g.view, { a, b, t: 1, et: 1 });
+	display(g, 1.1);
+	g.updateEffects(.15);
+	const camera = g.cameraAnchor({});
+	assert.equal(camera.x, boundary);
+	const images = draw(g, camera.x);
+	assert.equal(images.length, 2);
+	const rightEdge = camera.x + 640;
+	const [inside, partial] = images.map(i => i.args);
+	assert.ok(inside[5] + inside[7] / 2 < rightEdge);
+	assert.ok(partial[5] < rightEdge && partial[5] + partial[7] / 2 > rightEdge);
+});
 
 test('после слабого взрыва слева тело отлетает от добившего справа', () => {
 	const { room, g, left, right, enemy } = battle();

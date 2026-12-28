@@ -121,7 +121,7 @@ function gemRevealTimes(previous, snap) {
 		if (ev?.[0] !== 'die') return false;
 		const def = ENEMIES[ENEMY_TYPES[ev[3]]];
 		const body = snap.fallBodies?.get(ev);
-		return def && !def.special && !def.boss && !body?.special && !body?.transformed;
+		return def && !def.special && !def.boss && !body?.special && !body?.transformed && !snap.shatteredDeaths?.has(ev);
 	});
 	if (!deaths.length) return times;
 	const reach = GEM_PULL_SPEED / SNAPSHOT_HZ + 2;
@@ -892,7 +892,25 @@ export class Game {
 		if (this.lordHitFrames.size || snap.lordHits) trackLordHealth(this.lordHitFrames, snap);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
-		for (const ev of snap.fx) if (Array.isArray(ev)) {
+		snap.eIdx = indexFlat(snap.e, E_STRIDE);
+		snap.fallBodies = matchEnemyFalls(last, snap);
+		let statues;
+		for (let i = 0; i < snap.fx.length; i++) {
+			const ev = snap.fx[i];
+			if (!Array.isArray(ev)) continue;
+			if (ev[0] === 'statue') (statues ??= new Set()).add(ev[1]);
+			if (ev[0] === 'icesh') {
+				// Раскол и гибель приходят с одними координатами. Если между ними
+				// есть другие удары, сверяем id статуи, чтобы сохранить падение соседа.
+				for (let j = i + 1; j < snap.fx.length; j++) {
+					const death = snap.fx[j];
+					if (death?.[0] !== 'die' || death[1] !== ev[1] || death[2] !== ev[2]) continue;
+					if (j === i + 1 || statues?.has(snap.fallBodies?.get(death)?.id)) {
+						(snap.shatteredDeaths ??= new Set()).add(death);
+						break;
+					}
+				}
+			}
 			this.shotEvent(ev);
 			// The first segment can finish before the snapshot itself. Queue on
 			// receipt, then interpolate on the same display clock as the enemies.
@@ -912,8 +930,6 @@ export class Game {
 		}
 		// Keys replay the run-scoped fusion retirement ledger after a missed cancel delta.
 		for (const [kind, id] of msg.consumedAttacks ?? []) this.shotEvent(['cancel', kind, id]);
-		snap.eIdx = indexFlat(snap.e, E_STRIDE);
-		snap.fallBodies = matchEnemyFalls(last, snap);
 		this.syn = msg.syn | 0;
 		snap.bIdx = indexFlat(snap.b, 5);
 		snap.gIdx = indexFlat(snap.g, 4);
@@ -2060,7 +2076,7 @@ export class Game {
 				const type = ENEMY_TYPES[ev[3]], def = ENEMIES[type];
 				if (!def) break;
 				const body = snap?.fallBodies?.get(ev);
-				if (body?.transformed) break;
+				if (body?.transformed || snap?.shatteredDeaths?.has(ev)) break;
 				if (!def.boss && !def.special && !body?.special) {
 					const x = +ev[1], y = +ev[2];
 					// Старые снимки и удары без направления дают падение на месте.

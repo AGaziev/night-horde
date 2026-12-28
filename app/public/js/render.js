@@ -1141,15 +1141,17 @@ export class Renderer {
 		let flashes = lite ? 2 : 4;
 		for (const f of game.enemyFalls) {
 			if (room === 0) break;
-			if (!this.visible(f.x, f.y, VIEW_PAD)) continue;
 			const s = this.sprites.get('fall_' + f.type);
 			if (!s) continue;
-			room--;
 			const r = ENEMIES[f.type].r, heavy = f.type === 'brute';
 			const flight = Math.min(1, f.t / (heavy ? .185 : .135));
 			const travel = r * 1.35 * flight * (2 - flight);
 			const lift = r * (heavy ? .48 : .72) * 4 * flight * (1 - flight);
 			const x = f.x + f.dx * travel, y = f.y + f.dy * travel + r * .85;
+			// Квадратный кадр ленты привязан к стопам падающего врага.
+			const top = y - lift - s.ay * ART;
+			if (!this.visible(x, top + s.ch * ART / 2, VIEW_PAD - s.cw * ART / 2)) continue;
+			room--;
 			const flip = this.sides?.get(f.id)?.left ?? f.flip;
 			const traceAt = heavy ? .24 : .20;
 			let frame = f.t < (heavy ? .12 : .09) ? 0 : 1;
