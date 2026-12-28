@@ -31,6 +31,7 @@ const BONUSES = {
 // #692. A hand with an evolution opens closed: keys meant for the previous card land on the cover. Milliseconds.
 // A live burst of picks lasts up to 3.2 s with under 0.5 s between the keys, so silence opens the hand, not a limit.
 export const COVER = { open: 900, quiet: 600, step: 50 };
+const PATIENCE = 3000; // ms without an answer before the hand opens again
 const LEARN = 6; // seconds the line about a new evolution stays above the hand
 const evolves = choice => choice.options.some(id => common[id]?.[1] >= 6);
 const healing = (build, hp) => (build.items ? ' · +' : ' · Кольчуга +') + hp + ' ОЗ';
@@ -473,8 +474,10 @@ export class SmithyUI {
 		if (!!msg.levels !== !!this.game.forgeLevels) return;
 		if ((msg.flightRevision ?? 0) < (prev.flightRevision ?? 0)) return;
 		if (!Number.isFinite(msg.tm) || msg.tm < prev.tm || msg.stage < prev.stage) return;
-		// During a reading pause several hands can have identical timestamps.
-		if (msg.levels && (msg.level < prev.level || msg.rerolls > prev.rerolls || (msg.aidSpent ?? 0) < (prev.aidSpent ?? 0))) return;
+		// During a reading pause several hands can have identical timestamps. Rerolls say nothing about the order:
+		// a reward may add one.
+		if (msg.rev <= prev.rev) return;
+		if (msg.levels && (msg.level < prev.level || (msg.aidSpent ?? 0) < (prev.aidSpent ?? 0))) return;
 		// Item stages advance on settlement, legacy stages advance on offer.
 		// The initial item hand and the previous idle status both have stage zero.
 		if (!msg.items && msg.stage === prev.stage && !prev.choice && msg.choice) return;
@@ -628,6 +631,8 @@ export class SmithyUI {
 
 	// Use the last authoritative clock, including while frozen or reconnecting.
 	sync() {
+		// The server drops an answer to a hand it has already changed, so asking again is safe.
+		if (this.pending && performance.now() - this.askedAt > PATIENCE) this.pending = null;
 		const build = this.game.smithy;
 		if (!build) return;
 		const now = this.now(), c = build.choice;
@@ -753,6 +758,7 @@ export class SmithyUI {
 			if (this.covered()) return true;
 			this.pending = { t: 'smithy', id, i: action };
 		}
+		this.askedAt = performance.now();
 		this.net.send(this.pending);
 		this.sync();
 		return true;

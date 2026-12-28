@@ -1,3 +1,4 @@
+import { sendSmithy } from './smithy.js';
 import { EVENT_INDEX, EVENTS } from '../public/shared/content.js';
 import { EVENT_SLOTS, SHORT_ROUTES, SLOT_HUNTS } from '../public/shared/event-slots.js';
 import { rotation, spawnChampion } from './living-encounters.js';
@@ -232,6 +233,7 @@ export class EventSlots {
 				h.rerolls++;
 				room.addXp(h, .4 * room.xpNeed(h));
 				if (h.offer) room.sendOffer(h);
+				if (h.smithy) sendSmithy(room, h);
 			} else ownCard(room, h);
 		}
 	}
