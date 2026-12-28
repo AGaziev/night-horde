@@ -2258,8 +2258,19 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 	text-align: left; cursor: pointer;
 }
 #evolution-films button[aria-pressed="true"] { border-color: #ffcf75; background: #51402d; color: white; }
-.evolution-film { grid-column: 1 / -1; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #172219; }
-#evolution-films video { display: block; max-width: none; height: auto; }
+.evolution-film { position: relative; grid-column: 1 / -1; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #172219; }
+.evolution-film-brief {
+	position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 8px;
+	padding: 12px 20px; text-align: center; text-wrap: balance; font: bold 1.1rem/1.25 Georgia, serif;
+}
+.evolution-film-brief .arsenal-evolution-icon { width: 32px; height: 32px; background-size: auto 32px; }
+.evolution-film img, .evolution-film video { position: absolute; top: 0; left: 0; display: block; pointer-events: none; }
+.evolution-film img { width: 100%; height: 100%; }
+.evolution-film video { max-width: none; height: auto; opacity: 0; }
+.evolution-film video.playing { opacity: 1; transition: opacity 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+	.evolution-film video.playing { transition: none; }
+}
 #evolution-films strong { font: bold 1.125rem/1.2 Georgia, serif; }
 #evolution-films kbd {
 	margin-left: 6px; padding: 0 5px; border: 1px solid #9c825c; border-radius: 3px;

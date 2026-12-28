@@ -1,4 +1,5 @@
 import { evolutionPairs, evolutionCards } from '/shared/evolutions.js';
+import { evolutionBriefs } from '/shared/card-brief.js';
 import { REELS } from '/shared/reels.js';
 import { REEL_FRAMES } from '/shared/reel-framing.js';
 
@@ -10,6 +11,7 @@ export class EvolutionPanel {
 		this.clock = doc.getElementById('evolution-clock');
 		this.next = doc.getElementById('evolution-next');
 		this.list = doc.getElementById('evolution-films');
+		this.posters = new Map();
 		this.videos = new Map();
 	}
 
@@ -17,7 +19,23 @@ export class EvolutionPanel {
 		this.reset();
 		for (const [move] of evolutionPairs(hero)) {
 			if (!REELS[move]) continue;
+			const poster = this.doc.createElement('img');
+			poster.alt = '';
+			poster.hidden = true;
+			poster.fetchPriority = 'high';
+			poster.onload = () => { poster.hidden = false; };
+			poster.onerror = () => { poster.hidden = true; };
+			poster.src = '/reel-posters/' + move + '.webp';
+			this.posters.set(move, poster);
+		}
+		// При холодном возврате сначала запрашиваем все три лёгких кадра.
+		for (const move of this.posters.keys()) {
 			const video = this.doc.createElement('video');
+			const [left, top, width] = REEL_FRAMES[move];
+			video.style.width = (10000 / width) + '%';
+			video.style.transform = `translate(-${left}%, -${top}%)`;
+			video.onplaying = () => { video.className = 'playing'; };
+			video.onerror = () => { video.className = ''; };
 			video.muted = video.loop = video.playsInline = true;
 			video.preload = 'auto';
 			video.src = '/reels/' + move + '.mp4';
@@ -34,6 +52,8 @@ export class EvolutionPanel {
 			video.removeAttribute('src');
 			video.load();
 		}
+		for (const poster of this.posters.values()) poster.removeAttribute('src');
+		this.posters.clear();
 		this.videos.clear();
 	}
 
@@ -70,18 +90,9 @@ export class EvolutionPanel {
 			button.type = 'button';
 			button.setAttribute('aria-keyshortcuts', String(i + 1));
 			const [root] = paths.find(pair => pair.includes(id));
-			const video = this.videos.get(root);
-			if (video) {
-				video.currentTime = 0;
-				const crop = this.doc.createElement('span');
-				crop.className = 'evolution-film';
-				const [left, top, width] = REEL_FRAMES[root];
-				video.style.width = (10000 / width) + '%';
-				video.style.transform = `translate(-${left}%, -${top}%)`;
-				crop.append(video);
-				button.append(crop);
-				video.play().catch(() => {});
-			}
+			const description = evolutionBriefs[id][1];
+			button.setAttribute('aria-description', description);
+			button.append(this.preview(id, root, description));
 			const key = this.doc.createElement('kbd'), name = this.doc.createElement('strong');
 			key.textContent = i + 1;
 			name.textContent = evolutionCards[id][2];
@@ -91,6 +102,26 @@ export class EvolutionPanel {
 			this.list.append(button);
 		}
 		this.mark();
+	}
+
+	preview(id, root, description) {
+		const crop = this.doc.createElement('span');
+		crop.className = 'evolution-film';
+		crop.setAttribute('aria-hidden', 'true');
+		const fallback = this.doc.createElement('span'), icon = this.doc.createElement('span');
+		fallback.className = 'evolution-film-brief';
+		icon.className = 'arsenal-evolution-icon';
+		icon.style.backgroundPositionX = -32 * evolutionCards[id][8] + 'px';
+		fallback.append(icon, description);
+		crop.append(fallback);
+		const video = this.videos.get(root);
+		if (video) {
+			crop.append(this.posters.get(root), video);
+			video.className = '';
+			video.currentTime = 0;
+			video.play().catch(() => {});
+		}
+		return crop;
 	}
 
 	mark() {

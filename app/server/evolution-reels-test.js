@@ -33,6 +33,23 @@ test('у всех 24 боевых превью собственный кадр �
 	}
 });
 
+test('для каждого из 24 роликов есть отдельный кадр WebP весом до 10 КБ', () => {
+	const posters = new URL('../public/reel-posters/', import.meta.url);
+	const ids = Object.keys(REELS);
+	assert.equal(ids.length, 24);
+	assert.deepEqual(fs.readdirSync(posters).sort(), ids.map(id => id + '.webp').sort());
+	const images = new Set();
+	for (const id of ids) {
+		const file = fs.readFileSync(new URL(id + '.webp', posters));
+		assert.equal(file.toString('ascii', 0, 4), 'RIFF', id);
+		assert.equal(file.toString('ascii', 8, 12), 'WEBP', id);
+		assert.equal(file.readUInt32LE(4) + 8, file.length, id);
+		assert(file.length <= 10000, id);
+		images.add(file.toString('base64'));
+	}
+	assert.equal(images.size, ids.length);
+});
+
 test('the reels stay light: one is loaded at a time, all of them go out with a release', () => {
 	let total = 0;
 	for (const id of Object.keys(REELS)) {

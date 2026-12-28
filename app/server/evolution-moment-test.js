@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module';
 import { Room } from './game.js';
 import { AIRBORNE, LANDING_RADIUS } from './evolution-moment.js';
 import { evolutionCards, evolutionPairs } from '../public/shared/evolutions.js';
+import { evolutionBriefs } from '../public/shared/card-brief.js';
 import { HEROES } from '../public/shared/content.js';
 import { airPose, drawEvolutionLanding, drawEyeFlares, drawFlightPlume, flightMotion } from '../public/js/evo-sprites.js';
 import { tickArsenal } from './arsenal-combat.js';
@@ -435,8 +436,11 @@ test('без листа полёта остаются обычный герой 
 	assert.deepEqual(calls, ['evo_stormcaller_spark', 'evo_stormcaller_spark', [sprite, motion.lift, 1.5]]);
 });
 
-test('три заранее загруженных фильма, таймер, мышь, стрелки, цифры и пробел', () => {
+function panelFixture() {
+	const requests = [], elements = new Map(), sent = [];
 	class Element {
+		set src(url) { this.url = url; requests.push(url); }
+		get src() { return this.url; }
 		style = {};
 		children = [];
 		attrs = {};
@@ -451,11 +455,15 @@ test('три заранее загруженных фильма, таймер, �
 		play() { this.playing = true; return Promise.resolve(); }
 		pause() { this.playing = false; }
 	}
-	const elements = new Map(), sent = [];
 	const panel = new EvolutionPanel({ createElement: () => new Element(), getElementById(id) {
 		if (!elements.has(id)) elements.set(id, new Element());
 		return elements.get(id);
 	} }, msg => sent.push(msg));
+	return { panel, requests, sent };
+}
+
+test('три заранее загруженных фильма, таймер, мышь, стрелки, цифры и пробел', () => {
+	const { panel, sent } = panelFixture();
 	panel.prepare('knight');
 	const options = evolutionPairs('knight').map(([root]) => root);
 	for (const id of options) {
@@ -486,4 +494,56 @@ test('три заранее загруженных фильма, таймер, �
 	panel.sync({ nextFlight: 180 }, 70);
 	assert(panel.panel.hidden);
 	for (const v of panel.videos.values()) assert(!v.playing);
+});
+
+test('при входе и возврате все три кадра героя запрашиваются раньше любого MP4', () => {
+	const { panel, requests } = panelFixture();
+	for (const hero of Object.keys(HEROES)) {
+		requests.length = 0;
+		panel.prepare(hero);
+		const moves = evolutionPairs(hero).map(([id]) => id);
+		assert.deepEqual(requests, [
+			...moves.map(id => '/reel-posters/' + id + '.webp'),
+			...moves.map(id => '/reels/' + id + '.mp4'),
+		]);
+		assert(panel.panel.hidden);
+		for (const poster of panel.posters.values()) assert.equal(poster.fetchPriority, 'high');
+	}
+});
+
+test('первый кадр, задержка и ошибка видео, отказ картинки и развитие на холодном возврате', () => {
+	const { panel } = panelFixture();
+	panel.prepare('knight');
+	const moves = evolutionPairs('knight');
+	const options = moves.map(([first, next], i) => i === 2 ? next : first);
+	const [gate, cape, shield] = moves.map(([id]) => panel.posters.get(id));
+	gate.onload(); // Первый кадр успел до открытия, остальные ещё в пути.
+	panel.sync({ flight: { id: 'rejoin', until: 70, index: 0, options } }, 62.57);
+	assert.equal(panel.clock.textContent, '8 с');
+	for (const [i, [root]] of moves.entries()) {
+		const button = panel.list.children[i];
+		const [brief, poster, video] = button.children[0].children;
+		assert.equal(poster, panel.posters.get(root));
+		assert.equal(video, panel.videos.get(root));
+		assert.equal(video.className, '');
+		assert.equal(poster.hidden, i !== 0);
+		const [icon, phrase] = brief.children;
+		assert.equal(icon.className, 'arsenal-evolution-icon');
+		assert.equal(icon.style.backgroundPositionX, -32 * evolutionCards[options[i]][8] + 'px');
+		assert.equal(phrase, evolutionBriefs[options[i]][1]);
+		assert.equal(button.attrs['aria-description'], phrase);
+	}
+	const video = panel.videos.get(moves[0][0]);
+	video.onplaying();
+	assert.equal(video.className, 'playing');
+	video.onerror();
+	assert.equal(video.className, '');
+	assert.equal(gate.hidden, false);
+	cape.onload();
+	panel.videos.get(moves[1][0]).onerror();
+	assert.equal(cape.hidden, false);
+	shield.onerror();
+	panel.videos.get(moves[2][0]).onerror();
+	assert(shield.hidden);
+	assert.equal(panel.videos.get(moves[2][0]).className, '');
 });
