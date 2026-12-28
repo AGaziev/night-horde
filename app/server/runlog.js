@@ -13,7 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
 	GAME_VERSION, HEROES, HERO_VERBS, ENEMIES, ENEMY_TYPES, weaponDef, enemyHpScale, enemyDmgScale, REACTIONS, RARITIES, modeOf,
-	SPECIALS, EVENTS, EVENT_INDEX, ALTAR_DEALS, MAX_WEAPONS, MAX_PASSIVES, OVERCLOCKS, WEAPONS, PASSIVES, RELICS,
+	SPECIALS, EVENTS, EVENT_INDEX, ALTAR_DEALS, MAX_WEAPONS, MAX_PASSIVES, OVERCLOCKS, EMBERS, WEAPONS, PASSIVES, RELICS,
 	DUOS, DUO_IDS, isRuleDuo,
 } from '../public/shared/content.js';
 import { hordeCardDef, hordeHitName, hordeSynergies } from '../public/shared/horde-content.js';
@@ -1064,8 +1064,10 @@ function playerLines(p, living) {
 	}
 	const reforges = (p.reforges ?? []).filter(r => !r.fallback);
 	if (reforges.length) out.push(`${pre} легендарные перековки: ${reforges.map(r => `${r.source === 'caravan' ? 'Караван: ' : ''}${r.name} ${r.from}→${r.to} (${r.bonus}) на ${mmss(r.at)}`).join('; ')}`);
-	const fallbacks = (p.reforges ?? []).filter(r => r.source === 'caravan' && r.fallback === 'reroll');
-	if (fallbacks.length) out.push(`${pre} награды каравана: ${fallbacks.map(r => `все подходящие предметы максимальны, +${r.amount} переброс на ${mmss(r.at)}`).join('; ')}`);
+	const fallbacks = (p.reforges ?? []).filter(r => r.source === 'caravan' && (r.fallback === 'reroll' || r.fallback === 'ember_dmg'));
+	if (fallbacks.length) out.push(`${pre} награды каравана: ${fallbacks.map(r => r.fallback === 'ember_dmg'
+		? `${EMBERS.ember_dmg.name}, ${EMBERS.ember_dmg.desc} на ${mmss(r.at)}`
+		: `все подходящие предметы максимальны, +${r.amount} переброс на ${mmss(r.at)}`).join('; ')}`);
 	if (p.build?.relics?.length) out.push(`${pre} предметы: ${p.build.relics.map((id) => `${RELICS[id]?.name ?? id}${p.uses?.[id] ? ` ×${p.uses[id]}` : ''}`).join(', ')}`);
 	if (p.declinedNewWeapon) out.push(`${pre} отказался от нового оружия ${p.declinedNewWeapon} раз${p.declinedNewWeaponLonely ? ` (из них ${p.declinedNewWeaponLonely} — с одним оружием)` : ''}`);
 	return out;
