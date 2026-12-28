@@ -821,7 +821,8 @@ export class Room {
 			ruleset: this.ruleset, directorPid: this.directorPid, arena: this.isHorde ? HORDE_ARENA : null,
 			roundId: this.horde?.roundId ?? null,
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
-			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, cos: h.cos, hat: h.hat ?? null, ...combatLook(h), x: Math.round(h.x), y: Math.round(h.y), fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
+			// Клиент возобновляет отправку pos с этой точки. Округление имитирует шаг и прерывает стойку.
+			players: [...this.heroes.values()].map((h) => ({ pid: h.pid, name: h.name, hero: h.hero, color: h.color, cos: h.cos, hat: h.hat ?? null, ...combatLook(h), x: h.x, y: h.y, fx: h.fx, fy: h.fy, dashRequest: h.dashRequest ?? 0 })),
 			broken: this.brokenList ?? [],
 		};
 	}
@@ -4834,10 +4835,8 @@ export class Room {
 		if (bi >= 0) this.bosses.splice(bi, 1);
 		this.fx.push(['blink', Math.round(e.x), Math.round(e.y)]);
 		for (const side of [-1, 1]) {
-			const h = this.spawnEnemy('twinhalf', [...this.heroes.values()].filter((p) => p.st === 0), 1);
+			const h = this.spawnEnemy('twinhalf', [], 1, [e.x + side * 50, e.y]);
 			h.hp = h.maxHp = e.maxHp * E.halfHp;
-			h.x = e.x + side * 50;
-			h.y = e.y;
 			h.dmgMul = e.dmgMul;
 			h.dmg = h.def.dmg * e.dmgMul;
 			h.group = e.group;
