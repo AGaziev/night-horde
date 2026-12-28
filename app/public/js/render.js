@@ -53,6 +53,8 @@ const GEM_COOL_GLOW = '#ff8f3a', GEM_TAILS = 60, GEM_TAILS_LITE = 30, GEM_TAIL_S
 const GEM_FOOT = [6, 7.5, 9.5, 10.5];
 // По часам показа снимков: сначала видно тело, затем кристалл раскрывается в своей точке.
 function gemScaleAt(view, id) {
+	const taken = view.b.gemTaken?.get(id);
+	if (taken !== undefined && view.tm >= taken) return 0;
 	const reveal = view.b.gemReveal?.get(id);
 	if (reveal === undefined) return 1;
 	const age = view.tm - reveal;
@@ -428,6 +430,7 @@ export class Renderer {
 			this.drawEventGround(ctx, game, now);
 			if (view.b?.route) drawRoute(ctx, view.b.route, now);
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
+			if (game.gemFlashes?.length) this.drawGemFlashes(ctx, game);
 			this.drawWarns(ctx, game, now);
 			if (game.lordCasts?.length) drawLordGround(ctx, this.sprites, game);
 			this.drawTraps(ctx, view.b, now, game);
@@ -914,9 +917,20 @@ export class Renderer {
 		ctx.fill();
 	}
 
+	drawGemFlashes(ctx, game) {
+		const sheet = this.sprites?.get('gem_step') ?? this.sprites?.get('gem_spark');
+		if (!sheet) return;
+		for (const flash of game.gemFlashes) {
+			if (!this.visible(flash.x, flash.y)) continue;
+			const age = (game.view.tm - flash.start) / 0.22;
+			const frame = Math.min(2, Math.max(0, Math.floor(age * 3)));
+			blit(ctx, sheet, frame, flash.x + 11, flash.y + 20, 1, false);
+		}
+	}
+
 	drawGems(ctx, view, now) {
 		const { a, b, t } = view;
-		const g = t < 1 && b.beforeBreakGems || b.g;
+		const g = (t < 1 && b.beforeBreakGems) || b.groundBeforePickup || b.g;
 		if (!g.length) return;
 		// #123: pixel gems from the Codex sheet; the soft tier glow under them stays an effect layer.
 		// #156: tier + 4 is a cooled gem («Хвост кометы»): its own sheet, an ember glow and, while it crawls, a spark tail.

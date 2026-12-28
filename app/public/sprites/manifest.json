@@ -1592,6 +1592,13 @@
       45
     ]
   },
+  "gem_step": {
+    "file": "gem_step.png",
+    "cell": [30, 26],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [15, 22]
+  },
   "gem_spark": {
     "file": "gem_spark.png",
     "cell": [

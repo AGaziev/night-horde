@@ -17,7 +17,7 @@ const livingDodge = process.env.RULESET === 'living' && process.env.LIVING_DASH 
 	? await import('./living-dodge.mjs') : null;
 const APP = process.env.APP ?? new URL('../app/', import.meta.url).pathname;
 const { Room } = await import(APP + '/server/game.js');
-const { TICK_HZ, MODES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS, smithyEnabled, forgeItemsEnabled, forgeLevelsEnabled } = await import(APP + '/public/shared/content.js');
+const { TICK_HZ, MODES, ITEM_TYPES, EVOS, EVO_BY_WEAPON, FINALE, HERO_VERBS, smithyEnabled, forgeItemsEnabled, forgeLevelsEnabled } = await import(APP + '/public/shared/content.js');
 const MODE = process.env.MODE ?? 'night';
 const SMITHY = process.env.RULESET !== 'living' && (smithyEnabled?.(process.env.HORDE_SMITHY) ?? false); // #662: older APPs always use classic pickers.
 const FORGE_ITEMS = SMITHY && !!forgeItemsEnabled?.(process.env.HORDE_FORGE_ITEMS);
@@ -422,6 +422,16 @@ function runOnce(k) {
 	const danceState = new Map(); // per run: the dancer's clock is the room's
 	const dodges = { crowd:0, blast:0, shot:0, lord:0 };
 	const result = runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
+		// Smart видит тот же рисунок магнита на обеих версиях. Идёт ближайший из тех, кому он виден.
+		let runner, call, nearest = Infinity;
+		if (FORGE_LEVELS && pick === 'smart') for (const it of r.items ?? []) {
+			if (ITEM_TYPES?.[it.type] !== 'magnet') continue;
+			for (const h of r.heroes.values()) {
+				const dx = it.x - h.x, dy = it.y - h.y, d2 = dx * dx + dy * dy;
+				if (h.st !== 0 || h.offline || Math.abs(dx) > 620 || Math.abs(dy) > 340 || d2 >= nearest) continue;
+				runner = h; call = it; nearest = d2;
+			}
+		}
 		for (const h of r.heroes.values()) {
 			if (h.st !== 0) continue;
 			const reacting = !human || i % REACT === h.pid % REACT || !plan.has(h.pid);
@@ -463,7 +473,7 @@ function runOnce(k) {
 				r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
 				continue;
 			}
-			if (!r.isLiving && !r.fin && guardStands(r, h, human)) { plan.set(h.pid, [0, 0]); continue; }
+			if (runner !== h && !r.isLiving && !r.fin && guardStands(r, h, human)) { plan.set(h.pid, [0, 0]); continue; }
 			for (const e of r.enemies) {
 				const dx = h.x - e.x, dy = h.y - e.y; const d2 = dx * dx + dy * dy;
 				if (d2 < SEE * SEE && d2 > 1) { const w = (e.r / 12) * 4000 / d2; vx += dx / Math.sqrt(d2) * w; vy += dy / Math.sqrt(d2) * w; }
@@ -476,6 +486,11 @@ function runOnce(k) {
 			let best = null, bd = 350 * 350;
 			for (const g of r.gems) { const d2 = (g.x - h.x) ** 2 + (g.y - h.y) ** 2; if (d2 < bd) { bd = d2; best = g; } }
 			for (const it of r.items ?? []) { const d2 = (it.x - h.x) ** 2 + (it.y - h.y) ** 2; if (d2 < bd) { bd = d2; best = it; } }
+			if (runner === h) {
+				const d = Math.hypot(call.x - h.x, call.y - h.y) || 1;
+				vx += (call.x - h.x) / d * 5;
+				vy += (call.y - h.y) / d * 5;
+			}
 			if (best) { const d = Math.sqrt(bd) || 1; vx += (best.x - h.x) / d * GREED; vy += (best.y - h.y) / d * GREED; }
 			// v18 events: step out of the star circle, go for the cursed chest, the star shard, the golden shade and
 			// (smart: with hp to spare; human: every other altar) the altar.

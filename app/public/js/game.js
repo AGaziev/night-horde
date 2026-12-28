@@ -293,6 +293,7 @@ export class Game {
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
 		this.rings = [];
+		this.gemFlashes = [];
 		this.itemFx = []; // #181: stationary smoke and horn strips, timed like snapshot warnings
 		// #151 wave 2: salt rings and campfires {x, y, r, end} (server time), lights pid -> {end, beacon}, awakened pid -> id.
 		this.salts = [];
@@ -424,6 +425,7 @@ export class Game {
 		this.hurtFlash = 0;
 		this.dawn = null;
 		this.dawnSeen = false;
+		this.hasGroundPicks = false;
 		this.coolSeen = false; // #156: the first cooled gem of the run gets a hint
 		this.absorb = null;
 		this.lordDie = null;
@@ -922,6 +924,11 @@ export class Game {
 		this.trackSpearRams(snap, prevTm === null ? null : last);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
 			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
+		if (this.forgeLevels && snap.fx.some(ev => ev?.[0] === 'footgem')) {
+			this.hasGroundPicks = true;
+			snap.gemSteps = snap.fx.filter(ev => ev?.[0] === 'footgem');
+			snap.fx = snap.fx.filter(ev => ev?.[0] !== 'footgem');
+		}
 		// Молот может попасть между снимками, а к концу снимка железо уже стоит в другом месте.
 		if (this.forgeLevels && snap.fx.some(datedAnvilHit)) {
 			snap.anvilHits = snap.fx.filter(datedAnvilHit);
@@ -980,6 +987,22 @@ export class Game {
 			}
 		}
 		if (this.forgeLevels && prevTm !== null) prepareStormBreak(last, snap, msg.stormDrops);
+		// Клиент уже получил снятие кристалла, пока ещё показывает предыдущий шаг.
+		// Сохраняем только подтверждённые ID, видимые в предыдущем снимке.
+		if (last && prevTm !== null && snap.gemSteps) for (const ev of snap.gemSteps) {
+			for (const id of ev[7]) {
+				const j = last.gIdx.get(id);
+				if (j === undefined || snap.gIdx.has(id)) continue;
+				const until = ev[4] / 1000, reveal = last.gemReveal?.get(id);
+				if (reveal >= until) continue;
+				(snap.gemTaken ??= new Map()).set(id, until);
+				if (reveal !== undefined) (snap.gemReveal ??= new Map()).set(id, reveal);
+				const row = last.g.slice(j, j + 4);
+				(snap.groundBeforePickup ??= snap.g.slice()).push(...row);
+				snap.beforeBreakGems?.push(...row);
+			}
+		}
+
 		if (prevTm === null && snap.fin) this.resumeLordPose(snap);
 		this.snaps.push(snap);
 		this.trackMarks(snap);
@@ -1808,9 +1831,21 @@ export class Game {
 
 	applyEffects() {
 		const rt = this.view.tm;
+		compact(this.gemFlashes, flash => rt - flash.start < 0.22);
 		const n = this.snaps.length;
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
+			if (s.gemSteps?.length) compact(s.gemSteps, ev => {
+				const start = ev[4] / 1000;
+				if (rt < start) return true;
+				if (rt - start < 0.22) {
+					if (!this.gemFlashes.some(f => f.pid === ev[1] && start - f.start < .1)) {
+						this.gemFlashes.push({ pid: ev[1], x: ev[2], y: ev[3], start });
+					}
+					if (ev[1] === this.me && this.sound?.ready()) this.sound.gem(ev[7].length, ev[5] === 3, !!ev[6]);
+				}
+				return false;
+			});
 			if (s.anvilHits?.length) compact(s.anvilHits, ev => {
 				if (rt < ev[7] / 1000) return true;
 				this.effect(ev, s);
@@ -2106,6 +2141,7 @@ export class Game {
 		this.lordRecovery = null;
 		this.lordTele = null;
 		this.guard = null;
+		this.gemFlashes.length = 0;
 		this.itemFx.length = 0;
 		this.warns.length = 0;
 		this.blines.length = 0;
@@ -2465,7 +2501,7 @@ export class Game {
 				break;
 			case 'item': {
 				const type = ITEM_TYPES[ev[2] | 0];
-				this.burst(+ev[3], +ev[4], type === 'rage' ? '#ff7043' : type === 'dew' ? '#80deea' : '#fff59d', 14, 6);
+				if (!(this.hasGroundPicks && type === 'magnet')) this.burst(+ev[3], +ev[4], type === 'rage' ? '#ff7043' : type === 'dew' ? '#80deea' : '#fff59d', 14, 6);
 				this.onEvent('item', ev[1], type);
 				break;
 			}
