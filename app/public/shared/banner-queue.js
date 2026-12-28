@@ -37,6 +37,15 @@ export class BannerQueue {
 		this.timer = null;
 	}
 
+	reset() {
+		if (this.timer !== null) this.cancel(this.timer);
+		this.timer = null;
+		this.queue.length = 0;
+		this.current = null;
+		this.holdUntil = 0;
+		this.hideFn?.();
+	}
+
 	push(text, cls = '', opts = {}) {
 		const t = this.now(), hold = opts.hold ?? BANNER.hold;
 		const item = { text, cls, hold, key: opts.key, prio: opts.prio ?? 0, at: t, deadline: opts.deadline ?? t + BANNER.maxWait + hold };
