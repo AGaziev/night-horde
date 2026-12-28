@@ -85,6 +85,7 @@ function indexFlat(arr, stride) {
 const SHOT_STEP = 1 / 60;
 const MIN_SHOT_VISIBLE = 0.08;
 
+const datedAnvilHit = ev => ev?.[0] === 'forgefx' && ev[2] === 30 && Number.isFinite(ev[7]);
 const rescueEvent = ev => ev?.[0] === 'rhold' || (ev?.[0] === 'up' && ev[2] === 'rescue');
 function rescueRow(rs, players) {
 	if (!Array.isArray(rs) || !rs.every(n => Number.isSafeInteger(n) && n >= 0)) return null;
@@ -825,6 +826,11 @@ export class Game {
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
 			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
+		// Молот может попасть между снимками, а к концу снимка железо уже стоит в другом месте.
+		if (this.forgeLevels && snap.fx.some(datedAnvilHit)) {
+			snap.anvilHits = snap.fx.filter(datedAnvilHit);
+			snap.fx = snap.fx.filter(ev => !datedAnvilHit(ev));
+		}
 		if (this.lordHitFrames.size || snap.lordHits) trackLordHealth(this.lordHitFrames, snap);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
@@ -1657,6 +1663,11 @@ export class Game {
 		const n = this.snaps.length;
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
+			if (s.anvilHits?.length) compact(s.anvilHits, ev => {
+				if (rt < ev[7] / 1000) return true;
+				this.effect(ev, s);
+				return false;
+			});
 			// Effects play when the render clock reaches their snapshot; never lag more than two snapshots.
 			if (s.applied) continue;
 			// A contact right at the packet boundary must wait for the same
@@ -1965,7 +1976,8 @@ export class Game {
 				const list = this.forgeFx.get(pid);
 				if (list.length >= 48) list.shift();
 				let start = this.fxTm ?? snap.tm;
-				if ((ev[2] === 30 || ev[2] === 32) && this.players.get(pid)?.hero === 'smith') {
+				if (datedAnvilHit(ev)) start = ev[7] / 1000;
+				else if ((ev[2] === 30 || ev[2] === 32) && this.players.get(pid)?.hero === 'smith') {
 					const iron = snap.pMap?.get(pid)?.[P.arsenal]?.[9]?.[2];
 					// Снимок может прийти через несколько тактов после удара или рывка.
 					// При повторном рывке волна остаётся на месте прежней наковальни.

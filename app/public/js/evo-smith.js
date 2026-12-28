@@ -185,7 +185,7 @@ function anvil(view, q) {
 	ctx.restore();
 }
 
-const TRAVEL = .22, FLINCH = .085;
+const TRAVEL = .22;
 const ringSheets = ['evo_smith_ring', 'evo_smith_ring_copper', 'evo_smith_ring_orange', 'evo_smith_ring_gold', 'evo_smith_ring_hot'];
 const ringLife = heat => .38 + .045 * heat;
 
@@ -225,19 +225,6 @@ function resonance({ renderer, ctx }, x, y, radius, heat, age) {
 		const size = 2 * r * (1.045 + .12 * decay);
 		stamp(ctx, art.get('evo_smith_scale'), 0, 0, 0, size, size, .68 * sin(PI * decay));
 	}
-}
-
-// Контакт измеряется от того же края тела, что и серверный удар.
-// Дрожит только рисунок тела. Координаты врага и его предупреждений прежние.
-export function smithRecoil(events, x, y, body) {
-	let pulse = 0;
-	for (const { data: [, cx, cy, radius], age } of events) {
-		const distance = max(0, hypot(x - cx, y - cy) - body * .5);
-		if (distance > radius) continue;
-		const since = age - TRAVEL * distance / radius;
-		if (since >= 0 && since < FLINCH) pulse = max(pulse, 1 - since / FLINCH);
-	}
-	return pulse;
 }
 
 // --- Bodies ---
@@ -354,7 +341,6 @@ function event(view, e) {
 				if (!renderer.lite && age < .2) {
 					stamp(ctx, art.get('evo_smith_dust'), 0, x, y + 10, 46 + age * 230, 17 + age * 70, .45 * (1 - age / .2));
 				}
-				if (age > 0 && age < TRAVEL + FLINCH) renderer.smithWaves?.push(e);
 				resonance(view, x, y, radius, heat, age);
 			} else if (age < (renderer.lite ? .12 : .27)) {
 				const k = min(2, floor(age / .075)), w = 68 + heat * 6, h = w * 80 / 124;

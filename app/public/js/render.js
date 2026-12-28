@@ -18,11 +18,10 @@ import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE,
 import { stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
-import { smithRecoil } from './evo-smith.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
 import { Threads } from './threads.js';
-import { sprites, blit, ringingSheet, walkFrame, attackFrame } from './sprites.js';
+import { sprites, blit, walkFrame, attackFrame } from './sprites.js';
 import { Overlay, DprController } from './display.js';
 import { drawLordCasts, drawLordGround, lordGesture, GESTURE_BLEND } from './living-lord.js';
 import { drawMotion } from './lord-motion.js';
@@ -148,10 +147,6 @@ const HORDE_FX_COLORS = {
 	arbalest: '#ffeec7', barrier: '#cbb8ff', conductor: '#ffd38a', heal: '#8af2bf',
 };
 
-function drawEnemyBody(ctx, sheet, frame, x, y, scale, flip, recoil = 0) {
-	blit(ctx, recoil ? ringingSheet(sheet) : sheet, frame, x, y - 3 * recoil, scale, flip);
-}
-
 function hash2(x, y) {
 	let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
 	h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -232,7 +227,6 @@ function coversFallen(ctx, targets, value, x, y, scale = 1) {
 
 export class Renderer {
 	constructor(canvas) {
-		this.smithWaves = [];
 		this.canvas = canvas;
 		this.ctx = canvas.getContext('2d', { alpha: false });
 		this.w = 0;
@@ -414,7 +408,6 @@ export class Renderer {
 			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
-			if (this.smithWaves) this.smithWaves.length = 0;
 			collectSkins(this, game);
 			if (game.forgeLevels) {
 				this.drawPlacedWeapons(ctx, game, now);
@@ -1265,14 +1258,13 @@ export class Renderer {
 			const skin = this.skins?.size ? this.skins.get(ids[k]) : null;
 			const safe = harmless(f, skin);
 			if (this.pass && safe !== (this.pass === 1)) continue;
-			const recoil = this.smithWaves?.length ? smithRecoil(this.smithWaves, x, y, r) : 0;
 			const body = dress(s, toneOf(f, skin), !safe && !!this.squad?.rim(x, y));
 			if (skin) {
-				this.drawSkin(ctx, body, skin, x, y, foot, sc, f & ST.gold ? 0 : walkFrame(s, now, ids[k]), dx[k] < -.3, recoil);
+				this.drawSkin(ctx, body, skin, x, y, foot, sc, f & ST.gold ? 0 : walkFrame(s, now, ids[k]), dx[k] < -.3);
 				continue;
 			}
 			if (f & ST.gold) {
-				drawEnemyBody(ctx, statueSheet(s), 0, x, y + foot, sc, dx[k] < -.3, recoil);
+				blit(ctx, statueSheet(s), 0, x, y + foot, sc, dx[k] < -.3);
 				continue;
 			}
 			if (f & ST.glass) {
@@ -1280,7 +1272,7 @@ export class Renderer {
 				const poses = this.poses ??= new Map();
 				if (poses.size > 400) poses.clear();
 				if (!poses.has(ids[k])) poses.set(ids[k], [walkFrame(s, now, ids[k]), dx[k] < -.3]);
-				drawEnemyBody(ctx, glassSheet(this.sprites, ENEMY_TYPES[ty], s), poses.get(ids[k])[0], x, y + foot, sc, poses.get(ids[k])[1], recoil);
+				blit(ctx, glassSheet(this.sprites, ENEMY_TYPES[ty], s), poses.get(ids[k])[0], x, y + foot, sc, poses.get(ids[k])[1]);
 				// The light runs over the crowd, each body in its turn.
 				const shine = (now * .7 + ids[k] * .37) % 1;
 				if (shine < .24) stamp(ctx, this.sprites.get('evo_alchemist_sparkle'), Math.floor(shine * 12), x - r * .35, y - r * .8, 14);
@@ -1302,7 +1294,7 @@ export class Renderer {
 			}
 			const still = (f & (ST.frozen | ST.root)) !== 0;
 			if (ty === SHIELD_T) {
-				this.drawShieldUnit(ctx, body, x, y, foot, scale, f, still, ids[k], now, v => dress(v, toneOf(f, skin), !safe && !!this.squad?.rim(x, y)), recoil);
+				this.drawShieldUnit(ctx, body, x, y, foot, scale, f, still, ids[k], now, v => dress(v, toneOf(f, skin), !safe && !!this.squad?.rim(x, y)));
 				continue;
 			}
 			if ((f & WANDERER) && drawWanderer(ctx, ENEMY_TYPES[ty], x, y, now, ids[k],
@@ -1311,7 +1303,7 @@ export class Renderer {
 			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, now, ids[k]);
 			// #360: in the windup the Sniper faces its volley (server bit), otherwise the side it moves to.
 			const flip = ty === SNIPER_T && (f & ST.windup) ? (f & ST.aimLeft) !== 0 : dx[k] < -0.3;
-			drawEnemyBody(ctx, body, frame, x, y + foot, scale, flip, recoil);
+			blit(ctx, body, frame, x, y + foot, scale, flip);
 			if (ty === BLOATER_T && (f & ST.windup) && Math.sin(now * 30) > 0) {
 				ctx.fillStyle = 'rgba(255,82,82,0.45)';
 				ctx.beginPath();
@@ -1323,7 +1315,7 @@ export class Renderer {
 	}
 
 	// A body led by a weapon move. The anchor stays at the feet, so a lift or a squash does not slide it.
-	drawSkin(ctx, base, skin, x, y, foot, sc, frame, flip, recoil = 0) {
+	drawSkin(ctx, base, skin, x, y, foot, sc, frame, flip) {
 		if (skin.at) ({ x, y } = skin.at); // a body on the hero's own spear follows the hero, not the snapshot
 		const strip = skin.sheet ? this.sprites.get(skin.sheet) : null, s = strip ? dress(strip, skin.calm && !skin.gold ? 'muted' : null) : base;
 		const scale = (s === base ? sc : ART) * (skin.scale ?? 1), side = skin.flip ?? flip;
@@ -1342,14 +1334,14 @@ export class Renderer {
 				ctx.translate(0, mid);
 			}
 			ctx.scale(skin.sx ?? 1, skin.sy ?? 1);
-			drawEnemyBody(ctx, s, (skin.frame ?? frame) % s.frames, 0, 0, scale, side, recoil);
+			blit(ctx, s, (skin.frame ?? frame) % s.frames, 0, 0, scale, side);
 			ctx.restore();
 		}
 		skin.over?.(ctx, x, top, info);
 	}
 
 	// Shieldbearer: the figure faces its shield; a steel arc marks the guarded front (×0,2 damage), the rest is open.
-	drawShieldUnit(ctx, side, x, y, foot, scale, st, still, id, now, look = v => v, recoil = 0) {
+	drawShieldUnit(ctx, side, x, y, foot, scale, st, still, id, now, look = v => v) {
 		const a = shieldAngle(st), r = ENEMIES.shield.r;
 		const dir = (st >> SHIELD_SHIFT) & (SHIELD_DIRS - 1);
 		// Keep the side pose on exact diagonals. Pick the sheet before stepping (the fallback has two frames).
@@ -1357,7 +1349,7 @@ export class Renderer {
 			: dir >= 11 && dir <= 13 ? enemyArt(this.sprites, 'shield_up') : null;
 		const sheet = vertical ? look(vertical) : side;
 		const frame = still ? 0 : walkFrame(sheet, now, id);
-		drawEnemyBody(ctx, sheet, frame, x, y + foot, scale, !vertical && Math.cos(a) < 0, recoil);
+		blit(ctx, sheet, frame, x, y + foot, scale, !vertical && Math.cos(a) < 0);
 		ctx.save();
 		ctx.lineCap = 'round';
 		ctx.strokeStyle = 'rgba(20,30,40,0.85)';
@@ -1874,7 +1866,6 @@ export class Renderer {
 	drawBoss(ctx, x, y, now, ty = BOSS_T, st = 0, id = 0, dx = 0) {
 		const def = ENEMIES[ENEMY_TYPES[ty]] || ENEMIES.boss;
 		const r = def.r;
-		const recoil = this.smithWaves?.length ? smithRecoil(this.smithWaves, x, y, r) : 0;
 		if (st & ST.windup && ty !== BOSS_T) {
 			const k = 0.5 + 0.5 * Math.sin(now * 18);
 			ctx.fillStyle = `rgba(255,235,59,${0.18 + 0.2 * k})`;
@@ -1899,12 +1890,12 @@ export class Renderer {
 			const step = midnightStep(night, pose);
 			// Raise once, then hold the gesture on the last pair.
 			const frame = step < 2 ? step : 2 + step % 2;
-			return drawEnemyBody(ctx, pose, frame, x, y + r * 0.85, ART * r / pose.body, dx < -0.3, recoil);
+			return blit(ctx, pose, frame, x, y + r * 0.85, ART * r / pose.body, dx < -0.3);
 		}
 		const s = enemyArt(this.sprites, ENEMY_TYPES[ty]);
 		if (s) {
 			const f = this.guard && ty === BOSS_T ? 0 : (st & ST.windup) && s.attack ? attackFrame(s, now) : (st & (ST.frozen | ST.root)) ? 0 : walkFrame(s, now, id);
-			return drawEnemyBody(ctx, s, f, x, y + r * 0.85, ART * r / (s.body || r), dx < -0.3, recoil);
+			return blit(ctx, s, f, x, y + r * 0.85, ART * r / (s.body || r), dx < -0.3);
 		}
 		switch (def.bk) {
 			case 'brood': return this.drawBrood(ctx, x, y, r, def.color, now, id);

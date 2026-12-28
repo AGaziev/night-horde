@@ -8,7 +8,7 @@ import { radius } from './evo-smith-anvil.js';
 const hooks = registerHooks({ resolve(id, ctx, next) {
 	return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, ctx);
 } });
-const { draw, smithRecoil } = await import('../public/js/evo-smith.js');
+const { draw } = await import('../public/js/evo-smith.js');
 const { Renderer } = await import('../public/js/render.js');
 const { Game, P } = await import('../public/js/game.js');
 hooks.deregister();
@@ -18,7 +18,10 @@ function render(options) {
 	const images = [], stack = [];
 	const ctx = {
 		globalAlpha: 1, save() { stack.push(this.globalAlpha); }, restore() { this.globalAlpha = stack.pop(); },
-		scale(...values) { assert.ok(values.every(Number.isFinite), 'видимый масштаб холодного железа'); },
+		scale(...values) {
+			assert.ok(values.every(Number.isFinite), 'видимый масштаб холодного железа');
+			options.scales?.push(values);
+		},
 		rotate() {}, translate() {}, beginPath() {}, ellipse() {}, fill() {},
 		drawImage(id, sx, sy, sw, sh, x, y, w, h) { images.push({ id, sx, sy, sw, sh, x, y, w, h, smooth: this.imageSmoothingEnabled, alpha: this.globalAlpha }); },
 	};
@@ -234,53 +237,22 @@ test('Окалина вылетает за край волны и гаснет, 
 	assert.ok(strike(.34, 200, 2, { lite: true }).every(i => i.id !== 'evo_smith_scale'));
 });
 
-test('Каждый враг вздрагивает при проходе гребня, включая две волны от разных наковален', () => {
-	const wave = (cx,age) => ({data:[30,cx,0,200,0],age});
-	assert.equal(smithRecoil([wave(0,.08)],100,0,20),0);
-	assert.ok(smithRecoil([wave(0,.10)],100,0,20) > .9);
-	assert.equal(smithRecoil([wave(0,.20)],100,0,20),0);
-	assert.equal(smithRecoil([wave(0,.23)],211,0,20),0);
-	assert.ok(smithRecoil([wave(0,.24)],210,0,20) > 0);
-	assert.ok(smithRecoil([wave(0,.24),wave(180,.03)],210,0,20) > .8);
-});
-
-test('Контур и отдача применяются к нарисованной позе врага только в момент контакта', () => {
-	const offscreen = globalThis.OffscreenCanvas;
-	const masks = [];
-	globalThis.OffscreenCanvas = class {
-		constructor(w,h) { this.width=w; this.height=h; }
-		getContext() { return { drawImage() {}, fillRect: () => masks.push(this) }; }
-	};
-	try {
-		const img = {}, sheet = { cw:64, ch:64, frames:4, walk:4, fps:8, ax:32, ay:50, img, flip:img, body:13 };
-		const renderer = Object.assign(Object.create(Renderer.prototype), {
-			sprites:{ get:() => sheet }, ex:[[100]], ey:[[0]], eid:[[1]], est:[[0]], edx:[[0]],
-			smithWaves:[], pass:0,
-		});
-		const seen = [], ctx = { drawImage(...args) { seen.push(args); } };
-		const drawBody = () => renderer.drawEnemySprites(ctx,0,1,1);
-		drawBody();
-		renderer.smithWaves.push({data:[30,0,0,200,4],age:.11});
-		drawBody(); drawBody();
-		assert.equal(seen.length,3);
-		assert.equal(seen[0][0],img);
-		assert.equal(seen[1][0],masks[0]);
-		assert.equal(seen[2][0],masks[0]);
-		assert.equal(masks.length,1, 'вид контура берётся из кеша');
-		assert.ok(seen[1][6] < seen[0][6]);
-		assert.deepEqual(renderer.ey,[[0]]);
-	} finally {
-		if (offscreen === undefined) delete globalThis.OffscreenCanvas;
-		else globalThis.OffscreenCanvas = offscreen;
-	}
-});
-
 test('При интерполяции наковальня меняет жар в момент контакта молота', () => {
 	const scene = { layer: 'front', t: .5, prevExtra: [0,0,[600,0,0,900,2]], extra: [0,0,[600,0,0,1100,3]] };
 	for (const [tm, frame] of [[10.99,2],[11,3]]) {
 		const [iron] = render({ ...scene, tm });
 		assert.equal(iron.sx / iron.sw, frame);
 	}
+});
+
+test('После контакта железо отскакивает, над ним видны искры, по земле идёт гребень', () => {
+	const age = .016, tm = 10 + age, events = [{ data: [30, 0, 0, 165, 0], age, heard: true }];
+	const scales = [];
+	const front = render({ layer: 'front', extra: [0, 0, [700, 0, 0, 1000, 1]], tm, events, scales });
+	assert.deepEqual(front.map(i => i.id), ['evo_smith_anvil', 'evo_smith_sparks']);
+	assert.ok(scales[0][0] > .5 && scales[0][1] < .5, 'железо сжимается от удара');
+	const crest = render({ tm, events }).find(i => i.id === cold);
+	near(crest.w / 2, 12);
 });
 
 test('Пыль и комья появляются при касании земли, дрожь срабатывает один раз', () => {
@@ -314,3 +286,41 @@ test('Волна и падение берут время с железа в то
 	game.effect(['forgefx', 1, 30, 80, 200, 165, 0], snap);
 	assert.equal(game.forgeFx.get(1)[2].start, snap.tm);
 });
+
+for (const replaceIron of [false, true]) {
+	test('Очередь показывает гребень с первого кадра контакта' + (replaceIron ? ' при смене наковальни' : ''), () => {
+		const game = new Game({});
+		game.forgeLevels = true;
+		game.players.set(1, { hero: 'smith' });
+		const packet = (tm, iron, fx) => {
+			const row = [1];
+			row[P.arsenal] = Array(9).fill(0).concat([[0, 0, iron]]);
+			game.onSnapshot({ tm, p: [row], fx });
+		};
+		const old = [700, 100, 200, 0, 0];
+		const hit = ['forgefx', 1, 30, 100, 200, 165, 0, 10000];
+		const drop = ['forgefx', 1, 32, 130, 200];
+		packet(9.967, old, []);
+		packet(10.067, replaceIron ? [1003, 130, 200, 0, 0] : [700, 100, 200, 1000, 1], replaceIron ? [hit, drop] : [hit]);
+		for (const tm of [9.999, 10, 10.016, 10.033, 10.067, 10.22]) {
+			game.view.tm = tm;
+			game.applyEffects();
+			game.updateEffects(.016);
+			const events = game.forgeFx.get(1) ?? [];
+			const waves = events.filter(e => e.data[0] === 30);
+			assert.equal(waves.length, tm < 10 ? 0 : 1);
+			if (tm < 10) continue;
+			const [wave] = waves;
+			assert.deepEqual(wave.data.slice(1, 3), [100, 200]);
+			assert.equal(wave.start, 10);
+			const [crest] = render({ tm, events }).filter(i => i.id === cold);
+			if (tm > 10) near(crest.w / 2, 165 * (tm - 10) / .22);
+			else assert.equal(crest, undefined);
+			if (tm <= 10.016) assert.ok(render({ tm, events, layer: 'front' }).some(i => i.id === 'evo_smith_sparks'));
+			if (replaceIron && tm >= 10.067) {
+				const drops = events.filter(e => e.data[0] === 32);
+				assert.deepEqual(drops.map(e => [e.start, ...e.data.slice(1)]), [[10.03, 130, 200]]);
+			}
+		}
+	});
+}
