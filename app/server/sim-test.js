@@ -74,11 +74,18 @@ function checkSnapshot(s) {
 		'rodin', 'rodnet', 'statue', 'hook', 'icesh', 'dashcut', // #231 wave-1 duos (#341)
 		'salt', 'camp', 'ilight', 'rdrop', 'rgone']; // #151 items, #150 coal, #151 wave 2
 	const arity = {
-		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, buildbeam: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, thread: 4, coal: 5, arc: 8, trophy: 2, use: 3, smoke: 5, horn: 7, rodin: 3, rodnet: 2, statue: 2, hook: 5, icesh: 4, dashcut: 6, salt: 5, camp: 5, ilight: 4, rdrop: 6, rgone: 3,
+		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, thread: 4, coal: 5, arc: 8, trophy: 2, use: 3, smoke: 5, horn: 7, rodin: 3, rodnet: 2, statue: 2, hook: 5, icesh: 4, dashcut: 6, salt: 5, camp: 5, ilight: 4, rdrop: 6, rgone: 3,
 	};
 	for (const f of s.fx) {
 		assert.ok(known.includes(f[0]), `fx ${f[0]}`);
 		if (arity[f[0]]) assert.equal(f.length, arity[f[0]], `fx ${f[0]} arity`);
+		if (f[0] === 'buildbeam') {
+			assert.ok(f.slice(1, 5).every(Number.isFinite));
+			if (f.length === 6) {
+				assert.ok(s.mob.some(([pid, epoch]) => pid === f[5] && epoch > 0), 'ram owner');
+				assert.ok(Math.abs(Math.hypot(f[3] - f[1], f[4] - f[2]) - C.HERO_VERBS.spearmaiden.reach) < 1e-9);
+			} else assert.equal(f.length, 5, 'buildbeam arity');
+		}
 		if (f[0] === 'shot') assert.ok(f.length === 10 || f.length === 12 || f.length === 13, 'shot arity'); // 13: v20 big projectile
 		if (f[0] === 'hit') assert.ok(f.length === 4 || (f.length === 6 && f[4] === 1) || (f.length === 5 && f[4] === 2), 'hit arity'); // #150: 5 — fire over time
 		if (f[0] === 'frost') assert.ok(f.length === 3 || f.length === 5, 'frost arity'); // v28: 5 — a wave at a point (Ледяные силки)
