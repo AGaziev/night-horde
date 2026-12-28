@@ -119,13 +119,33 @@ console.log('run: OK');
 	assert.equal(bossPowerHp(0, 1000, 2475, measure, 8, true), bossPowerHp(0, 1000, 2475, measure, 8));
 	assert.equal(bossPowerHp(4, 1000, 2475, measure, 8, true), null);
 
-	const hpFor = boss => bossPowerHp(2, 4000, boss, measure, 1, true);
+	// Проверяем поправки на рывок и деление между границами коридора.
+	const hpFor = boss => bossPowerHp(2, 8000, boss, measure, 1, true);
 	for (const type of ['ram', 'twin']) {
 		const boss = ENEMIES[type];
 		const single = hpFor(boss.hp);
 		const part = type === 'ram' ? boss.rest / (boss.rest + boss.dashTime) : 1 / (1 - boss.splitAt + boss.halfHp);
 		assert.ok(near(hpFor(boss), single * part), type);
 	}
+
+	// Свободный прицел и две половины дают слишком разные замеры для следующей одиночной цели.
+	const bounded = (slot, dealt) => bossPowerHp(slot, 2000, BOSS_POWER.ref, { dealt, near: 40 }, 4, true, 1, 20000);
+	assert.ok(near(bounded(1, 0), 22000), 'нижняя граница после боя без фокуса');
+	assert.equal(bounded(3, 0), 10000, 'нижняя граница после боя с фокусом');
+	assert.equal(bounded(2, 1e8), 48000, 'верхняя граница после боя с фокусом');
+	assert.equal(bounded(3, 20000), 23000, 'внутри коридора остаётся измеренный темп');
+
+	const party = new Room('PACK', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	party.setMode('night');
+	for (let pid = 1; pid <= 8; pid++) party.addPlayer(pid, 'P' + pid, 'smith');
+	party.start();
+	party.time = party.bossAt[0];
+	party.spawnBoss('brood', alive(party), 0);
+	party.time = party.bossAt[1];
+	const second = party.spawnBoss('ram', alive(party), 1);
+	const groupCurve = ENEMIES.ram.hp * bossHpScale(party.nt, 8, 1) * modeHpMul('night', 8);
+	assert.ok(near(second.maxHp, 1.1 * groupCurve / Math.sqrt(ENEMIES.ram.hp / BOSS_POWER.ref)),
+		'при слабом первом замере комната применяет кривую восьмерых');
 
 	const r = new Room('LIFE', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	r.setMode('lunch');

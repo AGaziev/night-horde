@@ -56,7 +56,7 @@ export const BOSS_POWER = { firstPow: 0.9, sec: [0, 86, 68, 68], groupPow: 0.4, 
 const FORGE_BOSS_SECONDS = [0, 145, 72, 46];
 export const FORGE_BOSS_DAMAGE = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
 // Числовая база здоровья также поддерживается для расчёта без особенностей цели.
-export const bossPowerHp = (slot, soloHp, boss, prev, players = 1, forgeLevels = false, gearGrowth = 1) => {
+export const bossPowerHp = (slot, soloHp, boss, prev, players = 1, forgeLevels = false, gearGrowth = 1, groupHp = null) => {
 	const P = BOSS_POWER, n = Math.max(1, players);
 	if (slot < 0 || slot >= P.sec.length) return null;
 	if (slot === 0 || !prev) return soloHp * n ** P.firstPow;
@@ -67,12 +67,17 @@ export const bossPowerHp = (slot, soloHp, boss, prev, players = 1, forgeLevels =
 		const weight = Math.sqrt(defHp / P.ref);
 		const referenceHp = base / weight; // одинаковая поправка на тип у оценки и обеих границ
 		// Первый замер сделан без приоритета по боссу. С переходом на фокус каждый герой даёт хотя бы соло-долю.
-		const floorHp = slot === 1 ? soloHp * n * FORGE_BOSS_DAMAGE[n - 1] / weight : P.floor * referenceHp;
+		const groupCurve = (groupHp ?? base) / weight;
+		const floorHp = slot === 1
+			? Math.max(soloHp * n * FORGE_BOSS_DAMAGE[n - 1] / weight, 1.1 * groupCurve)
+			: Math.max(P.floor * referenceHp, 0.5 * groupCurve);
+		// После первого боя с фокусом ограничиваем и завышенный прогноз, например после Двуликого.
+		const capHp = slot === 1 ? 12 * referenceHp : Math.min(12 * referenceHp, 2.4 * groupCurve);
 		// Рогач уходит из прицела при рывке. У Двуликого один взмах может снять здоровье с обеих половин.
 		let seconds = FORGE_BOSS_SECONDS[slot];
 		if (boss.bk === 'ram') seconds *= boss.rest / (boss.rest + boss.dashTime);
 		if (boss.splitAt) seconds /= 1 - boss.splitAt + boss.halfHp;
-		return Math.min(12 * referenceHp, Math.max(floorHp, rate * gearGrowth * seconds * weight));
+		return Math.min(capHp, Math.max(floorHp, rate * gearGrowth * seconds * weight));
 	}
 	const want = rate * P.sec[slot] * n ** P.groupPow * defHp / P.ref;
 	return Math.min(P.cap * base, Math.max(P.floor * base, want));
