@@ -2985,6 +2985,7 @@ export class Room {
 		const had = this.heroes.size;
 		h.author = this.nextAuthor++;
 		this.heroes.set(h.pid, h);
+		this.updateSynergy();
 		if (this.isLiving && this.outposts?.status === 'active') h.trophies = draft.trophies(h);
 		const uid = this.members.get(h.pid)?.uid;
 		if (uid) this.runUids?.push(uid);
