@@ -2090,7 +2090,8 @@ export class Room {
 			else {
 				rep.seen = this.time;
 				if (this.time - rep.at >= DUO_REPORT_S) {
-					const after = Math.round(((h.dmgBy[rep.id] ?? 0) - rep.base) / (this.time - rep.at));
+					const dealt = rep.sources.reduce((sum, [id, base]) => sum + ((h.dmgBy[id] ?? 0) - base), 0);
+					const after = Math.round(dealt / (this.time - rep.at));
 					const before = rep.startPhase === this.damagePhase() ? rep.before : null;
 					this.send(h.pid, { t: 'duorep', id: rep.id, after, ...(before !== null ? { before } : {}) });
 					this.runLog?.duoGain?.(this, h, rep.id, before, after);
@@ -2305,9 +2306,10 @@ export class Room {
 		const before = this.weaponDps(h, [a, b]);
 		h.weapons = next;
 		for (const part of weaponParts) h.fused.add(part);
-		// #147: the parts' dps now vs the duo's over the next DUO_REPORT_S; a new window starts with the duo.
+		// После слияния урон наносят сама связка и оставшиеся в поясе части рецепта.
+		const sources = [card.id, ...(current.items ?? [])].map(id => [id, h.dmgBy[id] ?? 0]);
 		const startPhase = h.dmgWin?.[0]?.phase; // Same oldest sample as weaponDps, even if the fight changed before fusion.
-		h.duoRep = { id: card.id, before, startPhase, at: this.time, seen: this.time, base: h.dmgBy[card.id] ?? 0 };
+		h.duoRep = { id: card.id, before, startPhase, at: this.time, seen: this.time, sources };
 		h.dmgWin = [];
 		// Consumed attacks end at fusion; unrelated weapons keep their own fields and missiles.
 		const consumed = (effect) => effect.owner === h && card.parts.includes(effect.src?.weapon);
