@@ -17,7 +17,9 @@ test('#685 Every evolution has a separate owner-only follow-up, with no free sta
 		for (const id of forms) {
 			const [, group, title, , , , needs, , frame] = common[id];
 			assert.equal(allowed({}, id, hero), group === EVOLUTION);
-			assert(!allowed({ [id]: 1 }, id, hero));
+			for (let rank = 1; rank <= common[id][0]; rank++) {
+				assert.equal(allowed({ ...gearOf(needs ?? []), [id]: rank }, id, hero), rank < common[id][0]);
+			}
 			assert.deepEqual(specs(hero, { [id]: 1 }), specs(hero, {}));
 			if (group === FOLLOWUP) {
 				assert.equal(needs.length, 1);
@@ -155,4 +157,51 @@ test('#685 T replaces the actual hand even when an emergency bandage displaced a
 		r.addXp(h, r.xpNeed(h));
 		assert(h.smithyChoice.options.some(isEvolution), 'a bandage postponed the opportunity by one hand');
 	}
+});
+
+test('#863 После четырёх минут открытые приёмы растут даже при четырёх разных особых картах', () => {
+	const room = new Room('GROW', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	room.addPlayer(1, 'A', 'stormcaller');
+	assert(room.start());
+	const h = room.heroes.get(1), moves = ['stormcallerHold', 'stormcallerPet', 'stormcallerArrow'];
+	const pick = i => room.handle(1, { t: 'smithy', id: h.smithyChoice.id, i });
+	h.forgeSeed = 863;
+	for (let hand = 1; hand <= 23; hand++) {
+		room.addXp(h, room.xpNeed(h));
+		const cards = h.smithyChoice.options;
+		assert(!cards.some(id => moves.includes(id) && h.arsenal[id]));
+		const first = cards.find(id => moves.includes(id)) ?? cards.find(isEvolution);
+		pick(first ? cards.indexOf(first) : 0);
+	}
+	assert(moves.every(id => h.arsenal[id] === 1));
+	assert.equal(h.smithy.items.filter(isEvolution).length, 4);
+	room.time = 240;
+	let offers = 0;
+	for (let i = 0; i < 15; i++) {
+		room.addXp(h, room.xpNeed(h));
+		const cards = h.smithyChoice.options, growth = cards.find(id => moves.includes(id));
+		assert.equal(new Set(cards).size, 3);
+		if (growth) {
+			offers++;
+			if (offers === 1) {
+				pick(-1);
+				assert(h.smithyChoice.options.some(id => moves.includes(id) && id !== growth));
+			}
+		}
+		pick(h.smithyChoice.options.findIndex(id => common[id][1] < 5));
+	}
+	assert.equal(offers, 10);
+	for (let i = 0; i < 20; i++) {
+		room.addXp(h, room.xpNeed(h));
+		const cards = h.smithyChoice.options, index = cards.findIndex(id => moves.includes(id));
+		if (index < 0) pick(0);
+		else {
+			const id = cards[index], rank = h.arsenal[id], edge = h.arsenal.edge ?? 0;
+			assert(rank < common[id][0]);
+			pick(index);
+			assert.equal(h.arsenal[id], rank + 1);
+			assert.equal(h.arsenal.edge, edge + 1);
+		}
+	}
+	assert.deepEqual(moves.map(id => h.arsenal[id]), [4, 3, 3]);
 });

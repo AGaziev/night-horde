@@ -5,6 +5,7 @@ import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
 import { common, GUARD, caption, cardInfo, getName, origins, ownedInfo, tactical, styles, weaponName } from '/shared/arsenal.js';
+import { stormGrowth } from '/shared/evolutions.js';
 import { MOVES, cardBrief, cardParent, evolutionBriefs } from '/shared/card-brief.js';
 import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, vitalSummary, vitalTag } from '/shared/forge-vitals.js';
 import { P } from './game.js';
@@ -32,7 +33,7 @@ const BONUSES = {
 // A live burst of picks lasts up to 3.2 s with under 0.5 s between the keys, so silence opens the hand, not a limit.
 export const COVER = { open: 900, quiet: 600, step: 50 };
 const LEARN = 6; // seconds the line about a new evolution stays above the hand
-const evolves = choice => choice.options.some(id => common[id]?.[1] >= 6);
+const evolves = (choice, items) => choice.options.some(id => common[id]?.[1] >= 6 && !items.includes(id));
 const healing = (build, hp) => (build.items ? ' · +' : ' · Кольчуга +') + hp + ' ОЗ';
 
 function currentStep(build) {
@@ -275,11 +276,12 @@ function moveBadges(hero, ranks, badges) {
 		const label = id === 'fuel' ? 'След' : id === 'quicksilver' ? 'Ртуть' : getName(id, hero);
 		const tag = el('span', 'arsenal-move'), value = el('span', 'arsenal-action');
 		tag.title = [id, next].filter(Boolean).map(k => {
-			const c = cardInfo(hero, ranks, k);
+			const c = cardInfo(hero, ranks, k, null, ranks[k]);
 			return c.title + (/[!?]$/.test(c.title) ? ' ' : '. ') + c.body;
 		}).join(' ');
 		const moves = new Set([id, next].map(k => evolutionBriefs[k]?.[0]).filter(Boolean));
-		tag.append(...[...moves].map(move => moveIcon(move, 16)), weaponIcon(id), label + (next ? ' II' : ''), value);
+		const badge = ranks[id] > 1 ? ranked(label, ranks[id]) : label + (next ? ' II' : '');
+		tag.append(...[...moves].map(move => moveIcon(move, 16)), weaponIcon(id), badge, value);
 		line.append(tag);
 		badges.push({ id, next, value });
 	}
@@ -319,7 +321,10 @@ function levelHead(hero, { ranks }, picked, aid, badges, picks) {
 function levelOption(hero, ranks, id, index, pick, live) {
 	const { title, n, max, body, note, icon: pic, group, move, line, extra, hint, closes, own } = cardBrief(hero, ranks, id, live);
 	const vital = group === 5, evolution = group >= 6, parent = group === 7 && cardParent(id);
-	const tag = vital ? vitalTag(id, n) : evolution ? caption[group] + (parent ? ' · ' + getName(parent, hero) : '') : closes ? '' : n === max && ranks[id] ? 'Последний ранг' : own ? 'Основная атака' : '';
+	let tag = '';
+	if (vital) tag = vitalTag(id, n);
+	else if (evolution) tag = n > 1 ? 'Рост приёма' : caption[group] + (parent ? ' · ' + getName(parent, hero) : '');
+	else if (!closes) tag = n === max && ranks[id] ? 'Последний ранг' : own ? 'Основная атака' : '';
 	const name = vital ? title : ranked(title, n);
 	const button = el('button', 'smithy-action smithy-option' + (vital ? ' arsenal-vital' : evolution ? ' arsenal-evolution' : ''));
 	button.type = 'button';
@@ -518,12 +523,13 @@ export class SmithyUI {
 		if (msg.items && kind === 'skip') text = 'Пропуск · Базовый урон +12%';
 		if (msg.levels && kind === 'pick') {
 			const id = (msg.picks ?? msg.items).at(-1);
-			const group = common[id][1];
-			text = (group >= 6 ? caption[group] : 'Взято') + ' · '
-				+ (id === 'bandage' ? getName(id, this.hero) : ranked(getName(id, this.hero), this.game.arsenalBuild().ranks[id]));
+			const group = common[id][1], rank = this.game.arsenalBuild().ranks[id];
+			const tag = stormGrowth[id] && rank > 1 ? 'Рост приёма' : caption[group];
+			text = (group >= 6 ? tag : 'Взято') + ' · '
+				+ (id === 'bandage' ? getName(id, this.hero) : ranked(getName(id, this.hero), rank));
 			const pal = msg.items.at(-1); // #693: what came along
 			if (msg.picks && pal !== id && common[pal][1] !== 5) text += ' + ' + getName(pal, this.hero);
-			this.teach(id, msg.tm);
+			this.teach(id, msg.tm, rank);
 			if (id === 'bandage') text += msg.heal ? ' · +' + msg.heal + ' здоровья' + (msg.aid ? ' · ещё одна в запасе' : '') : ' · В запасе ×' + msg.aid;
 		} else if (msg.levels && kind === 'aid') {
 			text = 'Перевязка сработала · +' + msg.heal + ' здоровья';
@@ -559,8 +565,9 @@ export class SmithyUI {
 	}
 
 	// Whoever took an evolution in a hurry still learns which movement sets it off.
-	teach(id, tm) {
-		const [move, line] = evolutionBriefs[id] ?? [];
+	teach(id, tm, rank) {
+		const [move, base] = evolutionBriefs[id] ?? [];
+		const line = stormGrowth[id]?.[rank - 2]?.[0] ?? base;
 		if (!move) return;
 		this.learn.replaceChildren(moveIcon(move, 16), el('b', '', MOVES[move]), el('span', '', line));
 		this.learn.hidden = false;
@@ -658,7 +665,7 @@ export class SmithyUI {
 		this.panel.hidden = false;
 		if (this.optionId !== c.id) {
 			this.optionId = c.id;
-			if (build.levels && evolves(c) && this.openedId !== c.id) this.cover(COVER.open);
+			if (build.levels && evolves(c, build.items) && this.openedId !== c.id) this.cover(COVER.open);
 			else this.uncover();
 			this.panel.dataset.stage = build.levels ? 'levels' : build.items ? 'items' : String(build.stage);
 			$('smithy-options').replaceChildren(...c.options.map((id, i) => this.option(build, id, i)));
@@ -691,9 +698,11 @@ export class SmithyUI {
 			$('smithy-phase').textContent = phase;
 			this.skip.disabled = build.rerolls <= 0;
 			this.skip.textContent = 'T Сменить тройку · ' + build.rerolls;
+			const { ranks } = this.game.arsenalBuild();
 			const labels = c.options.map((id, i) => {
 				const group = common[id][1];
 				const move = MOVES[evolutionBriefs[id]?.[0]];
+				if (stormGrowth[id] && ranks[id]) return (i + 1) + ' Рост приёма ' + ranked(getName(id, this.hero), ranks[id] + 1);
 				return (i + 1) + ' ' + (group >= 6 ? caption[group] + ' ' : '') + getName(id, this.hero) + (move ? ' (' + move.toLowerCase() + ')' : '');
 			}).join(', ');
 			const picked = build.reward === 'pick' ? $('smithy-gain').textContent + '. ' : '';

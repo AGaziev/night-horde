@@ -25,9 +25,9 @@ function art(view, name, frame, x, y, k = 1, o = {}) {
 }
 
 export function draw(view) {
-	const { extra, prevExtra, t, layer } = view, [cloud, , arrows] = extra || [];
+	const { extra, prevExtra, t, layer } = view, [cloud] = extra || [];
 	// До границы снимка на экране ещё действует прежняя цепь.
-	const hold = (t < 1 ? prevExtra : extra)?.[1];
+	const [, hold, arrows] = (t < 1 ? prevExtra : extra) || [];
 	if (arrows) stones(view, arrows);
 	view.cloud = cloud && moving(cloud, prevExtra?.[0], t);
 	if (cloud) weather(view, cloud, view.cloud);
@@ -122,7 +122,7 @@ function bolts(view, x, top, n, feet, age) {
 
 // ---- the lightning that burns on
 
-const MAX_HELD = 8, CHARGE_HEIGHT = [0, 54, 92, 138, 138];
+const MAX_HELD = 11, CHARGE_HEIGHT = [0, 54, 92, 138, 138];
 const secondsHeld = (tm, since) => since ? Math.max(0, Math.min(3, tm - since / 100)) : 0;
 
 // Короткий толчок на том же плече, через которое сейчас проходит свет.

@@ -101,3 +101,18 @@ test('#711: a tag that does not fit goes to its own row instead of the name', ()
 	assert.doesNotMatch(rule('\n.forge-levels .smithy-option.arsenal-evolution'), /display|grid|flex-wrap/);
 	assert.match(css, /\n\.card-brief, [^{]*\.smithy-effect, [^{]*\.smithy-need \{ flex: 0 0 100%; \}/, 'the text starts a new row');
 });
+
+test('#863 Каждый следующий ранг называет изменение прямо в руке', () => {
+	for (const id of ['stormcallerHold', 'stormcallerPet', 'stormcallerArrow']) {
+		const lines = new Set();
+		for (let rank = 0; rank < common[id][0]; rank++) {
+			const card = cardBrief('stormcaller', rank ? { [id]: rank } : {}, id);
+			assert(card.line.length <= BRIEF_LENGTH);
+			assert.equal(card.n, rank + 1);
+			assert.equal(card.max, common[id][0]);
+			assert.equal(card.extra, rank ? 'удар +12%' : undefined);
+			lines.add(card.line);
+		}
+		assert.equal(lines.size, common[id][0]);
+	}
+});

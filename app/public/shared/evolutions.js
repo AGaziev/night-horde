@@ -3,6 +3,23 @@
 export const EVOLUTION = 6, FOLLOWUP = 7;
 export const PIKE = { reach: 104, long: 208, half: 45 };
 
+// Повтор основы сохраняет её ID, иллюстрацию и место в истории забега.
+export const stormGrowth = {
+	stormcallerHold: [
+		['На бегу 4 цели, в стойке 9', 'Ещё одно звено держится и на ходу, и в стойке.'],
+		['5 на бегу, 10 стоя, дальний переброс', 'Последнее звено достаёт соседа в 210 шагах вместо 150.'],
+		['11 стоя, конец цепи зажигает стрелу', 'Когда конец жилы бьёт рядом с твоей громовой стрелой, она загорается.'],
+	],
+	stormcallerPet: [
+		['На охоте туча бьёт в четыре цели', 'Четвёртая нога бьёт соседа. Сила одного удара делится между целями.'],
+		['На охоте туча бьёт в пять целей', 'Пятая нога уходит в толпу. В одиночную цель бьёт одна.'],
+	],
+	stormcallerArrow: [
+		['Два камня на выбор по сторонам пути', 'Задень левую или правую стрелу. Загорится одна, другая погаснет.'],
+		['Третий камень прямо по ходу', 'Задень одну из трёх стрел. Два других камня погаснут.'],
+	],
+};
+
 const lines = [
 	['ranger', 'teeth',
 		['focus', 'Прицел', 'Остановись на миг, чтобы свести ножи в одну цель.', 'Снова беги для броска веером.'],
@@ -86,7 +103,7 @@ for (const [row, [hero, icon, first, next]] of lines.entries()) {
 	(byHero[hero] ??= []).push([first[0], next[0]]);
 	for (const [id, title, action, note] of [first, next]) {
 		const upgrade = id === next[0];
-		evolutionCards[id] = [1, upgrade ? FOLLOWUP : EVOLUTION, title, action, note, icon,
+		evolutionCards[id] = [1 + (stormGrowth[id]?.length ?? 0), upgrade ? FOLLOWUP : EVOLUTION, title, action, note, icon,
 			upgrade ? [first[0]] : null, hero, row * 2 + +upgrade];
 	}
 }

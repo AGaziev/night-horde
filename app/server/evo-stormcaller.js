@@ -34,11 +34,11 @@ export function step(c, dt, old, api) {
 	run.x += (Math.max(-1, Math.min(1, (h.x - old.x) / dt / speed)) - run.x) * u;
 	run.y += (Math.max(-1, Math.min(1, (h.y - old.y) / dt / speed)) - run.y) * u;
 	cloud.hang(c);
-	hold.step(c, api);
+	const contact = hold.step(c, api);
 	if (s.stormDashed) cloud.launch(c);
 	s.stormDashed = false;
 	cloud.step(c, dt);
-	arrow.step(c, old, run);
+	arrow.step(c, old, run, contact);
 }
 
 export function extraRow(h, room) {

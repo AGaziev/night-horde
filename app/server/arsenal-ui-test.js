@@ -516,3 +516,14 @@ test('#692: an evolution shows its movement and one line, after the pick the lin
 	hud.receive({ ...taken, tm: 26, reward: null });
 	assert.equal(hud.learn.hidden, true);
 });
+
+test('#863 Повтор приёма выбирается сразу, памятка показывает взятый ранг', t => {
+	const { hud, sent, key, get } = scene(t);
+	const id = 'stormcallerHold', hand = { ...evolved, items: [id], picks: [id], choice: { id: 'grow', options: [id, 'edge', 'hold'] } };
+	hud.receive(hand);
+	assert.match(get('smithy-options').children[0].textContent, /На бегу 4 цели, в стойке 9/);
+	key('Digit1');
+	assert.deepEqual(sent, [{ t: 'smithy', id: 'grow', i: 0 }]);
+	hud.receive({ ...hand, stage: hand.stage + 1, items: [id, id, 'edge'], picks: [id, id], choice: null, reward: 'pick' });
+	assert.match(hud.learn.textContent, /На бегу 4 цели, в стойке 9/);
+});

@@ -1,6 +1,7 @@
 // #692. What a card says in the middle of a fight: one line, and for an evolution the movement that sets it off.
 // The full text stays in cardInfo for the pause, the tooltip, the collected list and the camp book.
 import { common, cardInfo, dealt, getName, specs } from './arsenal.js';
+import { stormGrowth } from './evolutions.js';
 import { pretty, vitalBrief } from './forge-vitals.js';
 
 // Order of the cells in evo_moves.png.
@@ -145,7 +146,7 @@ export function cardBrief(hero, before, id, live = null) {
 	if (group >= 6) {
 		// A card without its own line still opens: the first sentence of its text.
 		const [move = null, line = info.body.split(/(?<=[.!?])\s/)[0]] = evolutionBriefs[id] ?? [];
-		return { ...info, move, line, closes: '' };
+		return { ...info, move, line: stormGrowth[id]?.[n - 2]?.[0] ?? line, closes: '' };
 	}
 	const line = lines[id]?.(n, h, hero, b, specs(hero, { ...b, [id]: n }), specs(hero, b)) ?? note.replace('Атак/с', 'Атак в секунду');
 	if (!closes.length && line.length <= ROW) info.hint = hint;

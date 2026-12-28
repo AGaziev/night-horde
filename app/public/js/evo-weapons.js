@@ -47,7 +47,7 @@ function each(renderer, game, visit) {
 		const events = game.forgeFx?.get(pid) || [];
 		const before = a?.pMap?.get(pid)?.[P.arsenal];
 		const prev = before?.[8] || null, prevExtra = before?.[9] || null;
-		if (!(state || extra || events.length || (module === stormcaller && t < 1 && prevExtra?.[1]))) continue;
+		if (!(state || extra || events.length || (module === stormcaller && t < 1 && (prevExtra?.[1] || prevExtra?.[2])))) continue;
 		const pos = game.playerPos(pid, renderer.tmp);
 		if (!pos) continue;
 		visit(module, { renderer, game, row, state, prev, extra, prevExtra, t, tm, events, own: pid === game.me, x: pos.x, y: pos.y });

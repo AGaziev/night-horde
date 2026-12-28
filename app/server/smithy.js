@@ -88,7 +88,7 @@ function offerLevel(room, h, displayed = null) {
 	// Only accepted choices advance the personal draw. Keep earlier rerolls
 	// private, including a displaced bandage. Resuming resends the same hand.
 	h.forgeShown = displayed ? [...(h.forgeShown ?? []), ...displayed] : [];
-	const cards = options(h.hero, h.smithy.picks, h.forgeSeed, h.forgeRejects, vital, displayed, h.evoTurn, h.forgeShown);
+	const cards = options(h.hero, h.smithy.picks, h.forgeSeed, h.forgeRejects, vital, displayed, h.evoTurn, h.forgeShown, room.time);
 	h.smithyChoice = { id: randomUUID(), options: cards };
 }
 

@@ -16,20 +16,26 @@ export function plant(c, v, at, step) {
 }
 
 // Off her way to one side, then to the other. She sees it before her and never has to turn back.
-function ahead(c, v, run, r, turn) {
-	const l = Math.hypot(run.x, run.y), a = l > .2 ? Math.atan2(run.y, run.x) : v.turn * 2.4;
+function heading(v, run) {
+	const a = Math.hypot(run.x, run.y) > .2 ? Math.atan2(run.y, run.x) : v.turn * 2.4;
 	v.turn++;
-	return point(c.h, a + (v.turn % 2 ? turn : -turn), r);
+	return a;
 }
 
-function light(c, v, g, run, cloud) {
+function light(c, v, g, run, remote) {
 	const { h } = c;
 	g.lit = c.room.time + ARROW.fuse;
+	if (g.step === 1) {
+		for (const other of v.list) if (other !== g && other.step === 1) other.gone = true;
+	}
 	tell(c, FX.touch, g.x, g.y, g.step);
 	count(h, 'stormcallerArrow');
-	if (cloud) return;
+	if (remote) return;
 	feed(c, FEED.arrow);
-	if (c.b.stormcallerThird && g.step < THUNDER.length) plant(c, v, ahead(c, v, run, ARROW.ahead, .35), g.step + 1);
+	if (c.b.stormcallerThird && g.step < THUNDER.length) {
+		const angle = heading(v, run) + (v.turn % 2 ? .35 : -.35);
+		plant(c, v, point(h, angle, ARROW.ahead), g.step + 1);
+	}
 }
 
 function strike(c, g) {
@@ -43,18 +49,23 @@ function strike(c, g) {
 	if (g.step > 1) count(h, 'stormcallerThird');
 }
 
-export function step(c, old, run) {
+export function step(c, old, run, contact) {
 	const { room, h, s, b } = c, now = room.time;
 	if (!b.stormcallerArrow) return void (s.stormcallerArrow = null);
 	const v = s.stormcallerArrow ??= { list: [], next: now + ARROW.first, turn: h.pid }, k = s.stormcallerPet;
+	// Если в одном такте достигнуты разные камни, направление выбирает сама героиня.
+	const touched = v.list.find(g => !g.lit && now < g.until
+		&& segmentDistance2(g.x, g.y, old.x, old.y, h.x, h.y) < ARROW.touch ** 2);
 	for (const g of v.list.slice()) {
+		if (g.gone) continue;
 		if (g.lit) {
 			if (now < g.lit) continue;
 			g.gone = true;
 			strike(c, g);
 		} else if (now >= g.until) g.gone = true;
-		else if (segmentDistance2(g.x, g.y, old.x, old.y, h.x, h.y) < ARROW.touch ** 2) light(c, v, g, run, false);
-		else if (k?.mode === MODE.hunt && distance(k, g) < ARROW.cloud) light(c, v, g, run, true);
+		else if (g === touched) light(c, v, g, run, false);
+		else if (!touched && contact && distance(contact, g) <= ARROW.touch) light(c, v, g, run, true);
+		else if (!touched && k?.mode === MODE.hunt && distance(k, g) < ARROW.cloud) light(c, v, g, run, true);
 	}
 	const had = v.list.length;
 	v.list = v.list.filter(g => !g.gone);
@@ -62,7 +73,11 @@ export function step(c, old, run) {
 	if (had) v.next = now + ARROW.pause;
 	if (now < v.next) return;
 	v.next = now + .3;
-	if (crowd(room, h, ARROW.need).some(e => open(room, e))) plant(c, v, ahead(c, v, run, ARROW.off, .55), 1);
+	if (!crowd(room, h, ARROW.need).some(e => open(room, e))) return;
+	const angle = heading(v, run), side = v.turn % 2 ? .55 : -.55;
+	plant(c, v, point(h, angle + side, ARROW.off), 1);
+	if (b.stormcallerArrow >= 2) plant(c, v, point(h, angle - side, ARROW.off), 1);
+	if (b.stormcallerArrow >= 3) plant(c, v, point(h, angle, ARROW.off), 1);
 }
 
 export const row = v => v.list.flatMap(g => [round(g.x), round(g.y), round(g.born * 100), round(g.until * 100), round(g.lit * 100), g.step]);

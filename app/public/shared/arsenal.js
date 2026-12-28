@@ -2,7 +2,7 @@
 // never enter this calculation. A hand stays valid while further levels accumulate.
 import { BASE_MAGNET, DASH, HEROES, WEAPONS } from './content.js';
 import { lineOpen, pretty, vitalCards, vitalInfo } from './forge-vitals.js';
-import { EVOLUTION, EVOLUTION_HANDS, FOLLOWUP, RETIRED, evolutionCards, evolutionChoices, retiredCards } from './evolutions.js';
+import { EVOLUTION, EVOLUTION_HANDS, FOLLOWUP, RETIRED, evolutionCards, evolutionChoices, stormGrowth, retiredCards } from './evolutions.js';
 // 1 шаг, 2 шага, 5 шагов.
 const steps = n =>
 	n + (n % 10 === 1 && n % 100 !== 11 ? ' шаг' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? ' шага' : ' шагов');
@@ -409,7 +409,11 @@ const palOf = (b, id) => {
 // Cards with a single rank bring «Заточка» or a rank of their own base. The first card and a new evolution come alone.
 const dealt = (b, id) => {
 	const [max, group, , , , , needs] = common[id];
-	if (!Object.keys(b).length || group === EVOLUTION) return [id];
+	if (!Object.keys(b).length) return [id];
+	if (group === EVOLUTION) {
+		if (!stormGrowth[id] || !b[id]) return [id];
+		return b[id] < max ? [id, 'edge'] : [];
+	}
 	if (group === FOLLOWUP || (group === 1 && max === 1)) return [id, 'edge'];
 	if (group === 3 && max === 1) return (b[needs[0]] || 0) < common[needs[0]][0] ? [id, needs[0]] : [id];
 	const pal = palOf(b, id);
@@ -463,7 +467,7 @@ function allowed(b, id, hero = null) {
 // and the random stream stay intact, including on rerolls. `picks` are the taken cards, not the ranks.
 // `turn` is the evolution due in this hand. By default nobody is waiting in the queue.
 function options(hero, picks, seed, rejects = 0, vital = null, displayed = null,
-	turn = vital ? -1 : EVOLUTION_HANDS.indexOf(picks.length + 1), shown = []) {
+	turn = vital ? -1 : EVOLUTION_HANDS.indexOf(picks.length + 1), shown = [], time = 0) {
 	const b = gearOf(bagOf(picks)),
 		n = picks.length;
 	if (!n && !rejects) return origins.slice();
@@ -510,6 +514,15 @@ function options(hero, picks, seed, rejects = 0, vital = null, displayed = null,
 	// Keep the first weapon choice and one «Доработка» even for heroes who always skip survival.
 	if (vital) out[base(out[1]) ? 2 : 1] = vital;
 	else for (const [i, id] of evolutionChoices(hero, picks, b, seed, turn, rejects).entries()) out[i + 1] = id;
+	// Один из двух обычных вариантов остаётся рядом даже с Перевязкой.
+	if (hero === 'stormcaller' && time >= 240 && n % 3 !== 2) {
+		const slot = out.findLastIndex((id, i) => i > 0 && kind(id) < 5);
+		const open = Object.keys(stormGrowth).filter(id => b[id] && b[id] < common[id][0]);
+		const changed = open.filter(id => !previous.includes(id));
+		const unseen = changed.filter(id => !shown.includes(id));
+		const choices = unseen.length ? unseen : changed.length ? changed : open;
+		if (slot > 0 && choices.length) out[slot] = choices[((seed >>> 0) + n - Math.floor(n / 3) + rejects) % choices.length];
+	}
 	// After the introductory hands, no fixed key always means "more damage".
 	for (let i = 2; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
@@ -551,6 +564,8 @@ function cardInfo(hero, b, id, live = null, n = (b[id] || 0) + 1) {
 	let note = bonus[id] || text(hint),
 		title = name,
 		body = text(effect);
+	const growth = stormGrowth[id]?.[n - 2];
+	if (growth) [body, note] = growth;
 	if (id === 'teeth' || id === 'special') [title, body, note] = signatures[hero][id === 'teeth' ? 0 : 1];
 	if (id === 'blast' && hero === 'alchemist') note = 'Первый ожог лужи тоже взрывает метку.';
 	else if (id === 'blast' && b.cord) note = 'Срез шнуром тоже взрывает метку.';
@@ -593,7 +608,7 @@ const ownedInfo = (hero, b, id, picks) => {
 function tactical(hero, b) {
 	const out = [];
 	for (const id of Object.keys(b)) {
-		if (b[id] && evolutionCards[id]) out.push(getName(id, hero) + '. ' + evolutionCards[id][3]);
+		if (b[id] && evolutionCards[id]) out.push(getName(id, hero) + '. ' + (stormGrowth[id]?.[b[id] - 2]?.[0] ?? evolutionCards[id][3]));
 	}
 	if (b.two)
 		out.push('Заведи врагов под струну. За ' + GUARD + ' попаданий получишь щит на один удар, даже из красного круга.');

@@ -80,7 +80,7 @@ test('#693 no card of any hero passes a limit or closes another card on its own'
 				b[k] = (b[k] || 0) + 1;
 				assert.ok(b[k] <= common[k][0], id + ' stays within the limit of ' + k);
 			}
-			if (common[id][1] === EVOLUTION) assert.deepEqual(gain, [id]);
+			if (common[id][1] === EVOLUTION) assert.deepEqual(gain, b[id] > 1 ? [id, 'edge'] : [id]);
 			if (common[id][1] === FOLLOWUP && n) assert.deepEqual(gain, [id, 'edge']);
 		}
 		for (const family of [['cord', 'spring', 'flag'], ['pin', 'blast', 'ice'], ['hammer', 'fly']])

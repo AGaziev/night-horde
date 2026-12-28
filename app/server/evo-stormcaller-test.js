@@ -402,8 +402,8 @@ test('#751 Громовая стрела: lands before her within the screen, wa
 	assert.equal(a.extra()?.[2] || 0, 0);
 });
 
-const stone = (cards, step = 1) => {
-	const a = arena(cards);
+const stone = (cards, step = 1, party) => {
+	const a = arena(cards, party);
 	calm(a);
 	a.foe(-240, 200).speed = 0;
 	a.go(1.1, [1, 0]);
@@ -546,4 +546,104 @@ test('#751 The page draws and names every mix of the three moves, an empty place
 					for (const layer of ['ground', 'front']) for (const prevExtra of [extra, null]) for (const now of [events, []]) draw({ ...base, layer, extra, prevExtra, events: now });
 				}
 	assert.deepEqual([...new Set(pictures)].sort(), Object.keys(sheets).filter(id => id.startsWith('evo_stormcaller_')).sort(), 'and no picture is left unused');
+});
+
+test('#863 Новые звенья: число реальных целей на бегу, в стойке и переброс через просвет', () => {
+	for (const [rank, running, standing] of [[2, 4, 9], [3, 5, 10], [4, 5, 11]]) {
+		const a = arena(Array(rank).fill('stormcallerHold'));
+		calm(a);
+		for (let i = 0; i < standing; i++) {
+			const x = 90 + i * 48 + (i === standing - 1 && rank >= 3 ? 146 : 0);
+			a.foe(x, 0).speed = 0;
+		}
+		a.go(1.8, t => [t % .4 < .2 ? -1 : 1, 0]);
+		assert.equal(a.extra()[1].length - 1, running);
+		a.go(3.4);
+		assert.equal(a.extra()[1].length - 1, standing);
+		assert(a.room.enemies.at(-1).hp < 10000);
+	}
+});
+
+test('#863 Четыре и пять ног тучи делят силу удара по трём целям', () => {
+	const totals = [];
+	for (const rank of [1, 2, 3]) {
+		const a = arena(Array(rank).fill('stormcallerPet'));
+		calm(a);
+		const foes = Array.from({ length: 5 }, (_, i) => a.foe(110, (i - 2) * 38));
+		for (const e of foes) e.speed = 0;
+		a.go(dt);
+		const k = a.h.arsenalState.stormcallerPet;
+		Object.assign(k, { mode: MODE.hunt, x: foes[2].x, y: foes[2].y, n: 5, next: 0 });
+		a.go(dt);
+		const hit = a.seen.find(f => f[2] === FX.strike);
+		assert.equal((hit.length - 6) / 2, rank + 2);
+		assert.equal(foes.filter(e => e.hp < e.maxHp).length, rank + 2);
+		totals.push(foes.reduce((sum, e) => sum + e.maxHp - e.hp, 0));
+	}
+	for (const sum of totals) assert(Math.abs(sum - totals[0]) < 1e-8);
+});
+
+test('#863 В развилке горит только выбранная стрела и только она открывает вторую', () => {
+	for (const rank of [2, 3]) {
+		const { a, reach } = stone([...Array(rank).fill('stormcallerArrow'), 'stormcallerThird']);
+		const v = a.h.arsenalState.stormcallerArrow;
+		assert.equal(a.extra()[2].length, 6 * rank);
+		assert.equal(new Set(v.list.map(s => s.x + ',' + s.y)).size, rank);
+		reach();
+		assert.deepEqual(v.list.map(s => [s.step, !!s.lit]), [[1, true], [2, false]]);
+		a.go(1);
+		assert.equal(a.kinds().filter(k => k === FX.thunder).length, 1);
+	}
+});
+
+test('#863 Удар конца своей жилы зажигает камень, чужой удар и неуязвимость его не зажигают', () => {
+	const { a, g } = stone([...Array(4).fill('stormcallerHold'), 'stormcallerArrow', 'stormcallerThird'], 1, { ally: 'smith' });
+	const far = a.room.enemies[0];
+	far.dead = true;
+	const e = a.foe(g.x - a.h.x, g.y - a.h.y, 'ram');
+	e.speed = 0;
+	e.immuneT = a.room.time + .6;
+	a.go(.5);
+	assert(!g.lit);
+	e.immuneT = 0;
+	a.room.hurtEnemy(e, 10, a.mate);
+	assert(!g.lit);
+	a.go(.7);
+	assert(g.lit);
+	assert.deepEqual(a.h.arsenalState.stormcallerArrow.list.map(q => q.step), [1]);
+});
+
+test('#863 На краю охоты нога попадает в крупное тело, за краем и на неуязвимом боссе контакта нет', () => {
+	const a = arena(Array(3).fill('stormcallerPet'));
+	calm(a);
+	const center = a.foe(100, 0);
+	const large = a.foe(225, 0, 'brute'), outside = a.foe(100, 125, 'brute');
+	large.x += large.r * .5 - 1;
+	outside.y += outside.r * .5 + 1;
+	const immune = a.foe(100, -70, 'ram');
+	immune.immuneT = a.room.time + 10;
+	for (const e of [center, large, outside, immune]) e.speed = 0;
+	a.room.rebuildGrid();
+	a.go(dt);
+	const k = a.h.arsenalState.stormcallerPet;
+	Object.assign(k, { mode: MODE.hunt, x: center.x, y: center.y, n: 6, next: 0, goal: center, left: 3 });
+	a.go(dt);
+	const hit = a.seen.find(f => f[2] === FX.strike);
+	assert.deepEqual(hit.slice(6), [center.x, center.y, large.x, large.y].map(Math.round));
+	assert(large.hp < large.maxHp && center.hp < center.maxHp);
+	assert.equal(outside.hp, outside.maxHp);
+	assert.equal(immune.hp, immune.maxHp);
+});
+
+test('#863 Конец короткой цепи перекидывается через один просвет и продолжает расти за ним', () => {
+	for (const rank of [2, 3, 4]) {
+		const a = arena(Array(rank).fill('stormcallerHold'));
+		calm(a);
+		const pack = [90, 150, 355, 410, 615].map(x => a.foe(x, 0));
+		for (const e of pack) e.speed = 0;
+		a.go(3);
+		const count = rank === 2 ? 2 : 4;
+		assert.deepEqual(a.extra()[1].slice(1), pack.slice(0, count).map(e => e.id));
+		assert.equal(pack[count].hp, pack[count].maxHp);
+	}
 });

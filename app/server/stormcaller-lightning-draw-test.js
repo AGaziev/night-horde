@@ -136,7 +136,8 @@ function checkHeldPositions({ a, b }, targets, deaths, edge, renderer, contacts,
 	}
 }
 
-function firstStep(t, me, { deaths = 0, key = false, edge = false } = {}) {
+function firstStep(t, me, { deaths = 0, key = false, edge = false, growth = false, wall = false, gold = false } = {}) {
+	const count = growth ? 11 : 8;
 	let ms = 0, packet, eventTime, snap;
 	t.mock.method(performance, 'now', () => ms);
 	t.mock.method(Math, 'random', generator(845));
@@ -153,7 +154,7 @@ function firstStep(t, me, { deaths = 0, key = false, edge = false } = {}) {
 			eventTime = msg.tm;
 			packet = wire;
 			assert.equal(JSON.parse(wire).K === 1, key);
-			assert.equal(snap.length, 22);
+			assert.equal(snap.length, 6 + count * 2);
 		}
 		net.receive(wire);
 	}, { smithy: true, forgeItems: true, forgeLevels: true });
@@ -166,12 +167,16 @@ function firstStep(t, me, { deaths = 0, key = false, edge = false } = {}) {
 	}
 	room.spawn = room.addXp = () => {};
 	const hero = room.heroes.get(1);
-	hero.arsenal = gearOf(['teeth', 'special', 'stormcallerHold', 'stormcallerSnap']);
+	hero.arsenal = gearOf(['teeth', 'special', 'stormcallerSnap', ...Array(growth ? 4 : 1).fill('stormcallerHold')]);
+	if (wall) hero.x = 99998;
+	// Радиус снимка общий для группы. Дальний край должен быть за ним у всех.
+	if (edge || wall) for (const h of room.heroes.values()) { h.x = hero.x; h.y = hero.y; }
 	// Седьмой упырь чуть за радиусом снимка, восьмой снова внутри.
 	const positions = edge ? [[220, 0], [366, 0], [511, 0], [656, 0], [801, 0], [946, 0], [1030, 0], [976, 130]]
 		: enemies.map(([, y], i) => [80 + i * 46, y]);
+	if (growth) positions.push(...(edge ? [[930,182],[875,215],[820,246]] : [[450,60],[495,80],[540,40]]));
 	for (const [x, y] of positions) {
-		const foe = room.spawnEnemy('ghoul', [hero], 1, [hero.x + x, hero.y + y]);
+		const foe = room.spawnEnemy('ghoul', [hero], 1, [hero.x + (wall ? -x : x), hero.y + y]);
 		foe.hp = foe.maxHp = 10000;
 		foe.speed = 0;
 	}
@@ -186,12 +191,13 @@ function firstStep(t, me, { deaths = 0, key = false, edge = false } = {}) {
 		if (Math.floor(ms * .03) !== Math.floor((ms - 10) * .03)) {
 			if (ms >= 4800 && !targets) {
 				targets = hero.arsenalState.stormcallerHold.chain;
-				assert.equal(targets.length, 8);
+				assert.equal(targets.length, count);
 				for (const foe of deaths === 1 ? [targets[3]] : targets.slice(0, deaths)) {
 					foe.hp = 1;
 					// Удар придётся чуть дальше последней видимой позиции.
 					foe.y += 12;
 				}
+				if (gold) targets.at(-1).goldUntil = room.time + 1;
 				if (key) room.needKey.add(me);
 			}
 			hero.weapons.get('lightning').t = 100;
@@ -207,9 +213,10 @@ function firstStep(t, me, { deaths = 0, key = false, edge = false } = {}) {
 		const beams = of(images, 'charge');
 		if (age < .06 && age >= -.1) {
 			const gap = edge && age < 0;
-			assert.equal(beams.length, gap ? 6 : 8, 'связи, время относительно обрыва ' + age);
+			if (gap) assert(!game.view.a.eIdx.has(targets[6].id));
+			assert.equal(beams.length, count - (gap ? 2 : 0), 'связи, время относительно обрыва ' + age);
 			const contacts = of(images, 'contact');
-			assert.equal(contacts.length, gap ? 7 : 8);
+			assert.equal(contacts.length, count - (gap ? 1 : 0));
 			if (age < 0) {
 				heldFrames++;
 				if (game.view.b.tm === eventTime) {
@@ -218,6 +225,12 @@ function firstStep(t, me, { deaths = 0, key = false, edge = false } = {}) {
 				assert(beams.every(b => b.frame === (me === 1 ? 2 : 4)));
 			} else {
 				if (flashFrames++ === 0) {
+					if (wall) assert.equal(snap[3], 100000);
+					if (gold) {
+						const packet = game.snaps.find(s => s.tm === eventTime);
+						const index = packet.eIdx.get(targets.at(-1).id);
+						assert(packet.e[index + 5] & ST.gold);
+					}
 					let fromX = snap[3] + 16;
 					for (const [i, contact] of contacts.entries()) {
 						const x = snap[6 + 2 * i], y = snap[7 + 2 * i] - 8;
@@ -250,6 +263,15 @@ for (const me of [1, 8]) {
 }
 
 test('Удержание у края снимков оставляет разрыв на месте седьмой цели', t => firstStep(t, 1, { edge: true }));
+
+for (const me of [1, 8]) for (const key of [false, true]) {
+	test(`#863 Обрыв одиннадцати звеньев, камера ${me}, ${key ? 'ключ' : 'дельта'}`,
+		t => firstStep(t, me, { growth: true, key, deaths: key ? 11 : 1 }));
+}
+test('#863 Последняя цель стала статуей, героиня дошла до границы между снимками',
+	t => firstStep(t, 1, { growth: true, gold: true, wall: true, deaths: 1 }));
+test('#863 Одно из одиннадцати звеньев за краем снимка напарника',
+	t => firstStep(t, 2, { growth: true, edge: true }));
 
 // Запись комнаты на часах сервера. Граница «Обрыва» ровно 50 с на обеих камерах.
 function lethalFrames(t, me, kills, key, { edge = false, allyKill = false } = {}) {

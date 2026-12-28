@@ -146,12 +146,19 @@ function hunt(c, k, dt) {
 		return;
 	}
 	const feet = [];
-	for (const e of list) if (feet.length < HUNT.bodies && feet.every(o => distance(o, e) > 26)) feet.push(e);
-	tell(c, FX.strike, k.x, k.y, k.n, ...feet.flatMap(e => [e.x, e.y]));
+	const cap = HUNT.bodies + c.b.stormcallerPet - 1;
+	for (const e of list) {
+		if (feet.every(o => distance(o, e) > 26)) feet.push(e);
+		if (feet.length === cap) break;
+	}
+	const power = HUNT.power * Math.min(1, HUNT.bodies / feet.length);
+	const contacts = [];
 	for (const e of feet) {
-		hurt(c, e, HUNT.power, 'stormcallerPet');
+		const { x, y } = e;
+		if (hurt(c, e, power, 'stormcallerPet') > 0) contacts.push(x, y);
 		if (!e.dead) room.slowEnemy(e, .3, .4, h);
 	}
+	if (contacts.length) tell(c, FX.strike, k.x, k.y, k.n, ...contacts);
 	k.next = now + HUNT.pace;
 	k.idle = now + HUNT.idle;
 	k.left--;
