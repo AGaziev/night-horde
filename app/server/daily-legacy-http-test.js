@@ -268,3 +268,22 @@ test('#729: после обрыва SSE вкладка принимает ком
 	await current.send({ t: 'ping', c: 2 });
 	assert.equal((await current.until(m => m.t === 'pong')).c, 2);
 });
+
+test('Предметы за босса: вкладка 65 возвращается в начатый бой после обрыва', { timeout: 20000 }, async t => {
+	const {url, connection} = await openServer(t);
+	const {sid} = await (await fetch(url + '/api/session')).json();
+	const current = await connection(sid, PROTO);
+	await current.until(m => m.t === 'welcome');
+	current.send({ t:'create', hero:'ranger' });
+	await current.until(m => m.t === 'lobby');
+	current.send({ t:'start' });
+	await current.until(m => m.t === 'start' && m.forgeLevels);
+	current.close();
+	await current.closed;
+	const previous = await connection(sid, 65);
+	assert.equal((await previous.until(m => m.t === 'welcome')).v, 65);
+	await previous.until(m => m.t === 'start');
+	await previous.until(m => m.t === 's');
+	previous.send({ t:'quit' });
+	await previous.until(m => m.t === 'lobby');
+});

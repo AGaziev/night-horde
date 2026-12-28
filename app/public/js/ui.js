@@ -2117,7 +2117,7 @@ export class UI {
 		// #42: the duel phase goes with his name (the line above stays short on a phone).
 		// #290: the phase is a part of its own: a narrow bar shortens the name, never the phase.
 		if (boss && boss[2] !== undefined) {
-			const phase = duel && fin.duel ? `\u00a0· фаза ${fin.duel}` : '';
+			const phase = boss[3] ? ' · Скоро его заберёт Владыка' : duel && fin.duel ? `\u00a0· фаза ${fin.duel}` : '';
 			this.set('hud-boss-title', 'text', ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс');
 			this.set('hud-boss-phase', 'text', phase);
 			this.set('hud-boss-phase', 'hidden', !phase);

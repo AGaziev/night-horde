@@ -1,3 +1,4 @@
+import { holdsBossSeat, mayResumeBossRun } from './boss-items.js';
 import { startVoices } from './voice-service.js';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -271,6 +272,7 @@ function scheduleRemoval(s, ms) {
 	clearTimeout(s.timer);
 	s.timer = setTimeout(() => {
 		if (s.conn) return;
+		if (holdsBossSeat(hub.players.get(s.pid)?.room, s.pid)) return scheduleRemoval(s, PLAY_GRACE_MS);
 		sessions.delete(s.sid);
 		byPid.delete(s.pid);
 		if (s.uid) store.release(s.uid);
@@ -300,7 +302,8 @@ function attach(s, conn, url) {
 	const proto = protoOf(url);
 	const p = hub.players.get(s.pid);
 	conn.living = url.searchParams.get('living') === LIVING_PROTOCOL && proto === PROTO;
-	if ((p?.room?.isLiving && !conn.living) || (proto !== PROTO && (p?.room?.isHorde || p?.room?.smithyClock || p?.room?.requiresGuardProtocol()))) {
+	const resumeBoss = !s.conn && mayResumeBossRun(p?.room, proto);
+	if ((p?.room?.isLiving && !conn.living) || (proto !== PROTO && !resumeBoss && (p?.room?.isHorde || p?.room?.smithyClock || p?.room?.requiresGuardProtocol()))) {
 		// An incompatible reconnect must not take over a compatible session or receive unsupported battle state.
 		conn.send(JSON.stringify({ t: 'welcome', v: PROTO, pid: s.pid, name: p.name, room: p.room.code }), false);
 		conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
@@ -327,7 +330,7 @@ function attach(s, conn, url) {
 	hub.welcome(s.pid);
 	conn.send(progressJson(progressMsg(store, s.uid ? store.record(s.uid) : null), proto), false);
 	if (proto === PROTO) for (const msg of s.bundleQueue ?? []) conn.send(JSON.stringify(msg), false);
-	if (proto !== PROTO) conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
+	if (proto !== PROTO && !resumeBoss) conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
 }
 
 function detach(s, conn) {

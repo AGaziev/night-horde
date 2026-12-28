@@ -1,3 +1,4 @@
+import { canBorrow, payDash } from './boss-items.js';
 import { DASH, clipDash, dashBounds, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_ARENA } from '../public/shared/horde-content.js';
@@ -17,7 +18,7 @@ export function dashRefusal(room, h) {
 	if (h.st !== 0) return 'down';
 	if (h.trap) return 'trap'; // #208: no dash out of «Капкан»
 	if (h.dash) return 'dashing';
-	if (room.time < (h.dashReadyAt ?? 0)) return 'cooldown';
+	if (room.time < (h.dashReadyAt ?? 0) && !canBorrow(room, h)) return 'cooldown';
 	return null;
 }
 
@@ -48,12 +49,16 @@ export function requestDash(room, pid, msg) {
 	h.dash = { x: x / len, y: y / len, left: DASH.duration };
 	// «Огненный рывок» (#231) shortens the owner's cooldown; the client needs it to time the dash end.
 	h.dashCooldown = room.dashCooldown?.(h) ?? DASH.cooldown;
-	h.dashReadyAt = room.time + h.dashCooldown;
-	room.onDashStart?.(h);
+	const borrowed = room.time < (h.dashReadyAt ?? 0);
+	h.borrowedDashAt = borrowed ? room.time : null;
+	if (borrowed) payDash(room, h);
+	else h.dashReadyAt = room.time + h.dashCooldown;
+	if (h.bossItems) h.bossItems.nextDash = room.time + .35;
+	room.onDashStart?.(h, borrowed);
 	h.fx = h.mvx = h.dash.x;
 	h.fy = h.mvy = h.dash.y;
 	h.movedT = room.time;
-	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx: h.dash.x, dy: h.dash.y, readyAt: h.dashReadyAt, cooldown: h.dashCooldown });
+	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx: h.dash.x, dy: h.dash.y, readyAt: h.dashReadyAt, cooldown: h.dashCooldown, ...(borrowed ? { borrowedAt: room.time } : {}) });
 }
 
 export function stepMobility(room, dt) {
@@ -122,4 +127,4 @@ export function dashContactTime(h, sx, sy, ex, ey, dt, radius, from = 0, to = dt
 	return null;
 }
 
-export const mobilitySnapshot = room => [...room.heroes.values()].map(h => [h.pid, h.moveEpoch ?? 0, h.dashReadyAt ?? 0, h.dash?.left ?? 0, h.dashCooldown ?? DASH.cooldown]);
+export const mobilitySnapshot = room => [...room.heroes.values()].map(h => [h.pid, h.moveEpoch ?? 0, h.dashReadyAt ?? 0, h.dash?.left ?? 0, h.dashCooldown ?? DASH.cooldown, ...(h.borrowedDashAt != null ? [h.borrowedDashAt] : [])]);

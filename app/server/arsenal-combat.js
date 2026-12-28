@@ -99,6 +99,10 @@ function build(room, h, source, scale = 1) {
 	return { room, h, id, s, b, k, src, area, power, base: k.power * factor };
 }
 const passive = (room, h) => build(room, h, room.srcOf(h.startWeapon));
+export function nativeItemStrike(room, h) {
+	const { power, src } = passive(room, h);
+	return { power, src: { raw: true, weapon: 'ward', tags: [], bossItem: true, smithy: src.smithy } };
+}
 const side = (a, p, e) => (p.x - a.x) * (e.y - a.y) - (p.y - a.y) * (e.x - a.x);
 const along = (a, p, e) =>
 	((e.x - a.x) * (p.x - a.x) + (e.y - a.y) * (p.y - a.y)) / Math.max(0.0001, (p.x - a.x) ** 2 + (p.y - a.y) ** 2);

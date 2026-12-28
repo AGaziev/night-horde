@@ -1,3 +1,4 @@
+import { BOSS_ITEMS } from '../public/shared/boss-items.js';
 import { CARDS, arsenal } from '../public/shared/living.js';
 import { ROUTES } from '../public/shared/living-routes.js';
 import { WANDERERS, HUNTS } from '../public/shared/living-encounters.js';
@@ -606,6 +607,7 @@ export class RunLog {
 				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? [], p.net), deaths: p.deaths, drops: p.drops ?? [],
 				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				...(h.smithy ? { smithyRewards: h.smithyRewards, smithyKills: h.smithyKills } : {}),
+				...(h.bossItems?.log.length ? { bossItems: h.bossItems.log } : {}),
 				...(h.vitals ? { vitals: { shown: { ...h.vitals.shown }, bandage: h.vitals.healed } } : {}), // #677 offered against taken
 				build: {
 					...(h.smithy ? { smithy: smithyBuild(h.smithy) } : {}),
@@ -770,6 +772,7 @@ function resultsCard(log, heroes, telemetry) {
 			pid: t.pid ?? i + 1, name: t.name, hero: t.hero, heroName: t.heroName ?? HEROES[t.hero]?.name ?? t.hero,
 			level: t.level, kills: t.kills, dmg: t.dmg, maxHp: t.maxHp, verb: t.verb?.line ?? null, // #232
 			...(t.build?.smithy ? { smithy: t.build.smithy } : {}),
+			...(t.bossItems ? { bossItems: t.bossItems.map(([, id]) => [BOSS_ITEMS[id].cell, BOSS_ITEMS[id].name]) } : {}),
 			weapons: (t.dmgBy ?? []).slice(0, 8).map((d) => [d.name, d.dmg, d.pct]),
 			// #151: items carried at the end (taken ones, a spent totem too) with the active item's uses: [icon, name, uses].
 			items: (t.build?.relics ?? []).map((id) => [RELICS[id]?.icon ?? '', RELICS[id]?.name ?? id, t.uses?.[id] ?? 0]),
