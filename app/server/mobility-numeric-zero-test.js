@@ -22,9 +22,9 @@ for(const[sx,sy]of[[26,15],[35,20]])test(`actual Input/Game direction at a round
  if(sx===35)assert.equal(Math.hypot(h.x,h.y),435,'boundary without a fresh clipDash projection');
  else assert.ok(Math.hypot(h.x,h.y)>=435,'the other input exercises a fresh clipDash projection');
  const g=new Game({send:m=>{sent.push(m);r.handle(1,m)}});g.me=1;g.begin(r.startMsg());assert.equal(g.requestDash(input),true);
- assert.equal(sent[0].t,'dash');assert.equal(sent[0].x,dx);assert.equal(sent[0].y,dy);assert.ok(h.dash);
+ assert.equal(sent[0].t,'dash');assert.equal(sent[0].x,dx);assert.equal(sent[0].y,dy);assert.equal(h.dash, null);
  stepMobility(r,dt);assert.equal(hasActualDash(h),false,JSON.stringify(h.dashPath));
- assert.equal(h.dashPath.moveX,0);assert.equal(h.dashPath.moveY,0);assert.equal(h.dashPath.duration,0);
+ assert.equal(h.dashPath,null);
 });
 for(const gap of[1e-10,1e-6,2])test(`real interior partial movement is preserved, gap${gap}`,()=>{
  const start=435-gap,p=clipDash(start,0,1,0,dt,{cx:0,cy:0,r:435});
@@ -70,7 +70,7 @@ for(const hp of[10,100])test(`rounded 30-degree blocked dash preserves ordinary 
  const ordinary=scene(false),blocked=scene(true);
  assert.equal(ordinary.hp,hp);assert.ok(ordinary.distance>28,'native shrink leaves body outside contact');
  assert.equal(blocked.hp,ordinary.hp,JSON.stringify(blocked));assert.equal(blocked.st,0);
- assert.equal(blocked.path.duration,0);assert.equal(blocked.path.moveX,0);assert.equal(blocked.path.moveY,0);
+ assert.equal(blocked.path,null);
 });
 
 for(const distance of[24,40])test(`real ${distance}-unit dash retains its early body contact`,()=>{

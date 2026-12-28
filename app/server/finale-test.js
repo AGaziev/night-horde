@@ -78,7 +78,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v104.1');
+assert.equal(GAME_VERSION, 'v105');
 assert.equal(PROTO, 74); // Текущая версия формата снимков.
 
 // --- 1. schedule ---

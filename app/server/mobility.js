@@ -1,4 +1,4 @@
-import { DASH, clipDash, dashBounds, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
+import { DASH, DASH_MOVES, clipDash, dashBounds, freeRingDashTime, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_ARENA } from '../public/shared/horde-content.js';
 import { contactInterval } from '../public/shared/contact-time.js';
@@ -45,21 +45,35 @@ export function requestDash(room, pid, msg) {
 	const x = valid ? msg.x : h.mvx ?? h.fx, y = valid ? msg.y : h.mvy ?? h.fy;
 	const len = Math.hypot(x, y) || 1;
 	h.moveEpoch = (h.moveEpoch ?? 0) + 1;
-	h.dash = { x: x / len, y: y / len, left: DASH.duration };
+	const dx = x / len, dy = y / len;
 	// «Огненный рывок» (#231) shortens the owner's cooldown; the client needs it to time the dash end.
+	const freeTime = freeRingDashTime(h.x, h.y, dx, dy, finaleRing(room), PLAYER_RADIUS);
+	const left = freeTime ?? DASH.duration;
+	h.dash = left > 0 ? { x: dx, y: dy, left } : null;
 	const ordinary = room.dashCooldown?.(h) ?? DASH.cooldown;
 	const boots = h.findHand?.kind === 'boots' && h.findHand.until > room.time;
-	h.dashCooldown = boots ? .35 : ordinary;
+	h.dashCooldown = freeTime !== null ? 0 : boots ? .35 : ordinary;
 	h.dashReadyAt = room.time + h.dashCooldown;
-	const technique = !h.findProcAt || room.time + 1e-8 >= h.findProcAt;
+	// Boots repeat the movement only: the dash technique keeps its ordinary pace.
+	const technique = freeTime === null && (!h.findProcAt || room.time + 1e-8 >= h.findProcAt);
 	if (technique) {
 		room.onDashStart?.(h);
 		h.findProcAt = boots ? room.time + ordinary : 0;
 	}
-	h.fx = h.mvx = h.dash.x;
-	h.fy = h.mvy = h.dash.y;
-	h.movedT = room.time;
-	room.send(pid, { t: 'dash', ...identity, ok: true, ...(!technique ? { technique: false } : {}), serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx: h.dash.x, dy: h.dash.y, readyAt: h.dashReadyAt, cooldown: h.dashCooldown });
+	h.fx = h.mvx = dx;
+	h.fy = h.mvy = dy;
+	if (h.dash) h.movedT = room.time;
+	room.send(pid, { t: 'dash', ...identity, ok: true, ...(freeTime === null && !technique ? { technique: false } : {}), serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx, dy, readyAt: h.dashReadyAt, cooldown: h.dashCooldown });
+}
+
+export function takeDashMove(room, h) {
+	if (room.time < (h.dashMoveReadyAt ?? 0)) return false;
+	h.dashMoveReadyAt = room.time + DASH_MOVES[h.hero].cooldown;
+	return true;
+}
+
+function finaleRing(room) {
+	return room.fin ? { cx: room.fin.cx, cy: room.fin.cy, r: Math.max(0, room.fin.r - PLAYER_RADIUS) } : null;
 }
 
 export function stepMobility(room, dt) {
@@ -68,7 +82,7 @@ export function stepMobility(room, dt) {
 		if (!h.dash) continue;
 		if (h.st !== 0 || h.offline) { h.dash = null; continue; }
 		const d = h.dash, time = Math.min(dt, d.left);
-		const ring = room.fin ? { cx: room.fin.cx, cy: room.fin.cy, r: Math.max(0, room.fin.r - PLAYER_RADIUS) } : null;
+		const ring = finaleRing(room);
 		const travel = clipDash(h.x, h.y, d.x, d.y, time, ring, dashBounds(room.isHorde ? HORDE_ARENA : null, PLAYER_RADIUS));
 		const moveX = travel.x-travel.startX, moveY = travel.y-travel.startY, stationary = moveX===0 && moveY===0;
 		h.dashPath = { x: travel.startX, y: travel.startY, duration: travel.duration, moveX, moveY,
@@ -128,4 +142,9 @@ export function dashContactTime(h, sx, sy, ex, ey, dt, radius, from = 0, to = dt
 	return null;
 }
 
-export const mobilitySnapshot = room => [...room.heroes.values()].map(h => [h.pid, h.moveEpoch ?? 0, h.dashReadyAt ?? 0, h.dash?.left ?? 0, h.dashCooldown ?? DASH.cooldown]);
+export const mobilitySnapshot = room => [...room.heroes.values()].map(h => {
+	const row = [h.pid, h.moveEpoch ?? 0, h.dashReadyAt ?? 0, h.dash?.left ?? 0, h.dashCooldown ?? room.dashCooldown?.(h) ?? DASH.cooldown];
+	const move = DASH_MOVES[h.hero];
+	if (move && h.arsenal?.[move.card]) row.push(h.dashMoveReadyAt ?? 0);
+	return row;
+});

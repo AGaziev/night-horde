@@ -18,7 +18,7 @@ for (const mode of ['night', 'lunch']) for (const n of [1, 2, 4, 8]) {
 	action(r, 1, { x: 3, y: 4 });
 	assert.equal(sent.at(-1).m.ok, true);
 	assert.equal(h.iframes, 0, 'dash provides no protection');
-	assert.equal(h.dashReadyAt, 12);
+	assert.equal(h.dashReadyAt, 2.8);
 	for (let i = 0; i < 5; i++) { r.time += 1 / 30; stepMobility(r, 1 / 30); }
 	assert.ok(Math.abs(Math.hypot(h.x, h.y) - DASH.distance) < 1e-6);
 	assert.equal(h.dash, null);
@@ -26,7 +26,7 @@ for (const mode of ['night', 'lunch']) for (const n of [1, 2, 4, 8]) {
 	r.onPos(1, { x: 0, y: 0 }); assert.equal(h.x, x, 'pre-dash position packets rejected');
 	r.onPos(1, { x: x + 1, y: h.y, epoch: 1 }); assert.equal(h.x, x + 1);
 	action(r, 1, { x: 1, y: 0 }); assert.equal(sent.at(-1).m.ok, false);
-	r.time = 12; action(r, 1, { x: 1, y: 0 }); assert.equal(sent.at(-1).m.ok, true);
+	r.time = 2.8; action(r, 1, { x: 1, y: 0 }); assert.equal(sent.at(-1).m.ok, true);
 }
 {
 	const { r, h, sent } = setup();
@@ -92,4 +92,80 @@ console.log('Mobility: bounded travel, authority, cooldown, pause, packet epochs
  const before = h.moveEpoch;
  r.resync(1);
  assert.equal(h.moveEpoch, before, 'reconnect preserves the server-owned dash epoch');
+}
+
+{
+	const { r, h, sent } = setup();
+	r.fin = { cx: 0, cy: 0, r: 440 };
+	const wall = r.fin.r - PLAYER_RADIUS;
+	const starts = [];
+	r.onDashStart = () => starts.push(r.time);
+	for (const gap of [0, PLAYER_RADIUS, PLAYER_RADIUS + 1]) {
+		h.x = wall - gap;
+		action(r, 1, { x: 1, y: 0 });
+		const charged = gap > PLAYER_RADIUS;
+		assert.equal(sent.at(-1).m.cooldown, charged ? 2.8 : 0);
+		assert.equal(starts.length, charged ? 1 : 0);
+		stepMobility(r, DASH.duration);
+		assert.equal(h.x, wall);
+	}
+	r.time = h.dashReadyAt;
+	h.trap = { until: r.time + 2 };
+	action(r, 1, { x: -1, y: 0 });
+	assert.equal(sent.at(-1).m.ok, false);
+	h.trap = null;
+	action(r, 1, { x: -1, y: 0 });
+	stepMobility(r, DASH.duration);
+	assert.equal(h.x, wall - DASH.distance);
+	assert.equal(starts.length, 2);
+}
+
+// Ближний и дальний шаг упыря. Замедление, корни и толчок действуют и при ускоренной погоне.
+{
+	const { r, h } = setup();
+	const e = r.spawnEnemy('ghoul', [h], 1, [400, 0]);
+	const dt = 1 / 30;
+	const step = x => {
+		e.x = x;
+		r.moveEnemies(dt, [h]);
+		return x - e.x;
+	};
+	const far = step(400), near = step(150);
+	assert.ok(Math.abs(far - e.speed * dt) < 1e-9);
+	assert.ok(Math.abs(near / far - 60 / 78) < 1e-9);
+	e.slow = .35; e.slowT = 2;
+	assert.ok(Math.abs(step(400) - far * .65) < 1e-9);
+	r.root(e, 1, h);
+	assert.equal(step(400), 0);
+	const before = e.x;
+	r.knock(e, 0, 0, 50);
+	assert.equal(e.x, before + 50);
+}
+
+// Та же брешь в толпе и тот же замах щитом. Стоящий герой получает удар, рывок поперёк полосы спасает.
+for (const escape of [false, true]) {
+	const { r, h } = setup();
+	r.spawn = () => {};
+	r.breakAround = () => {};
+	r.events.next = Infinity;
+	h.verb.off = true;
+	h.weapons.clear();
+	const shield = r.spawnEnemy('shield', [h], 1, [-170, 0]);
+	shield.dcd = 0;
+	const hp = h.hp;
+	for (const [x,y] of [[0,-120],[130,-100],[155,50],[-160,125]]) r.spawnEnemy('ghoul', [h], 1, [x,y]);
+	r.rebuildGrid();
+	r.moveEnemies(1 / 30, [h]);
+	const warn = r.fx.find(ev => ev[0] === 'bline');
+	assert.equal(warn.at(-1), 1.2);
+	assert.equal(warn[3] - warn[1], 252);
+	for (let tick = 0; tick < 54; tick++) {
+		if (escape && tick === 28) action(r, 1, { x: 0, y: 1 });
+		r.step(1 / 30);
+	}
+	assert.ok(Math.abs(shield.x - 82) < 1e-8, 'щит останавливается на конце показанной полосы');
+	if (escape) {
+		assert.equal(h.y, DASH.distance);
+		assert.equal(h.hp, hp);
+	} else assert.ok(h.hp < hp);
 }
