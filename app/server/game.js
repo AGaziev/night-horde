@@ -2701,8 +2701,8 @@ export class Room {
 	useSalt(h) {
 		const S = RELIC_SALT;
 		const r = Math.round(S.radius * h.mods.areaMul), dur = S.dur * h.mods.durMul;
-		(this.salts ??= []).push({ x: h.x, y: h.y, r, t: this.time + dur, owner: h });
-		this.fx.push(['salt', Math.round(h.x), Math.round(h.y), r, round3(dur)]);
+		(this.salts ??= []).push({ x: h.x, y: h.y, r, t: this.time + dur, owner: h, touches: new Map() });
+		this.fx.push(['salt', Math.round(h.x), Math.round(h.y), r, dur, this.time]);
 		return true;
 	}
 
@@ -2720,6 +2720,7 @@ export class Room {
 		if (!this.salts?.length) return;
 		this.salts = this.salts.filter((c) => c.t > this.time);
 		for (const c of this.salts) {
+			let sparks = 0;
 			for (const e of this.enemies) {
 				if (e.dead) continue;
 				const dx = e.x - c.x, dy = e.y - c.y, edge = c.r + (e.r ?? 0);
@@ -2731,6 +2732,14 @@ export class Room {
 				const d = Math.hypot(dx, dy) || 1;
 				e.x = c.x + (dx / d) * edge;
 				e.y = c.y + (dy / d) * edge;
+				if (!dx && !dy) continue;
+				const last = c.touches.get(e.id) ?? -Infinity;
+				c.touches.set(e.id, this.time);
+				// Одно касание при непрерывном напоре. Точка лежит на соли, у края тела.
+				if (this.time - last > 0.2 && sparks < 3) {
+					this.fx.push(['saltTouch', Math.round(c.x + dx / d * c.r), Math.round(c.y + dy / d * c.r), this.time, c.t]);
+					sparks++;
+				}
 			}
 		}
 	}
