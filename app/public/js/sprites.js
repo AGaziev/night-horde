@@ -222,7 +222,7 @@ export class Sprites {
 		const frames = Math.max(1, m.frames | 0);
 		// Silhouettes are drawn with clean cell edges; only atlas sheets carry slicing slivers.
 		// #181: pre-checked clear margins, radial strips never face left. Avoid a 26 MiB mirror pair.
-		const radial = id === 'evolution_earth' || id.startsWith('blade_') || id.startsWith('evo_smith_ring') || id === 'item_smoke' || id === 'item_horn' || id === 'salt_ring' || id === 'ember_ground';
+		const radial = id.startsWith('evolution_') || id.startsWith('blade_') || id.startsWith('evo_smith_ring') || id === 'item_smoke' || id === 'item_horn' || id === 'salt_ring' || id === 'ember_ground';
 		const clean = !radial && frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
 		// У одиночной позы с маской весь рисунок помещается в единственном кадре.
 		const poses = mask ? Math.max(1, frames - 1) : frames;
@@ -275,10 +275,12 @@ export class Sprites {
 		const ox = ctx2d(out);
 		ox.drawImage(s.img, 0, 0);
 		ox.drawImage(layer, 0, 0);
-		t = { ...s, img: out, flip: mirror(out, s.cw, s.ch, s.frames) };
+		// Анфас один для обоих направлений. Восемь цветов не требуют восьми зеркальных копий.
+		const front = id === 'evolution_heroes';
+		t = { ...s, img: out, flip: front ? out : mirror(out, s.cw, s.ch, s.frames) };
 		this.tints.set(key, t);
-		bitmap(t.img).then((b) => { t.img = b; });
-		bitmap(t.flip).then((b) => { t.flip = b; });
+		bitmap(out).then((b) => { t.img = b; if (front) t.flip = b; });
+		if (!front) bitmap(t.flip).then((b) => { t.flip = b; });
 		return t;
 	}
 

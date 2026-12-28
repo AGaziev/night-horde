@@ -20,7 +20,7 @@ const saltPreview = typeof Image === 'function' ? Object.assign(new Image(), {
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
 import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE, GEM_EMERGE_TIME } from './game.js';
 import { drawRamSpear, drawRamTurf, ramPose } from './evo-spearmaiden.js';
-import { drawEvolutionLanding, drawFlightLight, flightAt, flightHeight, stamp } from './evo-sprites.js';
+import { airPose, drawEvolutionLanding, drawEyeFlares, drawFlightPlume, flightAt, flightMotion, stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
 import { bendBellGrass } from './evo-herald.js';
@@ -155,8 +155,9 @@ const ARROW_STEP = 2; // px between the spots tried along the edges (the gaps in
 const ARROW_SKEW = 1.35; // rad: a moved pointer stays within this of the target's bearing from the screen centre
 const TUG_SIZES = [44, 34, 26]; // px: the glyph shrinks only when the HUD leaves no room for a bigger one
 const MM_RANGE = 1600; // world units from the hero to the minimap rim
-const AIR_POSE = { knight: [0, 64, 30], witch: [1, 62, 33], ranger: [2, 67, 29], herald: [3, 63, 26],
-	smith: [4, 65, 26], stormcaller: [5, 68, 29], alchemist: [6, 62, 29], spearmaiden: [7, 63, 35] };
+// Видимый глаз во втором кадре обычного листа, пока лист полёта недоступен.
+const PROFILE_EYE = { knight: [63, 29], witch: [57, 36], ranger: [63, 29], herald: [53, 23],
+	smith: [62, 16], stormcaller: [66, 25], alchemist: [58, 33], spearmaiden: [65, 33] };
 const HERO_FOOT = 14 * 0.95;
 const ENTRANCE_HERO_ZOOM = 0.78;
 const SIGN_SCALE = 0.7; // the board over a fallen hero is bigger than life: it is read from across the fight
@@ -4739,22 +4740,41 @@ export class Renderer {
 
 	drawEvolutionLights(ctx, game) {
 		const { view } = game;
-		for (const [pid, start, end] of view.b.flights) {
+		for (const flight of view.b.flights) {
+			const [pid, start, end] = flight;
 			if (view.tm < start || (end !== null && view.tm >= end)) continue;
-			const row = view.b.pMap.get(pid);
-			const pos = row && game.playerPos(pid, this.tmp);
+			const pos = view.b.pMap.has(pid) && game.playerPos(pid, this.tmp);
 			if (!pos) continue;
-			const { x, y } = pos, age = view.tm - start, lift = flightHeight(age);
-			if (!this.visible(x, y) && !this.visible(x, y - lift)) continue;
-			const prev = view.a.pMap.get(pid) ?? row;
-			const fx = pid === game.me ? game.local.fx : prev[P.fx] + (row[P.fx] - prev[P.fx]) * view.t;
-			const side = fx < -.2 ? -1 : 1;
-			const [, eyeX, eyeY] = AIR_POSE[game.meta(pid).hero];
+			const { x, y } = pos, motion = flightMotion(view, flight);
+			if (!this.visible(x, y) && !this.visible(x, y - motion.lift)) continue;
 			const enlarged = this.lordFrame && pid === game.me;
 			if (enlarged) this.scaleAt(ctx, x, y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
-			drawFlightLight(ctx, this.sprites, x, y, lift, age, x + side * (eyeX - 48) * ART,
-				y - lift + HERO_FOOT + (eyeY - 90) * ART, side);
+			drawFlightPlume(ctx, this.sprites, x, y, motion);
 			if (enlarged) ctx.restore();
+		}
+	}
+
+	drawAirHero(ctx, x, y, meta, sprite, motion, now, me, pid) {
+		const { age, amount, lift } = motion;
+		const air = this.sprites.tinted?.('evolution_heroes', meta.color);
+		const foot = y + HERO_FOOT - lift;
+		if (air) {
+			const pose = airPose(meta.hero, age);
+			// Клетка крупнее обычной в полтора раза. На вершине обе рисуются в родном масштабе ART.
+			const size = (2 + amount) / 3;
+			const scale = ART * size;
+			this.drawHeroSprite(ctx, air, x, y, meta.color, 0, 1, now, me, false, pid, meta, false, pose.frame, lift, size);
+			drawEyeFlares(ctx, this.sprites, x + (pose.left - air.ax) * scale, x + (pose.right - air.ax) * scale,
+				foot + (pose.eyeY - air.ay) * scale, motion);
+		} else if (sprite) {
+			const size = 1 + .5 * amount, scale = ART * size * 14 / (sprite.body || 14);
+			this.drawHeroSprite(ctx, sprite, x, y, meta.color, 1, 0, now, me, false, pid, meta, false, 1, lift, size);
+			const [eyeX, eyeY] = PROFILE_EYE[meta.hero];
+			const eye = x + (eyeX - sprite.ax) * scale;
+			drawEyeFlares(ctx, this.sprites, eye - 3 * scale, eye + 2 * scale, foot + (eyeY - sprite.ay) * scale, motion);
+		} else {
+			drawHero(ctx, x, y - lift, meta.hero, meta.color, 0, 1, now, me);
+			drawEyeFlares(ctx, this.sprites, x - 3, x + 3, y - lift - 3 + .8 * Math.sin(now * 8), motion);
 		}
 	}
 
@@ -4786,7 +4806,8 @@ export class Renderer {
 			if (!pos) continue;
 			const x = pos.x, y = pos.y;
 			const flight = flightAt(game.view, pid);
-			const lift = flight ? flightHeight(game.view.tm - flight[1]) : 0;
+			const motion = flight && flightMotion(game.view, flight);
+			const lift = motion?.lift ?? 0;
 			if (!this.visible(x, y) && !(flight && this.visible(x, y - lift))) continue;
 			// At the entrance the local hero has a separate, enlarged pass. A fall
 			// at their feet paints after that hero, still at the original world scale.
@@ -4820,10 +4841,7 @@ export class Renderer {
 				const look = this.heroSkins?.size ? this.heroSkins.get(pid) : null;
 				if (ram) drawRamSpear(ctx, this, game, ram, x, y, me);
 				if (flight) {
-					const airborne = this.sprites.tinted?.('evolution_heroes', meta.color);
-					const [frame] = AIR_POSE[meta.hero];
-					if (airborne || sprite) this.drawHeroSprite(ctx, airborne || sprite, x, y, meta.color, ux, uy, now, me, false, pid, meta, false, airborne ? frame : 1, lift);
-					else drawHero(ctx, x, y - lift, meta.hero, meta.color, ux, uy, now, me);
+					this.drawAirHero(ctx, x, y, meta, sprite, motion, now, me, pid);
 				} else if (pose) {
 					const frame = game.view.tm - ram.start > .18 ? 1 : 0;
 					this.drawHeroSprite(ctx, pose, x, y, meta.color, ux, uy, now, me, moving, pid, meta, false, frame);
@@ -4865,8 +4883,8 @@ export class Renderer {
 			// Keep the normal height. Leave the halo point clear, with the name beside it.
 			const look = down ? null : this.heroSkins?.get(pid); // #687 above a grown or flying hero
 			let ny = sprite && !down ? y - 40 - (look?.name ?? 53 * Math.max(0, (look?.scale ?? 1) - 1)) : y - (down && this.sprites.get('down_sign') ? NAME_FALLEN : 34);
-			ny -= lift;
-			if (look?.nameBelow && !flight) ny = y + (me && this.signs?.cap ? 58 : 44); // Под полосами и ячейками Пружины.
+			if (flight) ny = y + HERO_FOOT - lift - (2 + motion.amount) / 3 * 135 * ART - 8;
+			else if (look?.nameBelow) ny = y + (me && this.signs?.cap ? 58 : 44); // Под полосами и ячейками Пружины.
 			else if (!down && fallen.length) {
 				for (const other of fallen) {
 					const p = game.playerPos(other[P.pid], this.tmp);
@@ -5017,7 +5035,7 @@ export class Renderer {
 		}
 	}
 
-	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true, frame = null, lift = 0) {
+	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true, frame = null, lift = 0, size = 1) {
 		const r = 14;
 		ctx.fillStyle = 'rgba(0,0,0,0.38)';
 		ctx.beginPath();
@@ -5051,7 +5069,7 @@ export class Renderer {
 			ctx.fill();
 			ctx.globalAlpha = alpha;
 		}
-		const k = frame ?? (moving ? walkFrame(s, now, pid) : 0), scale = ART * r / (s.body || r);
+		const k = frame ?? (moving ? walkFrame(s, now, pid) : 0), scale = ART * size * r / (s.body || r);
 		if (me && this.arrowBox) {
 			const left = x - (ux < -0.2 ? s.cw - s.ax : s.ax) * scale, top = y + HERO_FOOT - s.ay * scale;
 			this.protectHero(ctx, left, top, left + s.cw * scale, top + s.ch * scale);

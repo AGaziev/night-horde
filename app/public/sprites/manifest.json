@@ -4302,16 +4302,10 @@
   },
   "evolution_eyes": {
     "file": "evolution_eyes.png",
-    "cell": [
-      160,
-      30
-    ],
-    "frames": 1,
+    "cell": [144, 48],
+    "frames": 2,
     "fps": 0,
-    "anchor": [
-      80,
-      15
-    ],
+    "anchor": [2, 24],
     "bodyRadius": 0
   },
   "evolution_lift": {
@@ -4345,10 +4339,15 @@
   "evolution_heroes": {
     "file": "evolution_heroes.png",
     "mask": "evolution_heroes_mask.png",
-    "cell": [96, 96],
-    "frames": 8,
-    "anchor": [48, 90],
+    "cell": [144, 144],
+    "frames": 24,
+    "anchor": [72, 135],
     "bodyRadius": 14,
-    "hatHalo": [[59, 0], [57, 0], [61, 0], [59, 0], [56, 1], [60, 0], [57, 0], [57, 1]]
+    "hatHalo": [
+      [72, 3], [72, 3], [72, 3], [72, 3], [72, 3], [72, 3],
+      [72, 11], [72, 11], [72, 11], [72, 11], [72, 11], [72, 11],
+      [72, 13], [72, 13], [72, 13], [72, 4], [72, 4], [72, 4],
+      [72, 8], [72, 8], [72, 8], [72, 8], [72, 8], [72, 8]
+    ]
   }
 }

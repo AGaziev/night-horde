@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { decodePng } from './test-png.js';
 import { registerHooks } from 'node:module';
 import { Room } from './game.js';
 import { AIRBORNE, LANDING_RADIUS } from './evolution-moment.js';
 import { evolutionCards, evolutionPairs } from '../public/shared/evolutions.js';
 import { HEROES } from '../public/shared/content.js';
-import { drawEvolutionLanding, drawFlightLight, flightHeight } from '../public/js/evo-sprites.js';
+import { airPose, drawEvolutionLanding, drawEyeFlares, drawFlightPlume, flightMotion } from '../public/js/evo-sprites.js';
 import { tickArsenal } from './arsenal-combat.js';
 import { hold } from './evo-puppet.js';
 import { dashRefusal } from './mobility.js';
@@ -201,15 +203,18 @@ test('ключ, дельта, край цели, превращение и ги�
 	assert(!delta.K);
 	const after = game.latest(), i = after.eIdx.get(edge.id);
 	const translations = [];
-	const canvas = { globalAlpha: 1, save() {}, restore() {}, rotate() {}, drawImage() {},
-		translate(x, y) { translations.push([x, y]); } };
+	const canvas = new Proxy({ globalAlpha: 1, translate(x, y) { translations.push([x, y]); } }, {
+		get: (target, key) => target[key] ?? (() => {}),
+	});
 	const renderer = Object.assign(Object.create(Renderer.prototype), { tmp: {}, visible: x => x > 99980,
-		sprites: { get: id => ({ img: id, cw: 64, ch: 64 }) } });
+		heroMotion: new Map(), sprites: { ready: true, get: id => ({ img: id, cw: 64, ch: 64 }),
+			tinted: id => ({ img: id, cw: 144, ch: 144, ax: 72, ay: 135, body: 14 }) } });
 	for (const tm of [60.04, 60.05, 60.1]) {
 		game.view = { a: before, b: after, tm, t: (tm - 60) * 10, et: (tm - 60) * 10 };
 		game.applyEffects();
 		translations.length = 0;
 		renderer.drawEvolutionLights(canvas, game);
+		renderer.drawPlayers(canvas, game, tm);
 		assert.equal(translations.length, tm < 60.05 ? 3 : 0);
 		if (translations.length) assert.equal(translations[0][0], 100000);
 		const p = lerpEnemy(game.view, i, {});
@@ -262,19 +267,108 @@ test('без PNG земли запасной рисунок совпадает �
 
 test('взлёт сохраняет столб и два луча при недоступных листах', () => {
 	const drawn = [];
-	const ctx = { save() {}, restore() {}, rotate() {}, translate() {}, globalAlpha: 1,
+	const origins = [], sides = [];
+	const ctx = { save() {}, restore() {}, rotate() {}, scale(side) { sides.push(side); },
+		translate(x, y) { origins.push([x, y]); }, globalAlpha: 1,
 		drawImage(img, sx, sy, sw, sh, x, y, width, height) { drawn.push({ img, width, height }); } };
 	const available = new Set(['evo_smith_flame', 'evo_stormcaller_spark']);
 	const sprites = { get(id) { return available.has(id) ? { img: id, cw: 64, ch: 64 } : null; } };
-	assert.equal(flightHeight(0), 0);
-	const lift = flightHeight(.4);
-	for (const side of [-1, 1]) {
-		drawn.length = 0;
-		drawFlightLight(ctx, sprites, 30, 40, lift, .4, 36, 40 - lift, side);
-		assert.deepEqual(drawn.map(d => d.img), ['evo_smith_flame', 'evo_stormcaller_spark', 'evo_stormcaller_spark']);
-		assert(drawn[0].height >= lift && lift >= 130);
-		assert(drawn.slice(1).every(d => d.width > 100));
+	const flight = [1, 60, null], a = { tm: 60 };
+	assert.equal(flightMotion({ a, tm: 60 }, flight).lift, 0);
+	const motion = flightMotion({ a, tm: 60.4 }, flight);
+	drawFlightPlume(ctx, sprites, 30, 40, motion);
+	drawEyeFlares(ctx, sprites, 27, 33, 40 - motion.lift, motion);
+	assert.deepEqual(drawn.map(d => d.img), ['evo_smith_flame', 'evo_stormcaller_spark', 'evo_stormcaller_spark']);
+	assert(drawn[0].height >= motion.lift && motion.lift >= 130);
+	assert(drawn.slice(1).every(d => d.width > 100));
+	assert.deepEqual(sides, [-1, 1]);
+	assert.deepEqual(origins.slice(1), [[27, 40 - motion.lift], [33, 40 - motion.lift]]);
+});
+
+test('три кадра ткани на героя, плавный размер и касание земли в момент толчка', () => {
+	const open = [1, 60, null], landed = [1, 60, 65];
+	const sizes = [], sheets = [], eyes = [];
+	const ctx = new Proxy({ translate(x, y) { eyes.push([x, y]); } }, { get: (o, k) => o[k] ?? (() => {}) });
+	const renderer = Object.assign(Object.create(Renderer.prototype), {
+		sprites: { tinted: () => ({ cw: 144, ch: 144, ax: 72, ay: 135 }), get: () => ({ cw: 144, ch: 48 }) },
+		drawHeroSprite(_ctx, sheet, x, y, color, fx, fy, now, me, moving, pid, meta, marker, frame, lift, size) {
+			assert.equal(fx, 0);
+			sizes.push(size); sheets.push(frame);
+		},
+	});
+	const allFrames = new Set();
+	for (const hero of Object.keys(HEROES)) {
+		sheets.length = 0;
+		const pose = airPose(hero, 1);
+		for (const age of [1.05, 1.25, 1.45, 1.65]) {
+			eyes.length = 0;
+			const motion = flightMotion({ a: { tm: 60 }, tm: 60 + age }, open);
+			renderer.drawAirHero(ctx, 200, 300, { hero }, null, motion, age, false, 2);
+			assert.deepEqual(eyes.map(([x]) => x), [pose.left, pose.right].map(x => 200 + (x - 72) * .5));
+			assert.equal(eyes[0][1], 300 + 14 * .95 - motion.lift + (pose.eyeY - 135) * .5);
+			assert.equal(sizes.at(-1), 1);
+		}
+		assert.equal(new Set(sheets).size, 3);
+		for (const frame of sheets) allFrames.add(frame);
 	}
+	assert.equal(allFrames.size, 24);
+	sizes.length = 0;
+	for (const [tm, f] of [[60, open], [60.19, open], [60.4, open], [64.95, landed], [65, landed]]) {
+		const motion = flightMotion({ a: { tm: f === open ? 60 : 64.9 }, tm }, f);
+		renderer.drawAirHero(ctx, 0, 0, { hero: 'knight' }, null, motion, tm, true, 1);
+		if (tm === 65) assert.equal(motion.lift, 0);
+	}
+	assert.equal(sizes[0], 2 / 3);
+	assert(sizes[0] < sizes[1] && sizes[1] < sizes[2]);
+	assert.equal(sizes[2], 1);
+	assert(sizes[2] > sizes[3] && sizes[3] > sizes[4]);
+	assert.equal(sizes[4], sizes[0]);
+});
+
+test('лист и маска совпадают во всех 24 клетках, глаза и прозрачные края сохраняются', () => {
+	const base = new URL('../public/sprites/', import.meta.url);
+	const manifest = JSON.parse(readFileSync(new URL('manifest.json', base)));
+	const entry = manifest.evolution_heroes;
+	const read = file => decodePng(readFileSync(new URL(file, base)));
+	const art = read(entry.file), mask = read(entry.mask);
+	const [cw, ch] = entry.cell;
+	assert.deepEqual([art.width, art.height], [24 * cw, ch]);
+	assert.deepEqual([mask.width, mask.height], [art.width, art.height]);
+	const flares = read(manifest.evolution_eyes.file);
+	assert.deepEqual([flares.width, flares.height], [2 * 144, 48]);
+	assert.equal(flares.px[3], 0);
+	for (const hero of Object.keys(HEROES)) {
+		for (const age of [.05, .25, .65]) {
+			const { frame, left, right, eyeY } = airPose(hero, age);
+			let cloth = 0;
+			for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+				const k = ((y * art.width) + frame * cw + x) * 4;
+				if (x === 0 || !y || x === cw - 1 || y === ch - 1) assert.equal(art.px[k + 3], 0);
+				if (mask.px[k + 3]) { cloth++; assert.equal(art.px[k + 3], 255); }
+			}
+			assert(cloth > 0);
+			for (const x of [left, right]) {
+				const k = ((eyeY * art.width) + frame * cw + x) * 4;
+				const [r, g, b, a] = art.px.subarray(k, k + 4);
+				assert.equal(a, 255);
+				assert(r >= g && g > b, 'Золотой глаз ' + hero);
+				assert.equal(mask.px[k + 3], 0, 'Плащ не перекрашивает глаза');
+			}
+		}
+	}
+});
+
+test('без листа полёта остаются обычный герой в воздухе и два световых акцента', () => {
+	const sprite = { body: 14, ax: 48, ay: 90 };
+	const calls = [];
+	const renderer = Object.assign(Object.create(Renderer.prototype), {
+		sprites: { tinted: () => null, get: id => id === 'evo_stormcaller_spark' ? { img: id, cw: 64, ch: 48 } : null },
+		drawHeroSprite(...args) { calls.push([args[1], args[14], args[15]]); },
+	});
+	const ctx = new Proxy({ drawImage(img) { calls.push(img); } }, { get: (o, k) => o[k] ?? (() => {}) });
+	const motion = flightMotion({ tm: 61, a: { tm: 60.9 } }, [2, 60, null]);
+	renderer.drawAirHero(ctx, 10, 20, { hero: 'ranger' }, sprite, motion, 61, false, 2);
+	assert.deepEqual(calls, [[sprite, motion.lift, 1.5], 'evo_stormcaller_spark', 'evo_stormcaller_spark']);
 });
 
 test('три заранее загруженных фильма, таймер, мышь, стрелки, цифры и пробел', () => {
