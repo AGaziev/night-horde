@@ -15,7 +15,7 @@ const moved=(e,x,y,grid,radius,limit,horde)=>{const a=projectControlPoint(e,e.x,
 
 // A lock can prevent locomotion or an available action. Contact root does not stop
 // ordinary body damage; freeze does. Pending actions are inspected, never replayed.
-export function lockDelivered(e,target,alive,now,dt,speedMul,grid,radius,limit,horde=false) {
+export function lockDelivered(e,target,alive,now,dt,speedMul,grid,radius,limit,horde=false,approaching=false) {
  // Body prevention is observed in updatePlayers after early projectiles, where
  // actual protection/contact eligibility is known. This observer covers AI only.
  let dx=target.x-e.x,dy=target.y-e.y;const d=Math.hypot(dx,dy)||1;dx/=d;dy/=d;
@@ -26,15 +26,15 @@ export function lockDelivered(e,target,alive,now,dt,speedMul,grid,radius,limit,h
   if(Math.min(Math.abs(angle),E.turn*dt)>1e-9)return true; // Suppressed turn changes frontal defense even at contact.
  }
  if(e.ai==='exploder'&&e.fuseT>0)return true;
- if(e.ai==='ranged'&&(e.windT>0||(e.shotT<=dt&&d<E.keep[1]+80)))return true;
+ if(e.ai==='ranged'&&(e.windT>0||(!approaching&&e.shotT<=dt&&d<E.keep[1]+80)))return true;
  if(e.ai==='sniper') {
   if(e.windT>0)return e.windT<=dt; // Its locked telegraph still ages; only release is suppressed.
-  if(e.shotT<=dt&&d<keep[1]+150&&!(e.aimAfter>now))return true;
+  if(!approaching&&e.shotT<=dt&&d<keep[1]+150&&!(e.aimAfter>now))return true;
  }
  let speed=(e.slowT>now?e.speed*(1-e.slow):e.speed)*speedMul;
  if(e.dragT>now)speed*=1-e.drag;
  let maxStep=Math.max(0,d-e.r-PLAYER_RADIUS+2);
- if(e.ai==='ranged'||e.ai==='sniper') {
+ if(!approaching&&(e.ai==='ranged'||e.ai==='sniper')) {
   if(d<keep[0]){dx=-dx;dy=-dy;maxStep=Infinity;}
   else if(d<=keep[1]){const s=Math.sin(e.phase+(e.ai==='sniper'?now*.4:0))>=0?1:-1;[dx,dy]=[-dy*s,dx*s];speed*=e.ai==='sniper'?.4:.5;}
  } else if(e.ai==='flee') {

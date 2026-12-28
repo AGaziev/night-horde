@@ -44,8 +44,13 @@ for (const mode of ['night', 'lunch']) {
 	console.log(`guard sniper ${mode}: d300 advance vs ordinary retreat;180–240 strafe, below180 retreat: OK`);
 }
 
-function aim(kind, distance, mode) {
+function aim(kind, distance, mode, diagonal = false) {
 	const fixture = arena(kind, distance, mode), { r, h, e } = fixture;
+	// На диагонали обе точки для проверки дальности 599/600 попадают в поле адресата.
+	if (diagonal) {
+		e.x = h.x + 540;
+		e.y = h.y + Math.sqrt(distance ** 2 - 540 ** 2);
+	}
 	e.shotT = 0; const x = e.x; r.moveEnemies(dt, [h]); return { ...fixture, dx: e.x - x };
 }
 for (const mode of ['night', 'lunch']) {
@@ -56,7 +61,8 @@ for (const mode of ['night', 'lunch']) {
 	assert.equal(normal.r.fx.filter(fx => fx[0] === 'bline').length, 5);
 	assert.equal(aim('guard', 390, mode).e.windT, 0, 'guard aim threshold is keepMax+150=390');
 	assert.equal(aim('guard', 389, mode).e.windT, .9);
-	assert.equal(aim('normal', 599, mode).e.windT, .9); assert.equal(aim('normal', 600, mode).e.windT, 0);
+	assert.equal(aim('normal', 599, mode).e.windT, 0, 'за горизонтальной границей поля');
+	assert.equal(aim('normal', 599, mode, true).e.windT, .9); assert.equal(aim('normal', 600, mode, true).e.windT, 0);
 	console.log(`guard sniper ${mode}: d500 advances without aiming vs ordinary aim; thresholds390/600: OK`);
 }
 

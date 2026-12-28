@@ -108,7 +108,7 @@ const fxOf = (r, name) => r.fx.filter((f) => f[0] === name);
 	console.log('sniper telegraph + orbs: OK');
 }
 {
-	// #360: a Sniper left of the hero aims right — no aimLeft; other windups (Плевун) never carry it.
+	// Трубач слева целится вправо. У Плевуна со своим прицелом поля скорости Трубача не задают поворот.
 	const r = room(), h = hero(r);
 	const e = foe(r, 'sniper', -400, 0);
 	e.shotT = 0;
@@ -117,7 +117,7 @@ const fxOf = (r, name) => r.fx.filter((f) => f[0] === name);
 	assert.equal(r.enemyState(e) & ST.aimLeft, 0, 'the hero is to the right: no aimLeft');
 	const sp = foe(r, 'spitter', -200, 0);
 	sp.windT = 0.5; sp.bvx = -1;
-	assert.equal(r.enemyState(sp) & ST.aimLeft, 0, 'aimLeft only for the Sniper');
+	assert.equal(r.enemyState(sp) & ST.aimLeft, 0, 'скорость Трубача не задаёт прицел Плевуна');
 	assert.ok(h, 'hero present');
 	console.log('sniper windup facing bit: OK');
 }

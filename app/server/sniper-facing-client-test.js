@@ -8,9 +8,8 @@ import { ENEMY_TYPES, ST } from '../public/shared/content.js';
 
 // Issue #360: in its windup the Sniper («Трубач») faces its volley — the side comes from the server bit ST.aimLeft,
 // not from the client walk direction; outside the windup the sprite faces the way it moves, as before.
-const SNIPER_T = ENEMY_TYPES.indexOf('sniper');
-
-test('the Sniper sprite faces its volley in the windup and its walk otherwise', async () => {
+for (const type of ['sniper', 'spitter']) test(type + ' смотрит в сторону выстрела при замахе и по движению при ходьбе', async () => {
+	const typeIndex = ENEMY_TYPES.indexOf(type);
 	const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
 	Object.defineProperty(globalThis, 'document', { configurable: true, value: { getElementById: () => null, createElement: () => ({}) } });
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sniper-facing-'));
@@ -30,14 +29,15 @@ test('the Sniper sprite faces its volley in the windup and its walk otherwise', 
 		});
 		const strip = { img: { side: 'right' }, flip: { side: 'left' }, cw: 64, ch: 64, frames: 4, walk: 2, attack: [2, 2], fps: 8, ax: 32, ay: 60, body: 17 };
 		const renderer = Object.create(Renderer.prototype);
-		renderer.sprites = { get: (id) => (id === 'sniper' ? strip : null) };
+		renderer.sprites = { get: (id) => (id === type ? strip : null) };
 		const side = (st, dx) => {
-			const buf = (v) => Object.assign(new Array(ENEMY_TYPES.length).fill(null).map(() => [0]), { [SNIPER_T]: [v] });
+			const buf = (v) => Object.assign(new Array(ENEMY_TYPES.length).fill(null).map(() => [0]), { [typeIndex]: [v] });
 			Object.assign(renderer, { ex: buf(0), ey: buf(0), eid: buf(7), est: buf(st), edx: buf(dx) });
 			calls.length = 0;
-			renderer.drawEnemySprites(ctx, SNIPER_T, 1, 1.25);
+			renderer.drawEnemySprites(ctx, typeIndex, 1, 1.25);
 			const drawn = calls.filter(([k]) => k === 'drawImage');
-			assert.equal(drawn.length, 1, 'one Sniper blit');
+			assert.equal(drawn.length, 1, 'стрелок нарисован один раз');
+			if (type === 'spitter' && (st & ST.windup)) assert.equal(drawn[0][2], 0, 'на замахе ноги стоят');
 			return drawn[0][1].side;
 		};
 		assert.equal(side(ST.windup | ST.aimLeft, 2), 'left', 'windup to the left while drifting right: faces the volley');

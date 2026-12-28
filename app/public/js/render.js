@@ -1246,6 +1246,11 @@ export class Renderer {
 		}
 	}
 
+	spitterAiming(flags) {
+		return (flags & ST.windup) && !(flags & (ST.guard | ST.elite | WANDERER))
+			&& this.game?.ruleset !== 'horde' && !this.game?.latest()?.fin;
+	}
+
 	drawEnemySprites(ctx, ty, n, now) {
 		const s = enemyArt(this.sprites, ENEMY_TYPES[ty]);
 		if (!s) return false;
@@ -1300,9 +1305,9 @@ export class Renderer {
 			if ((f & WANDERER) && drawWanderer(ctx, ENEMY_TYPES[ty], x, y, now, ids[k],
 				dx[k] < -.3, still, f & ST.windup, f & ST.elite)) continue;
 			if (ty === SNIPER_T || ty === GOLD_T) this.drawSpecialGlow(ctx, ty, x, y, r, f, now, ids[k]);
-			const frame = still ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, now, ids[k]);
-			// #360: in the windup the Sniper faces its volley (server bit), otherwise the side it moves to.
-			const flip = ty === SNIPER_T && (f & ST.windup) ? (f & ST.aimLeft) !== 0 : dx[k] < -0.3;
+			const spitAim = ty === SPITTER_T && this.spitterAiming(f);
+			const frame = still || spitAim ? 0 : ty === SNIPER_T && (f & ST.windup) ? attackFrame(s, now) : walkFrame(s, now, ids[k]);
+			const flip = spitAim || (ty === SNIPER_T && (f & ST.windup)) ? (f & ST.aimLeft) !== 0 : dx[k] < -0.3;
 			blit(ctx, body, frame, x, y + foot, scale, flip);
 			if (ty === BLOATER_T && (f & ST.windup) && Math.sin(now * 30) > 0) {
 				ctx.fillStyle = 'rgba(255,82,82,0.45)';
@@ -2658,8 +2663,8 @@ export class Renderer {
 			ctx.strokeStyle = sh.dark;
 			ctx.lineWidth = 1.5;
 			ctx.stroke();
-			// Mouth points to the side it moves.
-			const side = dx[k] < -0.3 ? -1 : 1;
+			const flip = this.spitterAiming(st[k]) ? (st[k] & ST.aimLeft) !== 0 : dx[k] < -0.3;
+			const side = flip ? -1 : 1;
 			ctx.fillStyle = wind ? '#ccff90' : '#33691e';
 			ctx.beginPath();
 			ctx.ellipse(x + side * r * 0.55, y + r * 0.1, r * 0.3, r * 0.38 * (wind ? 1.3 : 1), 0, 0, TAU);

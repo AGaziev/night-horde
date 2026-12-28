@@ -3765,6 +3765,16 @@ export class Room {
 		for (const e of this.enemies) if (!e.dead) this.grid.insert(e);
 	}
 
+	// Рядовые стрелки волны выбирают позицию в центральных 1080 × 560 поля своего адресата.
+	usesFiringField(e) {
+		return (e.ai === 'sniper' || e.ai === 'ranged') && !this.isHorde && !this.fin
+			&& !e.outpost && !e.caravan && !e.elite && !e.champion && !e.def.body;
+	}
+
+	needsFiringPosition(e, target) {
+		return this.usesFiringField(e) && (Math.abs(e.x - target.x) > 540 || Math.abs(e.y - target.y) > 280);
+	}
+
 	moveEnemies(dt, alive) {
 		const lures = this.forgeLevels && readyLures(this, alive);
 		// Capture the whole cohort before any AI side effects; read endpoints after finally/confineGuard.
@@ -3837,8 +3847,9 @@ export class Room {
 				}
 				if (taunters.length) [best, bd] = this.tauntTarget(e, taunters, best, bd);
 				if (e.elite) this.eliteTick(e, best, dt);
+				const approaching = this.needsFiringPosition(e, best);
 				if (e.frozenT > now || e.rootT > now || e.stunT > now) {
-					if (lockDelivered(e, best, alive, now, dt, speedMul * (this.horde?.combat.unitSpeedMul(e) ?? 1) * (fog && this.events.inFog(e) ? FOG_DEF.speedMul : 1), this.grid, e.r + MAX_ENEMY_R, SEPARATION_NEIGHBORS, this.isHorde)) controlTick(e, now, dt, 'lock', this.controlCredited);
+					if (lockDelivered(e, best, alive, now, dt, speedMul * (this.horde?.combat.unitSpeedMul(e) ?? 1) * (fog && this.events.inFog(e) ? FOG_DEF.speedMul : 1), this.grid, e.r + MAX_ENEMY_R, SEPARATION_NEIGHBORS, this.isHorde, approaching)) controlTick(e, now, dt, 'lock', this.controlCredited);
 					// A locked sniper's windup runs on with its fading lanes: once they are gone, it aims anew after the lock,
 					// but not within a snapshot of their end, so the old lanes are off every screen before the new ones.
 					if (e.ai === 'sniper' && e.windT > 0 && (e.windT -= dt) <= 0) {
@@ -3876,17 +3887,19 @@ export class Room {
 				if (e.def.body && wandererCast(this, e, best, d, dt, alive)) continue;
 				if (led) {
 					// No attack and no keeping of a distance while led.
-				} else if (e.ai === 'sniper') {
-					if (this.sniperTick(e, best, d, dt)) continue;
-					const [kmin, kmax] = e.outpost ? OUTPOST.sniperKeep : e.def.keep;
-					if (d < kmin) {
+				} else if (e.ai === 'sniper' || e.ai === 'ranged') {
+					const sniper = e.ai === 'sniper';
+					const standing = sniper ? this.sniperTick(e, best, d, dt, approaching) : this.rangedTick(e, best, d, dt, approaching);
+					if (standing) continue;
+					const [kmin, kmax] = sniper && e.outpost ? OUTPOST.sniperKeep : e.def.keep;
+					if (!approaching && d < kmin) {
 						dx = -dx;
 						dy = -dy;
 						maxStep = Infinity;
-					} else if (d <= kmax) {
-						const s = Math.sin(e.phase + now * 0.4) >= 0 ? 1 : -1;
+					} else if (!approaching && d <= kmax) {
+						const s = Math.sin(sniper ? e.phase + now * 0.4 : e.phase) >= 0 ? 1 : -1;
 						[dx, dy] = [-dy * s, dx * s];
-						speed *= 0.4;
+						speed *= sniper ? 0.4 : 0.5;
 					}
 				} else if (e.ai === 'shield') {
 					if (this.dashTick(e, best, d, dt, true)) {
@@ -3907,19 +3920,6 @@ export class Room {
 					dx /= l;
 					dy /= l;
 					maxStep = Infinity;
-				} else if (e.ai === 'ranged') {
-					if (this.rangedTick(e, best, d, dt)) continue;
-					const [kmin, kmax] = e.def.keep;
-					if (d < kmin) {
-						dx = -dx;
-						dy = -dy;
-						maxStep = Infinity;
-					} else if (d <= kmax) {
-						// Strafe around the target inside the keep ring.
-						const s = Math.sin(e.phase) >= 0 ? 1 : -1;
-						[dx, dy] = [-dy * s, dx * s];
-						speed *= 0.5;
-					}
 				} else if (e.ai === 'exploder' && e.fuseT > 0) {
 					e.fuseT -= dt;
 					if (e.fuseT <= 0) this.killEnemy(e, e.fuseBy, SRC_BLAST);
@@ -4919,19 +4919,21 @@ export class Room {
 		}
 	}
 
-	// Ranged enemy: wind up, then spit at the target's current position. Returns true while it stands still.
-	rangedTick(e, target, d, dt) {
+	// Рядовой Плевун выбирает направление в начале замаха. Пока он стоит, возвращаем true.
+	rangedTick(e, target, d, dt, approaching = this.needsFiringPosition(e, target)) {
 		const E = e.def;
 		if (e.windT > 0) {
 			e.windT -= dt;
 			if (e.windT <= 0) {
 				e.windT = 0;
-				this.fireHostile(e, target);
+				this.fireHostile(e, target, e.spitAim);
+				e.spitAim = null;
 			}
 			return true;
 		}
 		e.shotT -= dt;
-		if (e.shotT <= 0 && d < E.keep[1] + 80) {
+		if (!approaching && e.shotT <= 0 && d < E.keep[1] + 80) {
+			e.spitAim = this.usesFiringField(e) ? { x: target.x - e.x, y: target.y - e.y } : null;
 			e.windT = E.windup;
 			e.shotT = E.shotCd;
 			return true;
@@ -4939,9 +4941,9 @@ export class Room {
 		return false;
 	}
 
-	fireHostile(e, target) {
+	fireHostile(e, target, aim) {
 		const E = e.def;
-		const dx = target.x - e.x, dy = target.y - e.y;
+		const dx = aim?.x ?? (target.x - e.x), dy = aim?.y ?? (target.y - e.y);
 		const d = Math.hypot(dx, dy) || 1;
 		const s = {
 			id: this.nextId++, x: e.x, y: e.y, vx: (dx / d) * E.shotSpeed, vy: (dy / d) * E.shotSpeed,
@@ -4957,7 +4959,7 @@ export class Room {
 	}
 
 	// Sniper: a lane telegraph (as bosses' charges) for `windup` s, then one slow big orb along it. True while standing.
-	sniperTick(e, target, d, dt) {
+	sniperTick(e, target, d, dt, approaching = this.needsFiringPosition(e, target)) {
 		const E = e.def;
 		if (e.windT > 0) {
 			e.windT -= dt;
@@ -4984,7 +4986,7 @@ export class Room {
 		}
 		e.shotT -= dt;
 		const keep = e.outpost ? OUTPOST.sniperKeep : E.keep;
-		if (e.shotT <= 0 && d < keep[1] + 150 && !(e.aimAfter > this.time)) {
+		if (!approaching && e.shotT <= 0 && d < keep[1] + 150 && !(e.aimAfter > this.time)) {
 			// Aim where the target will be in `lead` s if it keeps moving (the lane shows it; turning dodges).
 			const moving = target.movedT !== undefined && this.time - target.movedT < 0.3;
 			// The hero's real speed: run modifiers and the map ground («Гиблая топь» slows heroes in pools, Issue #34).
@@ -8848,8 +8850,8 @@ export class Room {
 		if (en.elite || en.champion) st |= ST.elite;
 		if (en.def?.body) st |= WANDERER;
 		if (en.windT > 0 || en.fuseT > 0) st |= ST.windup;
-		// #360: the Sniper's sprite faces the side its fan flies to, not the side it last walked to.
-		if (en.ai === 'sniper' && en.windT > 0 && en.bvx < 0) st |= ST.aimLeft;
+		// Сторона выстрела видна весь замах, в том числе в первом полном снимке после возврата.
+		if (en.windT > 0 && (en.ai === 'sniper' ? en.bvx < 0 : en.spitAim?.x < 0)) st |= ST.aimLeft;
 		if (en.ai === 'shield') {
 			const k = Math.round((en.fa / (Math.PI * 2)) * SHIELD_DIRS);
 			st |= ST.shield | ((((k % SHIELD_DIRS) + SHIELD_DIRS) % SHIELD_DIRS) << SHIELD_SHIFT);
