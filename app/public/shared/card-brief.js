@@ -29,7 +29,7 @@ export const evolutionBriefs = {
 	alchemistShatter: ['stop', 'Осколки остеклят и соседей'],
 	ranks: ['run', 'Передние насадятся на копьё и поедут'],
 	spearmaidenFull: ['stop', 'Вырвешь копьё: все на нём упадут разом'],
-	spearmaidenFence: ['dash', 'Погоня наколется на ряд твоих копий'],
+	spearmaidenFence: ['dash', 'Раз в 4,5 с за спиной встаёт ряд копий'],
 	spearmaidenHedge: ['run', 'Ряд копий растёт за тобой ещё 3 с'],
 	spearmaidenSweep: ['turn', 'Развернёшься — копьё сметёт погоню'],
 	spearmaidenSecond: ['turn', 'Ещё 2 с каждый резкий поворот бьёт'],

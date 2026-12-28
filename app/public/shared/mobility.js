@@ -8,7 +8,7 @@ export const DASH_MOVES = Object.freeze({
 	ranger: { card: 'rangerHeads', cooldown: 8 },
 	herald: { card: 'heraldStreet', cooldown: 10 },
 	knight: { card: 'knightSpringboard', cooldown: 9 },
-	spearmaiden: { card: 'spearmaidenFence', cooldown: 10 },
+	spearmaiden: { card: 'spearmaidenFence', cooldown: 4.5 },
 });
 
 export const dashBounds = (arena, radius) => arena ? {

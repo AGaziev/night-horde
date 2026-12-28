@@ -248,7 +248,7 @@ test('#499 Все герои видят готовность рывка, зол�
 });
 
 test('Светлые стрелки Копейщицы обещают таран, золотые добавляют Частокол', () => {
-	assert.match(dashHint('spearmaiden', { spearmaidenFence: 1 }), /Светлые.*Таранный рывок.*Золотые.*Частокол/);
+	assert.match(dashHint('spearmaiden', { spearmaidenFence: 1 }), /Светлые.*Таранный рывок.*Золотые.*Частокол.*4,5 с/);
 	assert.doesNotMatch(dashHint('spearmaiden', {}), /Частокол/);
 });
 
