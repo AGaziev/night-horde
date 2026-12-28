@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Room } from './game.js';
-import { tickBossHands } from './boss-items.js';
+import { activateAegis, tickBossFields, tickBossHands, tickRise } from './boss-items.js';
+import { AIRBORNE, nextMoment, stepMoment } from './evolution-moment.js';
 import { HEROES } from '../public/shared/content.js';
 
 function party(n) {
@@ -207,9 +208,9 @@ test('Старая вкладка продолжает начатую парти
 	hub.addPlayer(3001,'Герой');
 	hub.handle(3001,{t:'create',hero:'ranger'}); hub.handle(3001,{t:'start'});
 	const room=hub.players.get(3001).room, h=room.heroes.get(3001);
-	clientProto.set(3001,65);
+	clientProto.set(3001,67);
 	try {
-		hub.welcome(3001); assert.equal(messages.findLast(m=>m.t==='welcome').v,65);
+		hub.welcome(3001); assert.equal(messages.findLast(m=>m.t==='welcome').v,67);
 		boss(room); tickBossHands(room,.03);
 		tickBossHands(room,12);
 		assert.equal(h.bossItems.ids.length,1); assert.equal(room.frozen,false);
@@ -284,4 +285,76 @@ test('Бесплатный ход к кольцу сохраняет здоро�
 	assert.equal(h.hp, hp);
 	assert.equal(h.dashMoveReadyAt, undefined);
 	assert.equal(r.smokes.length, 0);
+});
+
+test('Рывок в долг и Скороходы: приём идёт в обычном ритме, плата берётся только за нехватку', () => {
+	const r = party(1), h = r.heroes.get(1);
+	h.bossItems.ids.push('debt');
+	let casts = 0;
+	const start = r.onDashStart.bind(r);
+	r.onDashStart = hero => { casts++; start(hero); };
+	let request = 0;
+	const dash = at => {
+		r.time = at;
+		r.handle(1, { t: 'dash', run: r.runLog.id, request: ++request, expiresAt: Date.now() + 1000, x: 1, y: 0 });
+		const accepted = h.dashAcceptedRequest === request, plain = h.dash?.plain === true;
+		h.dash = null;
+		return accepted ? plain ? 'движение' : 'приём' : 'отказ';
+	};
+	const hp = h.hp, price = h.maxHp * .06;
+	assert.equal(dash(1), 'приём');
+	const readyAt = h.dashReadyAt;
+	assert.equal(dash(1.2), 'отказ');
+	assert.equal(dash(1.4), 'движение');
+	assert.equal(h.hp, hp - price);
+	assert.equal(h.dashReadyAt, readyAt);
+	assert.equal(casts, 1);
+
+	h.findHand = { kind: 'boots', until: readyAt + 7 };
+	const at = readyAt + .01;
+	assert.equal(dash(at), 'приём');
+	assert.equal(dash(at + .2), 'отказ'); // долг тоже ждёт 0,35 с
+	assert.equal(dash(at + .36), 'движение');
+	assert.equal(dash(at + .6), 'отказ');
+	assert.equal(dash(at + .72), 'движение');
+	assert.equal(h.hp, hp - price); // Скороходы успевают сами
+	assert.equal(casts, 2);
+	assert.equal(dash(at + h.findProcAt - at + .01), 'приём');
+});
+
+test('Взлёт ждёт конца подъёма Аегиса, выбор предмета ждёт приземления', () => {
+	const r = party(2), h = r.heroes.get(1);
+	r.handle(1, { t: 'evolution-ready' });
+	const at = nextMoment(r, h);
+	h.bossItems.ids.push('aegis');
+	r.time = at - .5;
+	h.hp = 0;
+	assert.equal(activateAegis(r, h), true);
+	r.time = at;
+	assert.equal(stepMoment(r, h), false);
+	r.time = h.bossItems.riseAt;
+	tickRise(r, h);
+	assert.equal(h.hp, h.maxHp * .6);
+	assert.equal(stepMoment(r, h), true);
+	assert.equal(h.st, AIRBORNE);
+	boss(r);
+	tickBossHands(r, .03);
+	assert.equal(h.bossItems.hand, undefined);
+	assert.ok(r.heroes.get(2).bossItems.hand);
+	r.handle(1, { t: 'evolution-pick', id: h.flight.id, i: 0 });
+	assert.equal(h.st, 0);
+	r.time += .5; tickBossHands(r, .03); assert.equal(h.bossItems.hand, undefined);
+	r.time += .5; tickBossHands(r, .03); assert.equal(h.bossItems.hand.options.length, 3);
+});
+
+test('Напарник в воздухе не зажигает костёр как упавший', () => {
+	const r = party(2), [h, ally] = [...r.heroes.values()];
+	h.bossItems.ids.push('camp');
+	r.camps = [];
+	ally.x = h.x + 40; ally.y = h.y;
+	r.time = 5; h.movedT = 5;
+	ally.st = AIRBORNE; tickBossFields(r, 1 / 30);
+	assert.equal(r.camps.length, 0);
+	ally.st = 1; tickBossFields(r, 1 / 30);
+	assert.equal(r.camps.length, 1);
 });

@@ -3,9 +3,14 @@ import { RUN_SECONDS, xpForNext } from '../public/shared/content.js';
 import { segmentDistance2 } from '../public/shared/mobility.js';
 
 const windows = [30,225,555];
-const wispSpeed = 55, sway = 115;
+const wispSpeed = 55;
+export const WISP_SWAY = 115;
 const away = (p,q,min) => (p.x-q.x)**2+(p.y-q.y)**2 >= min*min;
 const offset = (p,a,d) => ({x:Math.round(p.x+Math.cos(a)*d),y:Math.round(p.y+Math.sin(a)*d)});
+
+export function wispPoint(origin, angle, speed, elapsed) {
+	return offset(offset(origin, angle, speed * elapsed), angle + Math.PI/2, WISP_SWAY * Math.sin(elapsed * .68));
+}
 
 // Rotate the whole route until it is in bounds and clear of every hero.
 // A hero near a corner can always reach a route facing into the field.
@@ -29,8 +34,8 @@ function place(id,heroes) {
 		if(id==='wisp') {
 			// Reserve the full lateral sweep plus rounding at both ends.
 			const end=offset(first,a,wispSpeed*ROUTES.wisp.duration);
-			if([first,end].some(p=>Math.max(Math.abs(p.x),Math.abs(p.y))+sway+2>=100000)) continue;
-			if(heroes.some(h=>segmentDistance2(h.x,h.y,first.x,first.y,end.x,end.y)<(1000+sway+2)**2)) continue;
+			if([first,end].some(p=>Math.max(Math.abs(p.x),Math.abs(p.y))+WISP_SWAY+2>=100000)) continue;
+			if(heroes.some(h=>segmentDistance2(h.x,h.y,first.x,first.y,end.x,end.y)<(1000+WISP_SWAY+2)**2)) continue;
 		}
 		if(!path.every(p=>heroes.every(h=>away(p,h,1000)))) continue;
 		return {path,a};
@@ -53,10 +58,10 @@ function finish(room,active,won) {
 	}
 }
 
-function touches(h,p) {
+export function touches(h,p, radius = ROUTE_RADIUS) {
 	if(h.st || h.offline) return false;
 	const d=h.dashPath;
-	return !away(h,p,ROUTE_RADIUS) || !!d && segmentDistance2(p.x,p.y,d.x,d.y,h.x,h.y)<ROUTE_RADIUS**2;
+	return !away(h,p,radius) || !!d && segmentDistance2(p.x,p.y,d.x,d.y,h.x,h.y)<radius**2;
 }
 
 export function tickRoute(room,alive) {
@@ -79,7 +84,7 @@ export function tickRoute(room,alive) {
 	if(id==='wisp') {
 		const t=now-active.at;
 		active.origin ??= path[0];
-		path[0]=offset(offset(active.origin,a,wispSpeed*t),a+Math.PI/2,sway*Math.sin(t*.68));
+		path[0]=wispPoint(active.origin,a,wispSpeed,t);
 	}
 	for(let i=id==='seals'?path.length-1:0; i>=0; i--) {
 		const p=path[i];

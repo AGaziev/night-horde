@@ -11,10 +11,6 @@ export function initBossItems(room, h) {
 	for (let i = 0; i < catchup; i++) h.bossItems.queue.push(batch(room));
 }
 
-export function mayResumeBossRun(room, version) {
-	return room?.state === 'play' && room.forgeLevels && version >= 65 && version <= 70;
-}
-
 export function holdsBossSeat(room, pid) {
 	const h = room?.heroes.get(pid), b = h?.bossItems;
 	return room?.state === 'play' && !room.fin?.lord && h?.offline && (b?.hand || b?.queue.length)
@@ -289,7 +285,7 @@ export function tickBossFields(room, dt) {
 		if (!ready(room, h, 'camp')) continue;
 		const close = [...room.heroes.values()].filter(o => o !== h && !o.offline && near(h, o, 60));
 		b.campWait = close.length && room.time - h.movedT >= dt ? (b.campWait || 0) + dt : 0;
-		if (b.campWait < 1.5 && !close.some(o => o.st)) continue;
+		if (b.campWait < 1.5 && !close.some(o => o.st === 1)) continue;
 		used(room, h, 'camp', 30);
 		room.fx.push(['campfire', h.x, h.y]);
 		b.campWait = 0;

@@ -1,6 +1,6 @@
 // #672. A cast snapshots its gear and source. Only a native attack can leave an
 // anchor, start a return or copy itself. Secondary strikes can still light powder.
-import { ENEMIES, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
+import { ENEMIES, FORGE_BOSS_DAMAGE, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
 import { GUARD, specs, HAMMER_REACH } from '../public/shared/arsenal.js';
 import { castCdMul, fullChase } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
@@ -23,7 +23,6 @@ const weapons = { knight, alchemist, stormcaller, spearmaiden, witch, ranger, sm
 const api = { fire, missile, sourceFor, lineStrike, fromImpact, radial, nearLine, edge, targetFor, afterStorm };
 
 const lane = [1, 1.14, 1.45, 1.78, 2.1, 2.36, 2.63, 2.9];
-const boss = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
 const lord = [2.13, 2.05, 2.6, 3.2, 3.4, 3.45, 3.4, 3.35];
 
 // Fixed protection against wave contacts and shots. The Lord, elite hazards
@@ -86,7 +85,7 @@ function build(room, h, source, scale = 1) {
 			// Four-player waves can bury ranged attacks under the mob count.
 			// Keep the extra clear off both boss budgets.
 			pack: (id === 'lightning' ? 1.35 : 1) * (n === 3 && packTaken[h.hero] ? 1.35 : 1),
-			boss: boss[n] / lane[n],
+			boss: FORGE_BOSS_DAMAGE[n] / lane[n],
 			lord: (lord[n] / lane[n]) * (n === 0 && id === 'aura' ? 1.25 : 1),
 		},
 	};
@@ -346,6 +345,20 @@ function targetFor(c, p, range) {
 
 function aim(c, p, kind, range) {
 	const target = weapons[c.h.hero]?.aim?.(c, p, kind, range, api);
+	// Занятое оружие, установленный колокол и копии атак завершают свой приём.
+	if (kind === 'main' && target !== null && c.id !== 'aura' && !target?.boss) {
+		const reach = bodyReach(c, range);
+		let nearest = null, best = Infinity;
+		for (const boss of c.room.bosses) {
+			if (boss.dead || !boss.focusTarget) continue;
+			const d = distance(p, boss);
+			if (d < best && (reach ? d <= reach + boss.r : d < range)) {
+				nearest = boss;
+				best = d;
+			}
+		}
+		if (nearest) return nearest;
+	}
 	return target === undefined ? targetFor(c, p, range) : target;
 }
 

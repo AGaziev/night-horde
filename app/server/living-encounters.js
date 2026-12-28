@@ -1,9 +1,9 @@
 import { Events } from './events.js';
 import { WANDERERS, HUNTS } from '../public/shared/living-encounters.js';
-import { MAX_ENEMIES, WARN_MIN, enemyHpScale, EVENTS, ELITE_R_MUL, xpForNext } from '../public/shared/content.js';
+import { MAX_ENEMIES, WARN_MIN, enemyHpScale, EVENTS, ELITE_R_MUL, spawnRateScale, xpForNext } from '../public/shared/content.js';
 
 // Visit every entry before a reshuffle. Never repeat across a bag boundary.
-function rotation(ids) {
+export function rotation(ids) {
 	let remaining = [], last;
 	return () => {
 		if (!remaining.length) remaining = ids.slice();
@@ -12,6 +12,14 @@ function rotation(ids) {
 		remaining.splice(remaining.indexOf(last), 1);
 		return last;
 	};
+}
+
+export function spawnChampion(room, hunt, alive, position) {
+	const e = room.spawnEnemy(hunt.unit, alive, enemyHpScale(room.nt, room.heroes.size), position);
+	e.champion = hunt;
+	e.r *= ELITE_R_MUL;
+	e.hp = e.maxHp *= 6;
+	return e;
 }
 
 export class LivingEncounters extends Events {
@@ -60,11 +68,7 @@ export class LivingEncounters extends Events {
 			pos = [edge.x + 280, edge.y];
 		}
 		// No boss group or elite affix: neither reward table is consumed.
-		const e = r.spawnEnemy(hunt.unit, alive, enemyHpScale(r.nt, r.heroes.size), pos);
-		e.champion = hunt;
-		e.r *= ELITE_R_MUL;
-		e.hp = e.maxHp *= 6;
-		this.cur.champion = e;
+		this.cur.champion = spawnChampion(r, hunt, alive, pos);
 		this.cur.end = r.time + hunt.dur;
 	}
 
@@ -131,11 +135,16 @@ export function wandererCast(room, e, target, distance, dt, alive) {
 			break;
 		case 'hatcher': {
 			let roomLeft = MAX_ENEMIES - room.ordinaryEnemyCount();
-			for (const side of (e.champion ? [-1, 1, -2, 2] : [-1, 1])) {
-				if (roomLeft-- <= 0) break;
-				const x = e.x + side * 48, y = e.y;
+			const near = e.slotHunt ? alive.filter(h => Math.hypot(e.x-h.x, e.y-h.y) <= 900).length : 1;
+			const count = Math.round((e.champion ? 4 : 2) * spawnRateScale(Math.max(1, near)));
+			for (let i = 0; i < count && roomLeft > 0; i++) {
+				const side = (i % 2 ? 1 : -1) * (1 + Math.floor(i % 4 / 2));
+				const x = e.x + side * 48, y = e.y + 48 * Math.floor(i / 4);
+				if (e.slotHunt && Math.max(Math.abs(x), Math.abs(y)) > 100000) continue;
+				roomLeft--;
 				if (alive.some(h => Math.hypot(h.x - x, h.y - y) < 70)) continue;
-				room.spawnEnemy('bat', alive, enemyHpScale(room.nt, room.heroes.size), [x, y]);
+				const bat = room.spawnEnemy('bat', alive, enemyHpScale(room.nt, room.heroes.size), [x, y]);
+				if (e.slotHunt) bat.huntOwner = e;
 				room.fx.push(['blink', Math.round(x), Math.round(y)]);
 			}
 			break;

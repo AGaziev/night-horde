@@ -1,4 +1,4 @@
-import { canBorrow, payDash } from './boss-items.js';
+import { bossDash, canBorrow, payDash } from './boss-items.js';
 import { DASH, DASH_MOVES, clipDash, dashBounds, freeRingDashTime, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_ARENA } from '../public/shared/horde-content.js';
@@ -9,6 +9,9 @@ export const hasActualDash = h => !!h.dashPath && hasDashMovement(
  h.dashPath.moveX ?? 0, h.dashPath.moveY ?? 0,
  Math.max(Math.abs(h.dashPath.x ?? 0), Math.abs(h.dashPath.y ?? 0)),
 );
+
+// An extra dash (the Boots, «Кровавый долг») only moves the hero. A technique that is stronger in a dash asks here.
+export const inTechniqueDash = h => !!(h.dash && !h.dash.plain || h.dashPath && !h.dashPath.plain);
 
 // #398: why the server turns a fresh dash request down, or null when it may go.
 export function dashRefusal(room, h, freeTime = null) {
@@ -49,17 +52,27 @@ export function requestDash(room, pid, msg) {
 	h.dashAcceptedRequest = msg.request;
 	h.moveEpoch = (h.moveEpoch ?? 0) + 1;
 	const left = freeTime ?? DASH.duration;
-	h.dash = left > 0 ? { x: dx, y: dy, left } : null;
-	h.dashCooldown = freeTime !== null ? 0 : room.dashCooldown?.(h) ?? DASH.cooldown;
 	const borrowed = room.time < (h.dashReadyAt ?? 0);
+	// Boots and a borrowed dash repeat the movement only: the dash technique keeps its ordinary pace.
+	const technique = freeTime === null && !borrowed && (!h.findProcAt || room.time + 1e-8 >= h.findProcAt);
+	h.dash = left > 0 ? { x: dx, y: dy, left } : null;
+	if (h.dash && freeTime === null && !technique) h.dash.plain = true;
+	const ordinary = room.dashCooldown?.(h) ?? DASH.cooldown;
+	const boots = h.findHand?.kind === 'boots' && h.findHand.until > room.time;
+	h.dashCooldown = freeTime !== null ? 0 : boots ? .35 : ordinary;
 	h.borrowedDashAt = borrowed ? room.time : null;
 	if (borrowed) payDash(room, h);
 	else h.dashReadyAt = room.time + h.dashCooldown;
-	if (freeTime === null) room.onDashStart?.(h, borrowed);
+	// Items run on their own clocks and see every dash.
+	if (freeTime === null && h.bossItems) bossDash(room, h);
+	if (technique) {
+		room.onDashStart?.(h);
+		h.findProcAt = boots ? room.time + ordinary : 0;
+	}
 	h.fx = h.mvx = dx;
 	h.fy = h.mvy = dy;
 	if (h.dash) h.movedT = room.time;
-	room.send(pid, { t: 'dash', ...identity, ok: true, serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx, dy, readyAt: h.dashReadyAt, cooldown: h.dashCooldown, ...(borrowed ? { borrowedAt: room.time } : {}) });
+	room.send(pid, { t: 'dash', ...identity, ok: true, ...(freeTime === null && !technique ? { technique: false } : {}), serverNow: Date.now(), epoch: h.moveEpoch, x: h.x, y: h.y, dx, dy, readyAt: h.dashReadyAt, cooldown: h.dashCooldown, ...(borrowed ? { borrowedAt: room.time } : {}) });
 }
 
 export function takeDashMove(room, h) {
@@ -84,6 +97,7 @@ export function stepMobility(room, dt) {
 		h.dashPath = { x: travel.startX, y: travel.startY, duration: travel.duration, moveX, moveY,
 			fromX: stationary ? h.hostilePos?.x ?? travel.startX : travel.startX,
 			fromY: stationary ? h.hostilePos?.y ?? travel.startY : travel.startY };
+		if (d.plain) h.dashPath.plain = true;
 		h.x = travel.x; h.y = travel.y;
 		h.movedT = h.lastPosT = room.time;
 		if (room.isHorde) { h.hordeMoveAt = room.time; h.hordeMoveCredit = 0; }

@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // Issue #150: «Уголёк» heat — a share of each hit that burns out over EMBER.dur s and jumps on a kill.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -275,7 +276,7 @@ test('the finale Lord: heat burns him, stops at the phase threshold, does nothin
 	r.setMode('night');
 	r.addPlayer(1, 'P1', 'knight');
 	r.start();
-	r.events.next = Infinity;
+	disableEvents(r);
 	const h = r.heroes.get(1);
 	h.weapons = new Map();
 	h.passives = new Map([['ember', 5]]);

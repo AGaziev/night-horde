@@ -1,9 +1,10 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Room} from './game.js';
 const dt=1/30;
 function scene(pid=1,stationary=false,parentX=40){
- const r=new Room('BIRTH',()=>{});r.addPlayer(pid,'P','witch');r.start();r.time=100;r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];
+ const r=new Room('BIRTH',()=>{});r.addPlayer(pid,'P','witch');r.start();r.time=100;r.spawn=()=>{};r.breakAround=()=>{};disableEvents(r);r.peaks=[];
  const h=r.heroes.get(pid);Object.assign(h,{x:stationary?40:0,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.verb.off=true;
  const twin=r.spawnEnemy('twin',[h],1);Object.assign(twin,{x:parentX,y:0,hp:twin.maxHp*twin.def.splitAt});
  if(!stationary)r.handle(pid,{t:'dash',x:1,y:0,run:r.runLog.id,request:1,expiresAt:Date.now()+1500});
@@ -18,7 +19,7 @@ for(const stationary of[false,true])test(`native newborn half retains genuine bi
 });
 
 for(const endpoint of [false,true])for(const reverse of [false,true])test(`newborn body after native Ward impulse stays birth-clipped, endpoint${endpoint}/reverse${reverse}`,()=>{
- const r=new Room('BIRTH-KNOCK',()=>{});r.addPlayer(reverse?2:1,'D','witch');r.addPlayer(reverse?1:2,'Ward','witch');r.start();r.time=100;r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];
+ const r=new Room('BIRTH-KNOCK',()=>{});r.addPlayer(reverse?2:1,'D','witch');r.addPlayer(reverse?1:2,'Ward','witch');r.start();r.time=100;r.breakAround=()=>{};disableEvents(r);r.peaks=[];
  const [h,ally]=[...r.heroes.values()];for(const p of[h,ally]){Object.assign(p,{x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0});p.weapons.clear();p.verb.off=true;}
  if(reverse)r.heroes=new Map([[ally.pid,ally],[h.pid,h]]);ally.x=endpoint?-120:-180;ally.ward=1;
  const shooter=r.spawnEnemy('spitter',[h,ally],1);Object.assign(shooter,{x:ally.x-10,y:0});r.fireHostile(shooter,{x:ally.x+50,y:0});r.enemies=[];

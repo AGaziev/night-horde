@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
@@ -20,7 +21,7 @@ function arena(count = 2, daily = false) {
 		r.lockDaily(day);
 	}
 	r.start(); r.time = 100; r.enemies = []; r.spawn = () => {}; r.breakAround = () => {};
-	r.events.next = Infinity; r.peaks = []; r.bossAt = []; r.nextEliteT = r.nextInvasionT = Infinity;
+	disableEvents(r); r.peaks = []; r.bossAt = []; r.nextEliteT = r.nextInvasionT = Infinity;
 	const heroes = [...r.heroes.values()];
 	for (const h of heroes) { h.x = h.y = 0; h.hp = h.maxHp = 100; h.weapons.clear(); h.verb.off = true; }
 	return { r, heroes, wire };

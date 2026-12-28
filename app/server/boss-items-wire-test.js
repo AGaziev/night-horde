@@ -104,7 +104,7 @@ test('Долг разрешает повтор с достаточным здо�
 	g.onSnapshot(packet(10,9)); assert.equal(g.canBorrowDash(),false);
 	g.onSnapshot(packet(10.1,50)); assert.equal(g.canBorrowDash(),true);
 	assert.ok(g.requestDash({vector:()=>({x:1,y:0})}));
-	g.acceptDash({...sent.at(-1), ok:true, epoch:2, x:0,y:0,dx:1,dy:0,readyAt:15,cooldown:7,borrowedAt:10.1});
+	g.acceptDash({...sent.at(-1), ok:true, epoch:2, x:0,y:0,dx:1,dy:0,readyAt:15,cooldown:7,technique:false,borrowedAt:10.1});
 	assert.equal(g.spearRams.size,0);
 	assert.ok(Math.abs(g.dashSyncAt-10.25)<1e-8);
 	const arrival=packet(10.2,44); arrival.mob=[[1,2,15,.05,7,22,10.1]];

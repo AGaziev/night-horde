@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #391: one hero — one player in the room, in the lobby and in the run.
 // node server/unique-heroes-test.js
 import assert from 'node:assert/strict';
@@ -123,7 +124,7 @@ assert.ok(ALL.length >= HORDE_MAX_HEROES);
 	h.handle(2, { t: 'join', code: room.code, hero: 'witch', heroes: ALL });
 	room.start();
 	room.enemies.length = 0;
-	room.events.next = Infinity;
+	disableEvents(room);
 	room.spawn = () => {};
 	room.time = 200;
 	for (const x of room.heroes.values()) x.level = 10;

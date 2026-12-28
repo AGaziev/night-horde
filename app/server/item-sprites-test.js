@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkSpriteBudget } from './sprite-budget.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -97,11 +98,7 @@ test('gem tiers grow with the tier and keep their reward colours', () => {
 	for (let i = 1; i < 4; i++) assert.ok(heights[i] > heights[i - 1], `tier ${i} taller than tier ${i - 1}: ${heights}`);
 });
 
-test('the whole sprite atlas stays within 3 MB', () => {
-	let bytes = 0;
-	for (const name of fs.readdirSync(SPRITES)) bytes += fs.statSync(new URL(name, SPRITES)).size;
-	assert.ok(bytes <= 3 * 1024 * 1024, `${bytes} bytes`);
-});
+test('Бюджет спрайтов каталога и холодного входа', checkSpriteBudget);
 
 test('the renderer draws the strips and falls back to vectors without them', async () => {
 	const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');

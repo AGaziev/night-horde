@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // DUOS v2 (v24+): the new duos and the affinity of plain weapon pairs. node server/duos2-test.js
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
@@ -20,7 +21,7 @@ function room() {
 	r.nextEliteT = r.nextInvasionT = Infinity;
 	r.peaks = [];
 	r.bossAt = [];
-	r.events.next = Infinity;
+	disableEvents(r);
 	const h = r.heroes.get(1);
 	h.hp = h.maxHp = 1e9;
 	h.weapons = new Map();
