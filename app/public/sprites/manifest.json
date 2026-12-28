@@ -730,6 +730,27 @@
     ],
     "bodyRadius": 0
   },
+  "ram_thrust": {
+    "file": "ram_thrust.png",
+    "cell": [128, 88],
+    "frames": 2,
+    "anchor": [71, 84],
+    "bodyRadius": 14,
+    "mask": "ram_thrust_mask.png",
+    "hatHalo": [[90, 32], [87, 26]]
+  },
+  "ram_pike": {
+    "file": "ram_pike.png",
+    "cell": [240, 32],
+    "frames": 1,
+    "anchor": [12, 16]
+  },
+  "ram_turf": {
+    "file": "ram_turf.png",
+    "cell": [110, 13],
+    "frames": 1,
+    "anchor": [55, 6]
+  },
   "spearmaiden": {
     "file": "spearmaiden.png",
     "cell": [
