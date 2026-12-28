@@ -12,6 +12,7 @@ const hooks = registerHooks({
 });
 const { Game, P } = await import('../public/js/game.js');
 const { Renderer } = await import('../public/js/render.js');
+const { Squad } = await import('../public/js/squad-clarity.js');
 hooks.deregister();
 
 test('#662: Path accelerates prediction until the run ends, including a reconnect to classical rules', () => {
@@ -120,6 +121,46 @@ function paintBlasts(g, layers = [false, true]) {
 	});
 	for (const front of layers) renderer.drawFirecrackers(ctx, g.rings, g.view.tm, front);
 	return calls;
+}
+
+for (const effects of ['full', 'lite']) for (const loaded of [true, false]) {
+	test(`#842: залп со своей и чужой Петардой, ${effects}, лист ${loaded ? 'есть' : 'отсутствует'}`, () => {
+		const { g, hit, snap } = blastScene(5);
+		g.me = 1;
+		g.visual.effects = effects;
+		snap.tm = 10;
+		snap.p = snap.p.map(([pid], i) => [pid, i * 240, 0]);
+		snap.pMap = new Map(snap.p.map(row => [row[0], row]));
+		Object.assign(g.view, { a: snap, b: snap, et: 1, tm: 10 });
+		for (const x of [0, 3, 240, 245]) hit(x);
+		g.effect(['buildring', 80, 0, 50, 1], snap);
+		const calls = [];
+		let x;
+		const ctx = {
+			beginPath() {}, arc(cx) { x = cx; }, fill() {},
+			stroke() { assert.ok(this.globalAlpha > 0); calls.push(['кольцо', x]); },
+		};
+		const renderer = Object.assign(Object.create(Renderer.prototype), {
+			game: g, squad: new Squad(), lite: effects === 'lite',
+			vx0: -640, vx1: 640, vy0: -360, vy1: 360,
+			sprites: { get: id => loaded && id === 'forge_firecracker' ? { cw: 96 } : null },
+			rotBlit(ctx, sheet, frame, x) { calls.push(['спрайт', x]); }, endRot() {},
+		});
+		renderer.squad.update(g);
+		assert.deepEqual(g.rings.filter(r => r.blastCount).map(r => [r.by, r.blastCount]), [[1, 2], [2, 2]]);
+		for (const age of [-.01, 0, .15]) {
+			g.view.tm = snap.tm + age;
+			g.updateEffects(0);
+			calls.length = 0;
+			for (const front of [false, true]) renderer.drawFirecrackers(ctx, g.rings, g.view.tm, front);
+			const blasts = calls.slice().sort((a, b) => a[1] - b[1]);
+			const kind = loaded ? 'спрайт' : 'кольцо';
+			assert.deepEqual(blasts, age < 0 ? [] : [[kind, 0], [kind, 240]]);
+			// Общий проход после красной кромки рисует только соседний приём.
+			renderer.drawRings(ctx, g, g.rings);
+			assert.deepEqual(calls.slice(blasts.length), [['кольцо', 80]]);
+		}
+	});
 }
 
 test('#842: от события до углей, сгущение усиливает пик с пределом', () => {

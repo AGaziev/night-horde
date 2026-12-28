@@ -5033,7 +5033,11 @@ export class Renderer {
 	drawFirecrackers(ctx, rings, tm, front) {
 		if (!rings.length) return;
 		const art = this.sprites.get('forge_firecracker');
-		if (!art) return;
+		if (!art) {
+			// Кольцо группы рисуется над толпой, до красной кромки предупреждения.
+			if (front) this.drawRings(ctx, this.game, rings, true);
+			return;
+		}
 		const cores = this.firecrackerCores ??= [];
 		if (front) cores.length = 0;
 		const limit = front ? MAX_FIRECRACKER_CORES : MAX_FIRECRACKER_TAILS;
@@ -5070,9 +5074,9 @@ export class Renderer {
 		}
 	}
 
-	drawRings(ctx, game, rings) {
+	drawRings(ctx, game, rings, blastGroups = false) {
 		for (const r of rings) {
-			if (r.blastCount) continue;
+			if (!!r.blastCount !== blastGroups || (blastGroups && r.born > game.view.tm)) continue;
 			const k = r.t / r.life;
 			let x = r.x, y = r.y;
 			if (r.pid !== undefined) {
