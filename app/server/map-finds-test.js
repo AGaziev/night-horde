@@ -9,6 +9,7 @@ import { clientProto } from './snapshot-codec.js';
 import { SnapshotDecoder, PROTO } from '../public/js/snapshot-codec.js';
 import { HEROES } from '../public/shared/content.js';
 import { requestDash, stepMobility } from './mobility.js';
+import { gearOf, generator } from '../public/shared/arsenal.js';
 import { DASH } from '../public/shared/mobility.js';
 
 const hook = registerHooks({ resolve(id, ctx, next) {
@@ -123,6 +124,66 @@ for (const hero of Object.keys(HEROES)) test('скороходы и обычна
 	const step=Math.ceil(DASH.cooldown/.36);
 	assert.equal(casts,1+Math.floor(18/step));
 	r.time=7.1;f.tick(r,.1);assert.equal(h.findHand,null);
+});
+
+test('раскладка не зависит от порядка обхода, событий, каравана и аванпостов', () => {
+	const cells=[[9600,0],[9600,1600],[-4800,3200],[0,-8000],[20000,20000]];
+	const layout=(n,order,busy)=>{
+		const {r,f,h}=encounter(n), all=[...r.heroes.values()];
+		for (const [x,y] of order) {
+			for (const o of all) { o.x=x; o.y=y; }
+			if (busy) {
+				// Всё временное ставим прямо на будущие вещи этой клетки.
+				const [p,q]=busy.filter(s=>Math.hypot(s[1]-x,s[2]-y)<2400).map(s=>({x:s[1],y:s[2]}));
+				r.eventSlots.route={points:[p]}; r.eventSlots.hunt={enemy:q ?? p};
+				r.events.cur={...p,r:600,stars:[p]}; r.caravan=p; r.outposts={posts:[p]};
+			}
+			f.explore(r);
+		}
+		h.x=0;h.y=0;
+		return f.field().sort((a,b)=>a[0]-b[0]);
+	};
+	for (const n of [1,4,8]) {
+		const plain=layout(n,cells);
+		assert.deepEqual(layout(n,[...cells].reverse()),plain);
+		assert.deepEqual(layout(n,cells,plain),plain);
+	}
+});
+
+// Второй рывок Скороходов против обычного: враг сбоку, куда достаёт только приём на рывке.
+function secondDash(boots, card, scene) {
+	const random=Math.random; Math.random=generator(869);
+	try {
+		const {r,f,h}=encounter(1,'witch'), s=f.first; r.spawn=()=>{}; r.enemies.length=0;
+		h.arsenal=gearOf(card); s.kind='boots'; arrive(h,s); if (!boots) s.taken=true;
+		const run=n=>{for(let i=0;i<n;i++)r.tick(1/30);}, dash=n=>requestDash(r,1,{run:r.runLog.id,request:n,expiresAt:Date.now()+1000,x:1,y:0});
+		run(1); assert.equal(h.findHand?.kind,boots ? 'boots' : undefined);
+		dash(1); run(12);
+		if (!boots) h.dashReadyAt=r.time;
+		return scene({r,h,run,dash:()=>dash(2)});
+	} finally { Math.random=random; }
+}
+
+test('дополнительный рывок Скороходов не расширяет «Шляпу», обычный расширяет', () => {
+	const scene=({r,h,run,dash})=>{
+		const foe=r.spawnEnemy('ghoul',[h],1,[h.x+40,h.y+98]);
+		foe.x=h.x+40;foe.y=h.y+98;foe.speed=0;foe.hp=foe.maxHp=1e5;
+		const from=h.x;dash();run(4);
+		return [h.arsenalStats?.witchHat ?? 0,Math.round(h.x-from)];
+	};
+	const boots=secondDash(true,['witchHat'],scene), plain=secondDash(false,['witchHat'],scene);
+	assert.equal(boots[1],plain[1]);assert(boots[1]>100);
+	assert.equal(boots[0],0);assert.equal(plain[0],1);
+});
+
+test('дополнительный рывок Скороходов не торопит «Метлу», обычный торопит', () => {
+	const scene=({r,h,run,dash})=>{
+		const q=h.arsenalState.witchBroom={st:1,x:h.x-300,y:h.y-300,from:null,start:r.time,at:r.time,look:r.time+9};
+		dash();run(2);
+		return q.look-q.at;
+	};
+	assert(secondDash(true,['witchBroom'],scene)>8);
+	assert(secondDash(false,['witchBroom'],scene)<.1);
 });
 
 test('ключ, дельта, повтор, возврат, смыкание; показ по времени действия с камеры напарника', () => {

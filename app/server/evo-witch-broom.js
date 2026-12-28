@@ -3,6 +3,7 @@
 // back: an enemy steals the broom and bowls it through his own pack.
 import { ENEMIES } from '../public/shared/content.js';
 import { segmentDistance2 } from '../public/shared/mobility.js';
+import { inTechniqueDash } from './mobility.js';
 import { angle, distance, point, round } from './smithy-native.js';
 import { count, effectSource } from './arsenal-effects.js';
 import { clearOfHeroes, heldBy, hold, mount, pass } from './evo-puppet.js';
@@ -103,7 +104,7 @@ function lie(c, q, old, api) {
 		return;
 	}
 	// A dash leaves it behind at once, usually in the middle of those she has escaped from.
-	if (h.dash || h.dashPath) q.look = Math.min(q.look, q.at + .05);
+	if (inTechniqueDash(h)) q.look = Math.min(q.look, q.at + .05);
 	if (now < q.look || h.dash || h.dashPath) return;
 	q.look = now + .1;
 	if (passed(c, q)) lay(c, { x: q.x, y: q.y });
@@ -112,7 +113,7 @@ function lie(c, q, old, api) {
 function ride(c, q, old, api) {
 	const { room, h, s, power, src } = c, now = room.time;
 	// A dash carries the broom along, the flight is counted from its end.
-	if (h.dash || h.dashPath) {
+	if (inTechniqueDash(h)) {
 		if (now - q.from < .15) q.until = now + BROOM.ride;
 		h.mount.until = q.until;
 		h.vaultUntil = q.until + .25;

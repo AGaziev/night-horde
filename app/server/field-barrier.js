@@ -20,15 +20,16 @@ export function fieldBarrier(room, enemy, owner, x, y, slow, seconds) {
 
 // Капсула вокруг штриха. Учитываем и оба круглых конца при косом рывке врага.
 export function chalkContact(line, x0, y0, x1, y1, radius) {
-	const dx = line.x-line.ax, dy = line.y-line.ay, length = Math.hypot(dx,dy);
+	const dx = line.x-line.ax, dy = line.y-line.ay, length = Math.sqrt(dx*dx+dy*dy);
 	if (!length) return null;
 	const ux = dx/length, uy = dy/length;
 	const s0 = (x0-line.ax)*uy - (y0-line.ay)*ux;
 	const s1 = (x1-line.ax)*uy - (y1-line.ay)*ux;
 	const t = Math.max(0,Math.min(length,(x1-line.ax)*ux+(y1-line.ay)*uy));
 	const px = line.ax+t*ux, py = line.ay+t*uy;
-	const gap = Math.hypot(x1-px,y1-py);
-	if (s0*s1 >= 0 && gap < radius) {
+	const gx = x1-px, gy = y1-py, gap2 = gx*gx+gy*gy;
+	if (s0*s1 >= 0 && gap2 < radius*radius) {
+		const gap = Math.sqrt(gap2);
 		const nx = gap ? (x1-px)/gap : (Math.sign(s0)||1)*uy;
 		const ny = gap ? (y1-py)/gap : -(Math.sign(s0)||1)*ux;
 		return [px+radius*nx,py+radius*ny];
@@ -40,14 +41,14 @@ export function chalkContact(line, x0, y0, x1, y1, radius) {
 			return [line.ax+cross*ux+Math.sign(s0)*radius*uy,line.ay+cross*uy-Math.sign(s0)*radius*ux];
 		}
 	}
-	const travel = Math.hypot(x1-x0,y1-y0);
+	const travel = Math.sqrt((x1-x0)**2+(y1-y0)**2);
 	if (!travel) return null;
 	const mx = (x1-x0)/travel, my = (y1-y0)/travel;
 	let first = Infinity;
-	for (const [cx,cy] of [[line.ax,line.ay],[line.x,line.y]]) {
+	for (let end = 0; end < 2; end++) {
+		const cx = (end ? line.x : line.ax)-x0, cy = (end ? line.y : line.ay)-y0;
 		// Вышедшего из торца наружу не возвращаем назад.
-		if ((cx-x0)*mx+(cy-y0)*my <= 0) continue;
-		first = Math.min(first,circleContact(cx-x0,cy-y0,mx,my,travel,radius));
+		if (cx*mx+cy*my > 0) first = Math.min(first,circleContact(cx,cy,mx,my,travel,radius));
 	}
 	return Number.isFinite(first) ? [x0+first*mx,y0+first*my] : null;
 }

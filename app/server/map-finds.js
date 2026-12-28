@@ -31,24 +31,29 @@ function shuffled(rng) {
 	return bag;
 }
 
-function free(room, x, y) {
+// Клетку открывают в любую минуту, поэтому место зависит только от зерна и
+// неподвижных предметов поля. События, караван и аванпосты сюда не входят.
+function free(x, y) {
 	if (Math.max(Math.abs(x), Math.abs(y)) > 99960) return false;
-	if (near(x, y, room.caravan, 400) || room.outposts?.posts.some(p => near(x, y, p, 400))) return false;
-	const slots = room.eventSlots;
-	if (slots?.route?.points.some(p => near(x,y,p,400)) || near(x,y,slots?.hunt?.enemy,400)) return false;
-	const event = room.events.active;
-	if (event?.stars?.some(p => near(x,y,p,400))) return false;
-	if (event && near(x, y, event, Math.max(400, event.r || 0))) return false;
 	for (let i = Math.floor((x - 60) / BREAK_TILE); i <= Math.floor((x + 60) / BREAK_TILE); i++)
 		for (let j = Math.floor((y - 60) / BREAK_TILE); j <= Math.floor((y + 60) / BREAK_TILE); j++)
 			if (near(x, y, breakableAt(i, j), 60)) return false;
 	return true;
 }
 
+const box = items => ({ left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity, items });
+function grow(a, b) {
+	a.left = Math.min(a.left,b.left); a.right = Math.max(a.right,b.right);
+	a.top = Math.min(a.top,b.top); a.bottom = Math.max(a.bottom,b.bottom);
+}
+const outside = (b, x0, y0, x1, y1, r) => x0+r < b.left && x1+r < b.left || x0-r > b.right && x1-r > b.right
+	|| y0+r < b.top && y1+r < b.top || y0-r > b.bottom && y1-r > b.bottom;
+
 export class MapFinds {
 	constructor(room, seed) {
 		this.seed = seed;
 		this.random = random(seed);
+		this.perCell = room.heroes.size >= 5 ? 2 : 1;
 		this.cells = new Map();
 		this.stakes = [];
 		this.bag = [];
@@ -62,7 +67,7 @@ export class MapFinds {
 		for (let i = 0; i < 128; i++) {
 			const a = direction + i * 2.4, r = 765 + this.random() * 84;
 			const x = Math.round(r * Math.cos(a)), y = Math.round(r * Math.sin(a));
-			if (Math.abs(x) < MARGIN || Math.abs(y) < MARGIN || !free(room, x, y)) continue;
+			if (Math.abs(x) < MARGIN || Math.abs(y) < MARGIN || !free(x, y)) continue;
 			if ([...room.heroes.values()].some(h => Math.abs(x-h.x) <= 660 && Math.abs(y-h.y) <= 400)) continue;
 			this.first = this.add(x, y);
 			break;
@@ -106,10 +111,10 @@ export class MapFinds {
 					const list = [], rng = random(this.seed + '/' + id);
 					this.cells.set(id, list);
 					if (this.first && cell(this.first.x) === i && cell(this.first.y) === j) list.push(this.first);
-					for (let n = 0; n < 128 && list.length < (room.heroes.size >= 5 ? 2 : 1); n++) {
+					for (let n = 0; n < 128 && list.length < this.perCell; n++) {
 						const x = ax + MARGIN + Math.floor(rng() * (CELL - 2*MARGIN));
 						const y = ay + MARGIN + Math.floor(rng() * (CELL - 2*MARGIN));
-						if (x*x+y*y < (this.first ? Math.hypot(this.first.x,this.first.y) : 900)**2 || !free(room, x, y) || list.some(p => near(x,y,p,160))) continue;
+						if (x*x+y*y < (this.first ? Math.hypot(this.first.x,this.first.y) : 900)**2 || !free(x, y) || list.some(p => near(x,y,p,160))) continue;
 						const s = this.add(x, y);
 						list.push(s);
 						if (publish) room.fx.push(['findStake', round(room.time), row(s)]);
@@ -272,38 +277,48 @@ export class MapFinds {
 			l = hand.segment = { owner: h, ax: Math.round(hand.x), ay: Math.round(hand.y), born: round(room.time), log: hand.log, hits: hand.hits };
 			this.lines.push(l);
 		}
-		Object.assign(l, { x, y, end: round(room.time+10) });
+		Object.assign(l, { x, y, end: round(room.time+10),
+			left: Math.min(l.ax,x), right: Math.max(l.ax,x), top: Math.min(l.ay,y), bottom: Math.max(l.ay,y) });
 		hand.x = x; hand.y = y;
 	}
 
-	// Сетка ещё содержит начальные позиции. Запоминаем только тела около черты.
+	// Откуда каждый враг начал такт. Штрихи одного героя идут друг за другом:
+	// сначала отсекаем весь рисунок, потом сразу восемь соседних штрихов.
 	barrierCandidates(room) {
-		const nearby = new Map();
+		const byOwner = new Map(), list = room.enemies.slice(), n = list.length;
 		for (const line of this.lines) {
-			const r = Math.hypot(line.x-line.ax,line.y-line.ay)/2 + room.maxEnemyR + 100;
-			for (const e of room.grid.query((line.x+line.ax)/2,(line.y+line.ay)/2,r,room.q1)) {
-				let path = nearby.get(e);
-				if (!path) nearby.set(e, path = { x: e.x, y: e.y, lines: [] });
-				path.lines.push(line);
-			}
+			let d = byOwner.get(line.owner);
+			if (!d) byOwner.set(line.owner, d = box([]));
+			let part = d.items.at(-1);
+			if (!part || part.items.length === 8) d.items.push(part = box([]));
+			part.items.push(line);
+			grow(part, line);
+			grow(d, line);
 		}
-		return nearby;
+		const x = new Float64Array(n), y = new Float64Array(n);
+		for (let i = 0; i < n; i++) { x[i] = list[i].x; y[i] = list[i].y; }
+		return { drawings: [...byOwner.values()], list, x, y, checked: new Uint8Array(n) };
 	}
 
-	barriers(room, paths) {
-		for (const [e, path] of paths) {
-			if (path.checked && e.x === path.x && e.y === path.y) continue;
-			if (e.dead || Math.hypot(e.x-path.x,e.y-path.y) > 600) continue;
-			for (const l of path.lines) {
-				const r = e.r+3;
-				if (Math.max(e.x,path.x)+r < Math.min(l.ax,l.x) || Math.min(e.x,path.x)-r > Math.max(l.ax,l.x)
-					|| Math.max(e.y,path.y)+r < Math.min(l.ay,l.y) || Math.min(e.y,path.y)-r > Math.max(l.ay,l.y)) continue;
-				const point = chalkContact(l, path.x,path.y,e.x,e.y,e.r+3);
-				if (!point) continue;
-				fieldBarrier(room,e,l.owner,point[0],point[1],.4,1);
-				if (!l.hits.has(e.id)) { l.hits.add(e.id); l.log.hits++; }
+	barriers(room, { drawings, list, x, y, checked }) {
+		for (let i = 0; i < list.length; i++) {
+			const e = list[i], x0 = x[i], y0 = y[i];
+			if (e.dead || checked[i] && e.x === x0 && e.y === y0) continue;
+			const r = e.r+3;
+			for (const d of drawings) {
+				if (outside(d,x0,y0,e.x,e.y,r) || (e.x-x0)**2+(e.y-y0)**2 > 600**2) continue;
+				for (const part of d.items) {
+					if (outside(part,x0,y0,e.x,e.y,r)) continue;
+					for (const line of part.items) {
+						if (outside(line,x0,y0,e.x,e.y,r)) continue;
+						const point = chalkContact(line,x0,y0,e.x,e.y,r);
+						if (!point) continue;
+						fieldBarrier(room,e,line.owner,point[0],point[1],.4,1);
+						if (!line.hits.has(e.id)) { line.hits.add(e.id); line.log.hits++; }
+					}
+				}
 			}
-			path.x = e.x; path.y = e.y; path.checked = true;
+			x[i] = e.x; y[i] = e.y; checked[i] = 1;
 		}
 	}
 

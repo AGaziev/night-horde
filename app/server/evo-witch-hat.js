@@ -1,6 +1,7 @@
 // #687 «Шляпа». Run close by an enemy: the living hat jumps onto him, his own take him for the
 // witch, chase him and pile up. Big ones only get bitten: nobody follows them.
 import { distance, point, round } from './smithy-native.js';
+import { inTechniqueDash } from './mobility.js';
 import { count, effectSource } from './arsenal-effects.js';
 import { brute, ordinary } from './evo-common.js';
 import { heldBy, hold, owedTo, pass, release } from './evo-puppet.js';
@@ -26,7 +27,7 @@ export function hat(c, dt, old, api) {
 }
 
 function aimHat(c, q, old, api) {
-	const { room, h, s } = c, now = room.time, gap = h.dash || h.dashPath ? HAT.dash : HAT.gap;
+	const { room, h, s } = c, now = room.time, gap = inTechniqueDash(h) ? HAT.dash : HAT.gap;
 	let foe = null, big = null, near = Infinity, wide = Infinity;
 	for (const e of api.nearLine(room, old, h, HAT.big)) {
 		if (e.dead || e.hold || e.outpost || e.caravan) continue;
