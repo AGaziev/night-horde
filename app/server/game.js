@@ -51,6 +51,7 @@ import {
 import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
 import { blow } from './evo-alchemist-glass.js';
+import { specs } from '../public/shared/arsenal.js';
 import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts } from './arsenal-combat.js';
 import { AIRBORNE, land } from './evolution-moment.js';
 import { overhead } from './evo-common.js';
@@ -1221,6 +1222,8 @@ export class Room {
 		this.tscale = this.isHorde ? 1 : timeScale(this.runLength);
 		this.xpMul = this.isHorde ? 1 : MODES[this.mode].seconds === this.runLength ? MODES[this.mode].xpMul : this.tscale;
 		this.bossAt = this.isHorde ? [] : bossTimes(this.runLength);
+		// До выхода Владыки остаётся 70 секунд на бой и пять на сундук.
+		if (this.forgeLevels && this.mode === 'lunch' && this.runLength === MODES.lunch.seconds) this.bossAt[3] -= 15;
 		this.modeHp = !this.isHorde && MODES[this.mode].seconds === this.runLength ? modeHpMul(this.mode, this.heroCount) : 1;
 		this.modeDmg = !this.isHorde && MODES[this.mode].seconds === this.runLength ? modeDmgMul(this.mode, this.heroCount) : 1;
 		this.crowdHp = !this.isHorde && MODES[this.mode].seconds === this.runLength ? crowdMul(this.mode, 'hp', this.heroCount) : 1;
@@ -3288,7 +3291,7 @@ export class Room {
 		this.updateFrozen();
 	}
 
-	randomRingPos(alive) {
+	randomRingPos(alive, distanceScale = 1) {
 		if (this.isHorde) {
 			let best = null, farthest = -1;
 			for (let i = 0; i < 48; i++) {
@@ -3304,7 +3307,7 @@ export class Room {
 		}
 		const p = alive[Math.floor(Math.random() * alive.length)];
 		const a = Math.random() * Math.PI * 2;
-		const d = (SPAWN_DISTANCE.min + Math.random() * (SPAWN_DISTANCE.max - SPAWN_DISTANCE.min)) * (this.peak?.spawnDist ?? 1);
+		const d = (SPAWN_DISTANCE.min + Math.random() * (SPAWN_DISTANCE.max - SPAWN_DISTANCE.min)) * (this.peak?.spawnDist ?? 1) * distanceScale;
 		return [p.x + Math.cos(a) * d, p.y + Math.sin(a) * d];
 	}
 
@@ -3464,7 +3467,7 @@ export class Room {
 		}
 	}
 
-	// #199: seconds an alive hero stands within BOSS_POWER.near of the tracked boss (twin halves count once per tick).
+	// В Кузне две доступные половины дают две секунды цели за секунду боя: обе получают урон по площади.
 	trackBossNear(dt, alive) {
 		const t = this.bossTrack;
 		if (!t || t.nearMark === this.time) return;
@@ -3474,9 +3477,18 @@ export class Room {
 			if (alive.some((h) => (h.x - e.x) ** 2 + (h.y - e.y) ** 2 < r2)) {
 				t.near += dt;
 				t.nearMark = this.time;
-				return;
+				if (!t.perBody) return;
 			}
 		}
+	}
+
+	forgeWeaponPower() {
+		let power = 0;
+		for (const h of this.heroes.values()) {
+			const k = specs(h.hero, h.arsenal);
+			power += k.harm * k.rate * h.mods.dmgMul / (k.tempo * h.mods.cdMul);
+		}
+		return power;
 	}
 
 	spawnBoss(type, alive, slot = -1) {
@@ -3486,15 +3498,21 @@ export class Room {
 		// the horde boss and bosses spawned without a slot keep the curve.
 		const E = ENEMIES[type];
 		const own = !this.isHorde && MODES[this.mode].seconds === this.runLength;
-		const t = this.bossTrack;
-		const prev = t ? { dealt: t.dealt, near: t.near } : null;
-		const want = own && !this.isLiving ? bossPowerHp(slot, E.hp * bossHpScale(this.nt, 1, slot) * modeHpMul(this.mode, 1), E.hp, prev, n) : null;
-		if (want != null) hpMul = want / (E.hp * this.modeHp);
-		const b = this.spawnEnemy(type, alive, hpMul);
+		const sized = own && !this.isLiving && slot >= 0 && slot < BOSS_POWER.sec.length;
+		if (sized) {
+			const prev = this.bossTrack;
+			const growth = prev?.gearPower ? this.forgeWeaponPower() / prev.gearPower : 1;
+			const soloHp = E.hp * bossHpScale(this.nt, 1, slot) * modeHpMul(this.mode, 1);
+			const groupHp = E.hp * hpMul * this.modeHp;
+			hpMul = bossPowerHp(slot, soloHp, E, prev, n, this.forgeLevels, growth, groupHp) / (E.hp * this.modeHp);
+		}
+		const focus = sized && slot > 0 && this.forgeLevels;
+		const b = this.spawnEnemy(type, alive, hpMul, focus ? this.randomRingPos(alive, 0.55) : null);
+		b.focusTarget = focus;
 		b.group = b.id;
-		if (want != null) {
+		if (sized) {
 			b.powerSized = true;
-			this.bossTrack = { group: b.group, dealt: 0, near: 0, nearMark: -1 };
+			this.bossTrack = { group: b.group, dealt: 0, near: 0, nearMark: -1, perBody: this.forgeLevels && !!E.splitAt };
 		}
 		this.bosses.push(b);
 		this.fx.push(['boss', ENEMIES[type].name]);
@@ -4979,6 +4997,7 @@ export class Room {
 			h.dmgMul = e.dmgMul;
 			h.dmg = h.def.dmg * e.dmgMul;
 			h.group = e.group;
+			h.focusTarget = e.focusTarget;
 			h.powerSized = e.powerSized; // #199: halves rescale like the whole twin
 			h.barMax = e.maxHp / 2; // the bar continues from the whole twin's hp
 			h.bcd = 1.5 + (side > 0 ? 1.2 : 0);
@@ -5455,7 +5474,7 @@ export class Room {
 			if (dmg > h.bestHit[0]) h.bestHit = [dmg, src.weapon, this.time];
 		}
 		e.hp -= dmg;
-		if (e.boss && this.bossTrack?.group === e.group) this.bossTrack.dealt += dealt;
+		if (e.boss && this.bossTrack?.group === e.group && (h || !this.forgeLevels)) this.bossTrack.dealt += dealt;
 		if (e.boss) this.runLog?.bossHit(this, e, dealt, h);
 		if (e.finLord && h) e.by.set(h.pid, (e.by.get(h.pid) ?? 0) + dealt);
 		this.lastCrit = crit;
@@ -5823,6 +5842,7 @@ export class Room {
 				this.fin.killed = { pid: h?.pid ?? null, name: h?.name ?? null, t: this.time };
 				this.fx.push(['lorddie', h?.pid ?? 0, Math.round(e.x), Math.round(e.y)]);
 			} else if (!this.bosses.some((o) => o.group === e.group)) {
+				if (this.forgeLevels && this.bossTrack?.group === e.group) this.bossTrack.gearPower = this.forgeWeaponPower();
 				this.fx.push(['chest', Math.round(e.x), Math.round(e.y)]);
 				this.runLog?.bossKilled(this, e);
 				this.bossKills++;

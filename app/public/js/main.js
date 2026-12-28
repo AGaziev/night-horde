@@ -24,6 +24,7 @@ import { setupCamp } from './camp.js';
 import { loadCampArt } from './camp-art.js';
 import { setupTips } from './camp-tips.js';
 import { sprites, campAssets, campHeroes } from './sprites.js';
+import { followSpriteGroups } from './sprite-preload.js';
 import { SHEETS } from '/shared/ogranka.js';
 import { HATS, hatOwned, sanitizeHat, signNotice, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
@@ -58,6 +59,7 @@ sprites.loadMany(skins, Object.keys(skins)).then(missing => {
 });
 
 const net = new Net();
+followSpriteGroups(net, sprites);
 const ui = new UI();
 const runHistory = setupRunHistory();
 const feedback = setupFeedback(() => net.sid);
@@ -1647,6 +1649,7 @@ function updateGameHud() {
 	ui.updateHud(game);
 }
 
+let firstControlFrame = true;
 function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
@@ -1658,6 +1661,10 @@ function frame(now) {
 		speech.update();
 		renderer.draw(game, dt, chatBubbles, updateGameHud);
 		if (ui.screen === 'game') {
+			if (firstControlFrame && (game.isDirector() || game.myRow()) && game.latest() && !game.frozen && !game.awaitingSnapshot && !(game.offer && game.solo())) {
+				firstControlFrame = false;
+				requestAnimationFrame(() => sprites.afterFirstFrame());
+			}
 			if (game.ruleset === 'living') live.update(game.latest());
 			announceRescue();
 			teamMarks.update();
