@@ -22,7 +22,7 @@ export function weaponStatus(hero, id, view) {
 //   skins(view, enemy(id, skin), hero(pid, skin))   with the same view as draw()
 // skin: { lift, scale, sx, sy, rot, flipY, alpha, hide, calm, vivid, sheet, frame, under(ctx,x,y,info), over(ctx,x,y,info) }
 //   lift   pixels above the ground     sx, sy  squash     sheet  another strip instead of the usual one
-//   calm   no health bar, no stars     vivid  harmless too, but in its own colours     info    { w, h, foot, flip } of the drawn body
+//   calm   no health bar, no stars     vivid  keeps the body's own colours; 'status' still shows frost and chill     info    { w, h, foot, flip } of the drawn body
 //   at     {x,y} instead of the place in the snapshot     name    how far a hero's name goes up
 //   sign   false: the move draws the player's own sign itself
 export function collectSkins(renderer, game) {

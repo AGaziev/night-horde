@@ -95,7 +95,7 @@ export function ropeSkins(view, enemy) {
 		if (!id) continue;
 		const lean = id % 2 ? 1 : -1, wide = .95 * (ENEMIES[ENEMY_TYPES[typeOf(game, id)]]?.r ?? 12);
 		const strap = (ctx, x, y, dy, tilt) => cord(ctx, sheet, [{ x: x - wide, y: y + dy - tilt }, { x, y: y + dy + 2.5 }, { x: x + wide, y: y + dy + tilt }], own ? 1 : .6, .28, q.jolt > .3 && q.notch);
-		enemy(id, { calm: true, vivid: true, rot: lean * (bound ? .1 : .05) + Math.sin(tm * (bound ? 9 : 16) + id) * .05 + q.jolt * lean * .22, sx: 1 - q.jolt * .12, lift: q.jolt * 4,
+		enemy(id, { calm: true, vivid: 'status', rot: lean * (bound ? .1 : .05) + Math.sin(tm * (bound ? 9 : 16) + id) * .05 + q.jolt * lean * .22, sx: 1 - q.jolt * .12, lift: q.jolt * 4,
 			over: (ctx, x, y) => strap(ctx, x, y, -1, 2 * lean) });
 	}
 }
@@ -141,19 +141,19 @@ export function drawRope(view, hear) {
 	for (const fx of events) {
 		const [kind, px, py, n, side] = fx.data, { age } = fx;
 		if (!front) {
-			if (kind === 20) hear(view, fx, ['hit', px, py, 1]);
-			else if (kind === 21) hear(view, fx, ['wire', px - 9, py, px + 9, py, 0], ['snap', px, py]);
-			else if (kind === 22) hear(view, fx, ['wire', px - 9, py, px + 9, py, 1], ...(n === 5 ? [['snap', px, py]] : []));
-			else if (kind === 23) hear(view, fx, ['wire', px - 9, py, px + 9, py, 1], ['snap', px, py]);
-			else if (kind === 24) hear(view, fx, ['blink', px, py]);
+			if (kind === 82) hear(view, fx, ['hit', px, py, 1]);
+			else if (kind === 83) hear(view, fx, ['wire', px - 9, py, px + 9, py, 0], ['snap', px, py]);
+			else if (kind === 84) hear(view, fx, ['wire', px - 9, py, px + 9, py, 1], ...(n === 5 ? [['snap', px, py]] : []));
+			else if (kind === 85) hear(view, fx, ['wire', px - 9, py, px + 9, py, 1], ['snap', px, py]);
+			else if (kind === 86) hear(view, fx, ['blink', px, py]);
 			continue;
 		}
 		const frame = (life, frames = 4) => Math.min(frames - 1, Math.floor(age / life * frames));
-		if (kind === 20 && age < .16) stamp(ctx, bite, frame(.16), px, py - 14, 58, 36, alpha);
-		if (kind === 21 && age < .26) stamp(ctx, bite, frame(.26), px, py - 10, 128, 80, alpha);
-		if (kind === 22 && age < .24) stamp(ctx, bite, frame(.24), px, py - 10, 96 + 12 * n, 60 + 7 * n, alpha, n % 2 ? .3 : Math.PI - .3);
-		if (kind === 23 && age < .36) for (const turn of [0, Math.PI]) stamp(ctx, bite, frame(.36), px, py - 10, 170, 106, alpha, turn);
-		if (kind === 24 && age < .34) {
+		if (kind === 82 && age < .16) stamp(ctx, bite, frame(.16), px, py - 14, 58, 36, alpha);
+		if (kind === 83 && age < .26) stamp(ctx, bite, frame(.26), px, py - 10, 128, 80, alpha);
+		if (kind === 84 && age < .24) stamp(ctx, bite, frame(.24), px, py - 10, 96 + 12 * n, 60 + 7 * n, alpha, n % 2 ? .3 : Math.PI - .3);
+		if (kind === 85 && age < .36) for (const turn of [0, Math.PI]) stamp(ctx, bite, frame(.36), px, py - 10, 170, 106, alpha, turn);
+		if (kind === 86 && age < .34) {
 			// A loose loop goes up over the head and off to the side, nothing stays on the body.
 			const u = age / .34, away = n / 100 + Math.PI / 2 * (side || 1), cx = px + Math.cos(away) * 46 * u, cy = py - 16 - 30 * u, r = 20 + 12 * u, loop = [];
 			for (let i = 0; i <= 14; i++) loop.push({ x: cx + Math.cos(i * .42 + u * 5) * r, y: cy + Math.sin(i * .42 + u * 5) * r * .5 });

@@ -52,10 +52,10 @@ export function fire(c, src, api) {
 			if (q.pierce === 1) lodge?.(q, enemy);
 			if (j === 0) {
 				if (q.hit.length > 1) count(h, 'pierce');
-				room.fx.push(['forgefx', h.pid, 2, round(enemy.x), round(enemy.y), q.hit.length]);
+				room.fx.push(['forgefx', h.pid, 81, round(enemy.x), round(enemy.y), q.hit.length]);
 			}
 		};
-		if (!j) room.fx.push(['forgefx', h.pid, 1, shot.id, +(!!b.pierce)]);
+		if (!j) room.fx.push(['forgefx', h.pid, 80, shot.id, +(!!b.pierce)]);
 	}
 	count(h, 'focus');
 	return true;

@@ -363,7 +363,7 @@ Room.prototype.start = function (...args) {
 	}
 	await compare(ally);
 	const from = host.frames.length;
-	for (const version of [59, 66]) {
+	for (const version of [59, PROTO - 1, 66]) {
 		const old = await connect(ally.sid, version);
 		await old.wait(m => m.t === 'err' && /F5/.test(m.msg));
 		assert(!old.frames.some(m => ['s', 'start', 'smithy'].includes(m.t)));

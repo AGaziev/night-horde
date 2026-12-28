@@ -9,6 +9,8 @@ const RELOAD_KEY = 'nh.protoReload';
 const RELOAD_GUARD_MS = 60_000;
 // #145: a half-open connection fires no close event. With a ping unanswered this long the client reconnects itself.
 const STALL_MS = 10_000;
+// При heartbeat раз в 2 с здесь помещаются все RTT до серверного предела в 60 с.
+const MAX_PENDING_PINGS = 31;
 
 function readSid() {
 	try { return sessionStorage.getItem(SID_KEY); } catch { return null; }
@@ -20,9 +22,15 @@ function writeSid(sid) {
 	} catch { /* storage unavailable */ }
 }
 
+function connectionQuery({ sid, tab }, stream) {
+	const query = `sid=${encodeURIComponent(sid)}&tab=${tab}`;
+	return stream === undefined ? query : `${query}&stream=${stream}`;
+}
+
 export class Net {
 	constructor() {
 		this.sid = readSid();
+		this.tab = 0;
 		this.name = '';
 		this.invites = false;
 		this.portal = true;
@@ -30,6 +38,9 @@ export class Net {
 		this.forceSse = new URLSearchParams(location.search).get('transport') === 'sse';
 		this.connected = false;
 		this.ping = null;
+		this.sentPings = new Map();
+		this.pendingRtt = null;
+		this.serverClock = null;
 		this.handlers = new Map();
 		this.ws = null;
 		this.es = null;
@@ -70,6 +81,7 @@ export class Net {
 				if (!res.ok) throw new Error('HTTP ' + res.status);
 				const data = await res.json();
 				this.sid = data.sid;
+				this.tab = data.tab ?? 0;
 				this.name = data.name || '';
 				this.invites = data.invites === true;
 				this.portal = data.portal !== false;
@@ -90,11 +102,15 @@ export class Net {
 		else this.connectWs(id);
 	}
 
+	transportQuery(stream) {
+		return `${connectionQuery(this, stream)}&v=${PROTO}&living=${LIVING_PROTOCOL}`;
+	}
+
 	connectWs(id) {
 		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
 		let ws;
 		try {
-			ws = new WebSocket(`${proto}//${location.host}/ws?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=${LIVING_PROTOCOL}`);
+			ws = new WebSocket(`${proto}//${location.host}/ws?${this.transportQuery()}`);
 		} catch {
 			this.fallbackToSse(id);
 			return;
@@ -123,6 +139,7 @@ export class Net {
 			clearTimeout(timer);
 			if (id !== this.attempt) return;
 			this.ws = null;
+			if (ev.code === 4000) return this.onReplaced();
 			if (ev.code === 4001) {
 				this.resetSession();
 				return;
@@ -144,7 +161,7 @@ export class Net {
 	}
 
 	connectSse(id) {
-		const es = new EventSource(`/api/events?sid=${encodeURIComponent(this.sid)}&v=${PROTO}&living=${LIVING_PROTOCOL}`);
+		const es = new EventSource(`/api/events?${this.transportQuery(id)}`);
 		this.es = es;
 		let gotMessage = false;
 		es.onmessage = (ev) => {
@@ -155,6 +172,9 @@ export class Net {
 			}
 			this.receive(ev.data);
 		};
+		es.addEventListener('replaced', () => {
+			if (id === this.attempt) this.onReplaced();
+		});
 		es.onerror = () => {
 			if (id !== this.attempt) return;
 			es.close();
@@ -172,13 +192,15 @@ export class Net {
 			this.dropStalled();
 			return;
 		}
+		if (this.pausedKeySq > this.snapDec.sq) this.askForKey();
 		this.unansweredSince ??= now;
 		if (this.awaitingPong) this.missedPings = Math.min(100, this.missedPings + 1);
 		this.awaitingPong = true;
-		// #328: the last measured RTT and the late pings go to the run log; old servers ignore the extra fields.
-		const msg = { t: 'ping', c: now, late: this.missedPings };
-		if (this.ping !== null) msg.rtt = this.ping;
-		this.send(msg);
+		const c = performance.timeOrigin + now;
+		if (this.sentPings.size >= MAX_PENDING_PINGS) this.sentPings.delete(this.sentPings.keys().next().value);
+		this.sentPings.set(c, now);
+		this.send({ t: 'ping', c, late: this.missedPings, rttAt: null, ...this.pendingRtt });
+		this.pendingRtt = null;
 	}
 
 	dropStalled() {
@@ -192,7 +214,10 @@ export class Net {
 	}
 
 	onConnected(transport) {
+		this.sentPings.clear();
 		this.unansweredSince = null;
+		this.pendingRtt = null;
+		this.serverClock = null;
 		this.awaitingPong = false;
 		this.missedPings = 0;
 		this.resetSnapshots();
@@ -200,6 +225,16 @@ export class Net {
 		this.connected = true;
 		this.failedAttempts = 0;
 		this.emit('status', { connected: true, transport });
+	}
+
+	onReplaced() {
+		clearTimeout(this.reconnectTimer);
+		this.attempt++;
+		this.es?.close();
+		this.es = null;
+		this.connected = false;
+		this.cancelPosts();
+		this.emit('status', { connected: false, transport: this.transport, replaced: true });
 	}
 
 	onDisconnected(hadMessages) {
@@ -228,11 +263,12 @@ export class Net {
 	}
 
 	// #724: the server kept this player's place in a run under the sid of a closed tab: go on with that sid.
-	resume(sid) {
+	resume(sid, tab) {
 		const { ws, es } = this;
 		this.ws = this.es = null;
 		this.connected = false;
 		this.sid = sid;
+		this.tab = tab ?? 0;
 		writeSid(sid);
 		this.connect(); // a new attempt: late events of the old connection are ignored
 		try { ws?.close(); } catch { /* ignore */ }
@@ -257,14 +293,31 @@ export class Net {
 			this.onSnapshot(msg);
 			return;
 		}
-		if (msg.t === 'resume') return this.resume(msg.sid);
+		if (msg.t === 'resume') return this.resume(msg.sid, msg.tab);
 		if (msg.t === 'start') this.resetSnapshots();
+		if (msg.t === 'pause') {
+			this.pausedKeySq = msg.on ? msg.keySq ?? -1 : -1;
+			if (this.pausedKeySq > this.snapDec.sq) this.askForKey();
+		}
 		if (msg.t === 'welcome') {
+			if (Number.isFinite(msg.at)) this.serverClock = { at: msg.at, received: performance.now() };
 			this.incompatible = msg.v !== PROTO;
 			if (this.incompatible && this.reloadForUpdate()) return;
 		}
 		if (msg.t === 'pong') {
-			if (typeof msg.c === 'number') this.ping = Math.round(performance.now() - msg.c);
+			const sent = this.sentPings.get(msg.c);
+			if (!this.sentPings.delete(msg.c)) return;
+			const received = performance.now();
+			this.ping = Math.round(received - sent);
+			// Отправка серверного сообщения предшествует его получению. Обе оценки
+			// датируют замер с запасом на доставку welcome или pong до клиента.
+			let at = Number.isFinite(msg.at) ? msg.at : null;
+			if (this.serverClock) {
+				const elapsed = received - this.serverClock.received;
+				if (elapsed <= STALL_MS) at = Math.max(at ?? 0, this.serverClock.at + elapsed);
+			}
+			this.pendingRtt = { rtt: this.ping, rttAt: at === null ? null : Math.floor(at) };
+			if (Number.isFinite(msg.at)) this.serverClock = { at: msg.at, received };
 			this.awaitingPong = false;
 			this.missedPings = 0;
 			this.emit('ping', this.ping);
@@ -277,7 +330,16 @@ export class Net {
 	resetSnapshots() {
 		this.snapDec.reset();
 		this.highSq = -1;
+		this.pausedKeySq = -1;
 		this.keyAskedAt = -Infinity;
+	}
+
+	askForKey() {
+		const now = performance.now();
+		if (now - this.keyAskedAt > KEY_REQUEST_MS) {
+			this.keyAskedAt = now;
+			this.send({ t: 'kf' });
+		}
 	}
 
 	onSnapshot(msg) {
@@ -293,11 +355,7 @@ export class Net {
 			this.emit('s', snap);
 			return;
 		}
-		const now = performance.now();
-		if (now - this.keyAskedAt > KEY_REQUEST_MS) {
-			this.keyAskedAt = now;
-			this.send({ t: 'kf' });
-		}
+		this.askForKey();
 		let fx = [];
 		try { fx = this.snapDec.events(msg); } catch { /* unreadable: skip */ }
 		this.emit('s', { t: 's', gap: true, tm: msg.tm, gd: msg.gd, fx });
@@ -359,7 +417,7 @@ export class Net {
 		this.posting = request;
 		const timeout = setTimeout(() => request.controller.abort(), POST_TIMEOUT);
 		try {
-			const res = await fetch(`/api/send?sid=${encodeURIComponent(this.sid)}`, {
+			const res = await fetch(`/api/send?${connectionQuery(this, request.attempt)}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(request.batch.length === 1 ? request.batch[0] : request.batch),

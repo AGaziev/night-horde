@@ -172,7 +172,7 @@ export function leaveEmbers(room, h, e, src) {
 	if (!b.ash || e.boss || src.arsenalEffect === 'ash' || src.weapon !== h.startWeapon) return;
 	const at = position(e),
 		duration = 1 + 0.7 * b.ash;
-	const power = src.arsenalHit?.power ?? h.arsenalPower;
+	const power = src.arsenalHit?.power ?? src.emberPower ?? h.arsenalPower;
 	if (!power) return;
 	const r = 41 * (src.arsenalHit?.area ?? h.arsenalArea ?? 1);
 	// addPatch compacts the shared list. Defer until the current puddle scan is over.

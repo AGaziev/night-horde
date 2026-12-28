@@ -1,5 +1,5 @@
 // #709. Films the staged scenes in the real client, frame by frame.
-//   PLAYWRIGHT=/path/to/playwright/index.mjs node pm/reels/film.mjs [scene,scene|all] [out dir]
+//   PLAYWRIGHT=/path/to/playwright/index.mjs node pm/reels/film.mjs [scene,scene|all] [out dir] [--hd]
 // The server and the page share a clock that moves only between two frames, so a loaded machine changes nothing
 // and a scene plays the same way in every take. Only the phase of an animation may differ. Names, bars and the HUD stay out of the frame.
 // Result: <scene>.mp4 (needs ffmpeg) and per scene frames/*.png, reel.json with what the server counted.
@@ -13,12 +13,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MOVES } from '../../app/public/shared/card-brief.js';
 import { scenes } from './scenes.mjs';
+import { filmRecording } from './recording.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '../../app');
 const [wanted = 'all', out = path.join(here, '../../../night-horde-media/в работе/horde-709/reels')] = process.argv.slice(2);
 const moves = Object.keys(MOVES);
 const names = wanted === 'all' ? Object.keys(scenes) : wanted.split(',');
-const size = { width: 1280, height: 720 }, TICK = 1000 / 30, SIGN = 1.3, BRIGHT = 'brightness(1.45) saturate(1.1)';
+const TICK = 1000 / 30, SIGN = 1.3, BRIGHT = 'brightness(1.45) saturate(1.1)';
 
 // Where the camera stands at t: an easy glide between the keys [t, x, y, width].
 function camera(keys, t) {
@@ -67,8 +68,8 @@ function direct({ origin, from, hide }) {
 	rings.push = ring => (ring.fill && ring.life === .33 ? rings.length : Array.prototype.push.call(rings, ring));
 }
 // The frame: the game canvas a little brighter than the night, and the mark of the movement at the bottom, where it hides nobody.
-function shoot({ sign, bright }) {
-	const { game, renderer } = __nh, f = window.__frame ??= Object.assign(document.createElement('canvas'), { width: 960, height: 540 });
+function shoot({ sign, bright, compact }) {
+	const { game, renderer } = __nh, f = window.__frame ??= Object.assign(document.createElement('canvas'), compact ? { width: 960, height: 540 } : { width: innerWidth, height: innerHeight });
 	const c = f.getContext('2d'), at = renderer.toScreen(game.local.x, game.local.y, {});
 	c.filter = bright;
 	c.drawImage(renderer.canvas, 0, 0, f.width, f.height);
@@ -76,8 +77,10 @@ function shoot({ sign, bright }) {
 	if (sign) {
 		const { cell, word, k } = sign, icons = window.__moves, h = 60;
 		c.save();
+		const scale = f.width / 960;
+		c.scale(scale, scale);
 		c.font = '700 44px "Alegreya SC"';
-		const text = cell < 0 ? 18 : 72, w = c.measureText(word).width + text + 16, x = (f.width - w) / 2, y = f.height - 72 - 14 * k;
+		const text = cell < 0 ? 18 : 72, w = c.measureText(word).width + text + 16, x = (960 - w) / 2, y = f.height / scale - 72 - 14 * k;
 		c.globalAlpha = k;
 		c.fillStyle = '#12100e';
 		c.fillRect(x, y, w, h);
@@ -98,9 +101,16 @@ try {
 	for (const name of names) {
 		const scene = scenes[name];
 		assert(scene, 'нет сцены ' + name);
+		const hd = process.argv.includes('--hd');
+		const size = hd || scene.hero === 'ranger' || scene.hero === 'spearmaiden'
+			? { width: 1280, height: 720 } : { width: 960, height: 540 };
 		const dir = path.resolve(out, name);
 		fs.rmSync(dir, { recursive: true, force: true });
 		fs.mkdirSync(dir + '/frames', { recursive: true });
+		if (scene.recording) {
+			await filmRecording(browser, scene, dir, path.join(app, 'public'));
+			continue;
+		}
 		const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(here, 'stage-server.mjs')).href, 'server/server.js'], {
 			cwd: app, stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
 			env: { PATH: process.env.PATH, HOME: dir, TMPDIR: dir, NODE_ENV: 'test', VIBE_APP_KEY: '', PORT: '19709', HORDE_RUNS_DIR: dir + '/runs', SCENE: name },
@@ -119,7 +129,7 @@ try {
 		try {
 			const [{ ready }] = await Promise.race([once(child, 'message'), once(child, 'exit').then(() => [{}])]);
 			assert(ready, 'сервер не поднялся: ' + errors.join(''));
-			ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, locale: 'ru-RU', serviceWorkers: 'block' });
+			ctx = await browser.newContext({ viewport: scene.viewport ?? size, deviceScaleFactor: 1, locale: 'ru-RU', serviceWorkers: 'block' });
 			const p = await ctx.newPage();
 			p.on('pageerror', e => errors.push(e.stack));
 			p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) errors.push(m.text()); });
@@ -171,7 +181,7 @@ try {
 					const x = scene.steps.findLastIndex((s, x) => (s[2] || s[4]) && cues[x] !== null), age = x < 0 ? 9 : n / 30 - cues[x];
 					const long = scene.steps[x]?.[3] ?? SIGN;
 					const sign = age < long ? { cell: moves.indexOf(scene.steps[x][2]), word: scene.steps[x][4] ?? MOVES[scene.steps[x][2]] + (scene.steps[x][2] === 'dash' ? ' · пробел' : ''), k: Math.min(1, age / .1 + .3, (long - age) / .2) } : null;
-					const { png, hero } = await p.evaluate(shoot, { sign, bright: BRIGHT });
+					const { png, hero } = await p.evaluate(shoot, { sign, bright: BRIGHT, compact: scene.hero === 'ranger' && !hd });
 					fs.writeFileSync(path.join(dir, 'frames', String(n++).padStart(4, '0') + '.png'), Buffer.from(png.split(',')[1], 'base64'));
 					log.push({ t: +t.toFixed(3), hero, ...last.state });
 				}

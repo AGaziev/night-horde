@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { test } from 'node:test';
-import { HEROES } from '../public/shared/content.js';
+import { PLAYER_COLORS } from '../public/shared/content.js';
 
 const DIR = new URL('../public/sprites/ogranka/', import.meta.url);
 const manifest = JSON.parse(fs.readFileSync(new URL('ogranka.json', DIR), 'utf8'));
@@ -51,19 +51,32 @@ function hsl([r, g, b]) {
 	return { h, s, l };
 }
 
-test('palettes: five, four tones each, no red, no bright gold, no player colour', () => {
+function nearbyPlayerColors(tone) {
+	const c = hsl(hex(tone));
+	return PLAYER_COLORS.filter(color => {
+		const pc = hsl(hex(color)), hueDiff = Math.abs(c.h - pc.h);
+		return tone === color || (Math.min(hueDiff, 360 - hueDiff) < 12 && c.s > 0.45 && Math.abs(c.l - pc.l) < 0.2);
+	});
+}
+
+test('Проверка огранок распознаёт каждый цвет, который комната выдаёт игрокам', () => {
+	for (const color of PLAYER_COLORS) assert.ok(nearbyPlayerColors(color).includes(color), color);
+});
+
+test('Огранки: пять палитр по четыре тона, без красного, яркого золота и конфликтов с цветами комнаты', () => {
 	assert.deepEqual(manifest.palettes.map((p) => p.id), ['ashen', 'copper', 'lunar', 'blued', 'dawn']);
-	const players = Object.values(HEROES).map((h) => hsl(hex(h.color)));
 	for (const p of manifest.palettes) {
 		assert.equal(p.tones.length, 4, p.name);
-		for (const t of p.tones) {
+		for (const [index, t] of p.tones.entries()) {
 			const c = hsl(hex(t));
 			assert.ok(!(c.s > 0.5 && (c.h < 15 || c.h > 340)), `${p.name} ${t} is red`);
 			assert.ok(!(c.s > 0.6 && c.h >= 40 && c.h <= 60 && c.l > 0.45), `${p.name} ${t} is bright gold`);
-			// The highlight is a small accent (≤ 20 % of a zone); the body tones must not read as a player's colour.
-			for (const pc of t === p.tones[3] ? [] : players) {
-				const near = Math.min(Math.abs(c.h - pc.h), 360 - Math.abs(c.h - pc.h)) < 12 && c.s > 0.45 && Math.abs(c.l - pc.l) < 0.2;
-				assert.ok(!near, `${p.name} ${t} is close to a player colour`);
+			// Блик занимает ≤ 20 % зоны. С цветами игроков сравниваем тень, средний и светлый тона.
+			if (index === 3) continue;
+			for (const color of nearbyPlayerColors(t)) {
+				// #443: только утверждённый светлый тон меди может быть близок к оранжевому плащу.
+				assert.ok(p.id === 'copper' && index === 2 && t === '#bd7d4b' && color === '#ff8a65',
+					`${p.name} ${t} близок к цвету игрока ${color}`);
 			}
 		}
 	}

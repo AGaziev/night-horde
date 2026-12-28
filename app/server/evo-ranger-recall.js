@@ -49,7 +49,7 @@ function start(c, q, v) {
 	q.total = near.length;
 	q.hits = new Map();
 	count(h, RECALL);
-	room.fx.push(['forgefx', h.pid, 30, round(h.x), round(h.y), q.total]);
+	room.fx.push(['forgefx', h.pid, 87, round(h.x), round(h.y), q.total]);
 	return true;
 }
 
@@ -72,7 +72,7 @@ function fly(c, q, dt) {
 		return distance(k, h) >= CATCH && age < LONGEST;
 	});
 	const caught = before - q.knives.length;
-	if (caught) room.fx.push(['forgefx', h.pid, 31, round(h.x), round(h.y), caught]);
+	if (caught) room.fx.push(['forgefx', h.pid, 88, round(h.x), round(h.y), caught]);
 }
 
 function volley(c, q) {
@@ -82,7 +82,7 @@ function volley(c, q) {
 		api.missile(shot, position(h), a + FAN * ((i + .5) / q.total - .5), AGAIN * (c.b.teeth ? .78 : 1), false).src = effectSource(c.src, VOLLEY);
 	}
 	count(h, VOLLEY);
-	room.fx.push(['forgefx', h.pid, 32, round(h.x), round(h.y), round(a * 100)]);
+	room.fx.push(['forgefx', h.pid, 89, round(h.x), round(h.y), round(a * 100)]);
 }
 
 export function tick(c, dt) {

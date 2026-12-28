@@ -110,9 +110,13 @@ export function warm(sheets, led = [], idle = globalThis.requestIdleCallback ?? 
 
 // Only these cannot hurt by touch (evo-puppet.harmless and the frozen check of the room). A stunned or
 // trapped enemy stands still and still bites, so it must not look safe.
-export const harmless = (st, skin) => !!(skin?.calm || st & (ST.frozen | ST.statue | ST.gold));
+export const harmless = (st, skin) => !!(skin?.calm || st & (ST.frozen | ST.statue | ST.gold | ST.glass));
 
-export const toneOf = (st, skin) => skin?.calm && !skin.vivid ? 'muted' : st & ST.gold ? null : st & (ST.frozen | ST.statue) ? 'frozen' : st & ST.chill ? 'chill' : null;
+// A rider on a spear keeps its original colours. A tied ranger target still shows frost.
+export const toneOf = (st, skin) => {
+	if (skin?.calm && skin.vivid !== 'status') return skin.vivid ? null : 'muted';
+	return st & (ST.gold | ST.glass) ? null : st & (ST.frozen | ST.statue) ? 'frozen' : st & ST.chill ? 'chill' : null;
+};
 
 const NEAR = 130 * 130;
 const LANDED = 1.5;

@@ -211,7 +211,7 @@ test('#762 A dash brings the knives home through those between, one enemy is hit
 	assert(lost.every(v => v <= 3 * power + 1.5), lost + ' of ' + power);
 	assert.equal(f.stats().rangerRecall, 1);
 	assert.equal(f.stats().rangerVolley, undefined);
-	assert(f.seen(30) && f.seen(31));
+	assert(f.seen(87) && f.seen(88));
 });
 
 test('#762 An empty dash is an ordinary one: no knives, or all of them ahead, and nothing is spent', () => {
@@ -292,7 +292,7 @@ test('#762 «Сноп»: the knife holds the sturdiest body, nothing without the
 	const f = sheaf([]);
 	assert.equal(f.row()[0], 1);
 	assert.equal(f.row()[3], f.foes[0].id);
-	assert(f.seen(20) && heldBy(f.foes[0], f.h, 'rangerSheaf'));
+	assert(f.seen(82) && heldBy(f.foes[0], f.h, 'rangerSheaf'));
 	const g = fight([]);
 	g.foe(130, 0);
 	g.run(1);
@@ -342,7 +342,7 @@ test('#762 The tied stand for three seconds without a bite, half of the stronges
 	assert.equal(f.h.hp, hp);
 	f.run(1);
 	assert.equal(held(f.h).length, 0);
-	assert(f.seen(23));
+	assert(f.seen(85));
 });
 
 test('#762 Связанный враг останавливает выстрел Трубача или Плевальщика только на его пути', () => {
@@ -416,7 +416,7 @@ test('#762 The end is on the screen of 1280×720: running straight away in any d
 			last = [Math.abs(f.h.x - q.x), Math.abs(f.h.y - q.y)];
 			f.run(1 / TICK_HZ, dx, dy);
 		}
-		assert(tied && f.seen(23), name);
+		assert(tied && f.seen(85), name);
 		assert(last[0] < 600 && last[1] < 335, name + ' ended at ' + last.map(Math.round));
 	}
 });
@@ -429,7 +429,7 @@ test('#762 The rope slips off an elite and a boss: they are hit, never held and 
 		assert(one.hp < one.maxHp);
 		assert.equal(one.hold ?? null, null);
 		assert(!f.row().slice(9).includes(one.id) && f.row()[3] !== one.id, mark);
-		assert(f.seen(24));
+		assert(f.seen(86));
 	}
 	const alone = fight(['rangerSheaf']), e = alone.foe(130, 0, 'brute');
 	e.elite = true;

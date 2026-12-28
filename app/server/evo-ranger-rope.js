@@ -65,7 +65,7 @@ function stick(c, q) {
 	next(q, LINE, now, now + TAUT);
 	q.a = angle(q, h);
 	q.near = distance(q, h);
-	room.fx.push(['forgefx', h.pid, 20, round(q.x), round(q.y)]);
+	room.fx.push(['forgefx', h.pid, 82, round(q.x), round(q.y)]);
 }
 
 function drop(c, q, rest) {
@@ -105,7 +105,7 @@ function sweep(c, q, old) {
 			q.hit.set(e, now + .8);
 			room.hurtEnemy(e, power(c), h, effectSource(c.src, SHEAF));
 			// The rope slides off over the head of the big one.
-			room.fx.push(['forgefx', h.pid, 24, round(e.x), round(e.y), round(100 * a), side]);
+			room.fx.push(['forgefx', h.pid, 86, round(e.x), round(e.y), round(100 * a), side]);
 		}
 	}
 }
@@ -117,7 +117,7 @@ function tie(c, q) {
 	q.near = sight(q, h);
 	q.jolt = now;
 	count(h, SHEAF);
-	room.fx.push(['forgefx', h.pid, 21, round(q.x), round(q.y), q.bodies.length]);
+	room.fx.push(['forgefx', h.pid, 83, round(q.x), round(q.y), q.bodies.length]);
 	// The first body was kept alive for the rope. From now on every blow lands at once.
 	if (heldBy(q.e, h, SHEAF)) pass(q.e, h, SHEAF, TIED + 1, { any: true, ghost: true, debt: false });
 	wound(c, q, KNOT, src);
@@ -168,7 +168,7 @@ function tighten(c, q) {
 	q.jolt = room.time;
 	q.until = Math.max(q.until, room.time + .5);
 	count(h, 'rangerNoose');
-	room.fx.push(['forgefx', h.pid, 22, round(q.x), round(q.y), q.notch]);
+	room.fx.push(['forgefx', h.pid, 84, round(q.x), round(q.y), q.notch]);
 	wound(c, q, CUTS[q.notch - 1], effectSource(c.src, 'rangerNoose'));
 	if (q.notch >= NOTCHES) q.until = room.time + .12;
 }
@@ -197,7 +197,7 @@ export function tick(c, dt, old) {
 	if (alive && now < q.until && !far) return;
 	// The last jerk of «Удавка» has already ended it.
 	if (alive && q.notch < NOTCHES) wound(c, q, SNAP, effectSource(c.src, SHEAF));
-	room.fx.push(['forgefx', h.pid, 23, round(q.x), round(q.y), q.bodies.length]);
+	room.fx.push(['forgefx', h.pid, 85, round(q.x), round(q.y), q.bodies.length]);
 	drop(c, q, 0);
 	s.rangerRopeAt = Math.max(now, q.since + REST);
 }

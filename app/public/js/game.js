@@ -2,7 +2,7 @@ import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN } from '/shared/content.js';
+import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { ROUTES } from '/shared/living-routes.js';
 import { HUNTS } from '/shared/living-encounters.js';
@@ -186,6 +186,8 @@ export class Game {
 		this.pvals = {};
 		this.relics = [];
 		this.relicReady = {};
+		this.relicTime = 0;
+		this.pendingReadyRelic = null;
 		this.offer = null;
 		this.posTimer = 0;
 		this.lastSent = { x: NaN, y: NaN };
@@ -266,7 +268,7 @@ export class Game {
 		this.onEvent = () => {};
 	}
 
-	reset() {
+	reset(resumeRelics = false) {
 		this.liveAim = null;
 		this.sentAim = null;
 		this.lastHold = this.lastSave = this.rescueSuccess = null;
@@ -295,10 +297,15 @@ export class Game {
 		this.pvals = {};
 		this.relics = []; // #40: the relic slot (message `rel`), shown in the HUD
 		this.salts.length = 0;
+		this.resumedRelics = null;
 		this.camps.length = 0;
 		this.lights.clear();
 		this.awakened.clear();
-		this.relicReady = {}; // #151: active item id -> server time it is ready again
+		if (!resumeRelics) {
+			this.relicReady = {};
+			this.pendingReadyRelic = null;
+		}
+		this.relicTime = 0;
 		this.embers = {}; // v20: embers taken so far (message `emb`), shown in the HUD
 		this.offer = null;
 		this.smithy = null;
@@ -352,9 +359,35 @@ export class Game {
 		this.view.tm = 0;
 	}
 
+	// В обычной записи только просмотренный ID. При миграции рядом может
+	// остаться квитанция, которую герой ещё может открыть вручную.
+	reforgeReceipt(key, eventId) {
+		let value = this[key] ?? null;
+		try { value ??= sessionStorage.getItem(key); } catch { /* память страницы */ }
+		if (value?.startsWith('{')) {
+			try {
+				const receipt = JSON.parse(value);
+				// После начала следующего забега старую кнопку больше не восстанавливаем.
+				if (eventId && !receipt.manual.id.startsWith(eventId.slice(0, eventId.lastIndexOf(':') + 1))) {
+					delete receipt.manual;
+					this.saveReforgeReceipt(key, receipt);
+				}
+				return receipt;
+			} catch { /* повреждённая запись */ }
+		}
+		return { seen: value };
+	}
+
+	saveReforgeReceipt(key, receipt) {
+		const value = receipt.manual ? JSON.stringify(receipt) : receipt.seen;
+		this[key] = value;
+		try { sessionStorage.setItem(key, value); } catch { /* память страницы */ }
+	}
+
 	begin(msg) {
-		this.reset();
+		this.reset(Boolean(this.running && msg.mobilityRun && msg.mobilityRun === this.mobilityRun));
 		this.guard = null;
+		this.resumedRelics = msg.relicResume;
 		// #634: resume silently at the original start time. Only an unsent,
 		// still live launch may play a sound when its snapshot arrives.
 		if (Array.isArray(msg.fan?.live) && Array.isArray(msg.fan.pending)) {
@@ -703,6 +736,16 @@ export class Game {
 		// Room.snapshot rounds its clock to centiseconds; resync carries the full simulation time.
 		const resyncSnapshotTime = Math.round(this.hordeResyncTime * 100) / 100;
 		if (this.ruleset === HORDE_RULESET && msg.tm < resyncSnapshotTime) return;
+		if (this.resumedRelics && !msg.gap) {
+			const { sq, fxCount } = this.resumedRelics;
+			this.resumedRelics = null;
+			if (msg.relicField) {
+				this.restoreRelicField(msg.relicField.rows, msg.tm);
+				const skipped = new Set(msg.relicField.pending);
+				msg = { ...msg, fx: msg.fx.filter((ev, i) => !skipped.has(i)
+					|| (ev[0] === 'use' && (msg.sq !== sq || i >= fxCount))) };
+			}
+		}
 		if (this.hordeQueuedFx && msg.tm >= resyncSnapshotTime) {
 			const queued = this.hordeQueuedFx;
 			this.hordeQueuedFx = null;
@@ -1139,7 +1182,9 @@ export class Game {
 	}
 
 	relicRemaining(id) {
-		return Math.max(0, (this.relicReady?.[id] ?? 0) - (this.latest()?.tm ?? 0));
+		// При возврате пояс приходит до первого снимка. Время в rel округлено до миллисекунд.
+		const ready = Math.round((this.relicReady[id] ?? 0) * 1000) / 1000;
+		return Math.max(0, ready - Math.max(this.relicTime, this.latest()?.tm ?? 0));
 	}
 
 	useRelic() {
@@ -1406,7 +1451,7 @@ export class Game {
 		this.sound?.shot(ev, this);
 		switch (ev[0]) {
 			case 'forgefx':
-				if (ev[2] === 32 && batch && this.players.get(ev[1])?.hero === 'ranger') this.markRangerVolley(ev, batch);
+				if (ev[2] === 89 && batch && this.players.get(ev[1])?.hero === 'ranger') this.markRangerVolley(ev, batch);
 				break;
 			case 'cancel': {
 				const id = ev[2];
@@ -1504,7 +1549,7 @@ export class Game {
 			first--;
 		}
 		const caught = batch[first - 1];
-		if (caught?.[0] !== 'forgefx' || caught[1] !== pid || caught[2] !== 31 || caught[3] !== x || caught[4] !== y) return;
+		if (caught?.[0] !== 'forgefx' || caught[1] !== pid || caught[2] !== 88 || caught[3] !== x || caught[4] !== y) return;
 		const count = end - first, visible = Math.min(9, count);
 		for (let i = first; i < end; i++) {
 			const shot = this.shots.get(batch[i][1]);
@@ -1611,6 +1656,31 @@ export class Game {
 			}
 		}
 		if (this.iceTrail.length > 400) this.iceTrail.splice(0, this.iceTrail.length - 400);
+	}
+
+	restoreRelicField(rows, tm) {
+		for (const row of rows) {
+			const kind = row[0];
+			if (kind === 'camp' || kind === 'salt') {
+				const [, x, y, r, end, born] = row;
+				if (end <= tm) continue;
+				(kind === 'camp' ? this.camps : this.salts).push({ x, y, r, end });
+				if (kind === 'camp') this.rings.push({ x, y, r0: r, r1: r, color: '#ffb74d',
+					born, t: Math.max(0, tm - born), life: end - born });
+			} else if (kind === 'ilight') {
+				const [, pid, end, id] = row;
+				if (end > tm) this.lights.set(pid, { end, beacon: RELIC_IDS[id] === 'beacon' });
+			} else if (kind === 'cone') {
+				this.addCone(row, tm);
+			}
+		}
+	}
+
+	addCone(ev, tm) {
+		const [, pid, angle, range, half, born, end] = ev;
+		if (end !== undefined && end <= tm) return;
+		this.cones.push({ pid, a: (+angle || 0) / 100, range: +range || 200, half: (+half || 25) * Math.PI / 180,
+			born, end, t: born === undefined ? 0 : Math.max(0, tm - born) });
 	}
 
 	applyEffects() {
@@ -2010,10 +2080,10 @@ export class Game {
 			case 'ilight': // #151 wave 2: Фонарь / Маяк light [pid, seconds, relic index]
 				this.lights.set(ev[1], { end: this.view.tm + (+ev[2] || 5), beacon: RELIC_IDS[ev[3] | 0] === 'beacon' });
 				break;
-			case 'horn': // [pid, x, y, radius, buff seconds] — only the initial 330 ms are visible
+			case 'horn': // [pid, x, y, radius, buff seconds, recipients] — only the initial 330 ms are visible
 				this.addTelegraph(this.itemFx, { sheet: 'item_horn', x: +ev[2], y: +ev[3], r: +ev[4] || RELIC_HORN.radius,
 					t: 0, life: 0.33 });
-				this.onEvent('horn', ev[1]);
+				this.onEvent('horn', ev[1], ev[6]);
 				break;
 			case 'up':
 				this.onEvent('up', ev[1]);
@@ -2138,7 +2208,7 @@ export class Game {
 				break;
 			}
 			case 'cone':
-				this.cones.push({ pid: ev[1], a: (+ev[2] || 0) / 100, range: +ev[3] || 200, half: ((+ev[4] || 25) * Math.PI) / 180, t: 0 });
+				this.addCone(ev, this.view.tm);
 				break;
 			case 'crescent':
 				this.crescents.push({ pid: ev[1], r: +ev[2] || 170, t: 0 });
@@ -2385,7 +2455,10 @@ export class Game {
 		compact(this.zaps, (z) => (z.t += dt) < 0.25);
 		compact(this.coals, (c) => (c.t += dt) < COAL_LIFE);
 		compact(this.arcs, (s) => (s.t += dt) < s.life);
-		compact(this.rings, (r) => (r.t += dt) < r.life);
+		compact(this.rings, (r) => {
+			r.t = r.born === undefined ? r.t + dt : Math.max(0, this.view.tm - r.born);
+			return r.t < r.life;
+		});
 		compact(this.wireFx, (w) => (w.t += dt) < w.life);
 		compact(this.trapSnaps, (w) => (w.t += dt) < w.life);
 		compact(this.duoFx, (f) => (f.t += dt) < f.life);
@@ -2424,7 +2497,11 @@ export class Game {
 		if (this.lordPoses.length) compact(this.lordPoses, (p) => age(p) && p.life - p.t > 1e-9);
 		compact(this.iceTrail, (p) => (p.t += dt) < ICE_TRAIL_LIFE);
 		compact(this.fans, (f) => (f.t += dt) < 0.45);
-		compact(this.cones, (c) => (c.t += dt) < 0.45);
+		compact(this.cones, (c) => {
+			if (c.born === undefined) return (c.t += dt) < RELIC_LANTERN.pulse;
+			c.t = Math.max(0, this.view.tm - c.born);
+			return this.view.tm < c.end;
+		});
 		compact(this.crescents, (c) => (c.t += dt) < 0.3);
 		compact(this.reacts, (c) => (c.t += dt) < REACT_LIFE);
 		compact(this.labels, (c) => (c.t += dt) < REACT_LABEL_LIFE);

@@ -29,9 +29,9 @@ export function drawKnives(view, hear) {
 		}
 		for (const fx of events) {
 			const [kind, px, py] = fx.data;
-			if (kind === 30) hear(view, fx, ['hook', view.row[0], 0, .01]);
-			if (kind === 31) hear(view, fx, ['snap', px, py]);
-			if (kind === 32) hear(view, fx, ['icesh', px, py]);
+			if (kind === 87) hear(view, fx, ['hook', view.row[0], 0, .01]);
+			if (kind === 88) hear(view, fx, ['snap', px, py]);
+			if (kind === 89) hear(view, fx, ['icesh', px, py]);
 		}
 		return;
 	}
@@ -42,8 +42,8 @@ export function drawKnives(view, hear) {
 		stamp(ctx, flying, Math.floor(tm * 18 + id) % 3, kx, ky, 60, 20, alpha, Math.atan2(y - 8 - ky, x - kx) + Math.PI);
 	}
 	for (const { data: [kind, px, py, dir], age } of events) {
-		if (kind === 31 && age < .18) stamp(ctx, snatch, Math.min(2, Math.floor(age / .06)), x, y - 12, 44, 44, alpha);
-		if (kind === 32 && age < .2) {
+		if (kind === 88 && age < .18) stamp(ctx, snatch, Math.min(2, Math.floor(age / .06)), x, y - 12, 44, 44, alpha);
+		if (kind === 89 && age < .2) {
 			const angle = dir / 100, reach = 14 + age * 85;
 			stamp(ctx, renderer.sprites.get('evo_ranger_bite'), Math.floor(age * 20),
 				px + Math.cos(angle) * reach, py - 8 + Math.sin(angle) * reach, 64, 40, own ? 1 : .8, angle);

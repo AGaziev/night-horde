@@ -14,11 +14,11 @@ function focus({ ctx, renderer, game, state, events, own }) {
 		}
 	}
 	for (const { data, age } of events) {
-		if (data[0] === 1) {
+		if (data[0] === 80) {
 			const shot = game.shots.get(data[1]);
 			if (shot?.show) stamp(ctx, art, data[2] ? 4 : 3, shot.x, shot.y, 48, 48,
 				own ? 1 : .6, Math.atan2(shot.vy, shot.vx));
-		} else if (data[0] === 2 && age < .18) {
+		} else if (data[0] === 81 && age < .18) {
 			const side = (data[3] === 2 ? 52 : 36) * (1 - 2 * age);
 			stamp(ctx, art, 5, data[1], data[2], side, side, (own ? 1 : .5) * (1 - age / .18));
 		}
