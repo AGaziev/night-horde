@@ -22,21 +22,20 @@ def indexed(im, maxcolors):
     mapped.info['transparency']=0
     return mapped
 
-def combine(tiles, slots, count, size, colors):
-    sheet=Image.new('P',(count*size[0],size[1]))
-    for tile,slot in zip(tiles,slots):
-        pic=indexed(tile,colors)
-        sheet.putpalette(pic.getpalette())
-        sheet.paste(pic,(slot*size[0],0))
-    sheet.info['transparency']=0
-    return sheet
-
-for path in sorted((root / 'boss-items').glob('*.png')):
-    im = Image.open(path)
-    width = {'bi_wave':96,'bi_ward':48,'bi_ward_shard':16,'bi_icons':32,'bi_blood_step':48,'bi_sand':48,'bi_aegis':48,'bi_sand_grain':8}.get(path.stem, 64)
-    size = (width, im.height)
-    count = im.width // width
-    cells = [im.crop((i*width, 0, (i+1)*width, im.height)) for i in range(count)]
-    limit = 10 if path.stem in ('bi_cards','bi_icons') else 20
-    combine(cells, range(count), count, size, limit).save(
-        root.parent / 'app/public/sprites' / path.name, optimize=True, transparency=0)
+# Размер клетки в сжатых исходниках. Пустых мест и неиспользуемых поз в них нет.
+widths = {
+    'bi_aegis': 48, 'bi_anchor': 64, 'bi_blood_step': 48, 'bi_cards': 64,
+    'bi_icons': 32, 'bi_sand': 48, 'bi_sand_grain': 8, 'bi_ward': 48, 'bi_wave': 96,
+}
+for name, width in widths.items():
+    source = Image.open(root / 'boss-items' / (name + '.png'))
+    sheet = Image.new('P', source.size)
+    limit = 10 if name in ('bi_cards', 'bi_icons') else 20
+    for x in range(0, source.width, width):
+        tile = indexed(source.crop((x, 0, x + width, source.height)), limit)
+        sheet.putpalette(tile.getpalette())
+        sheet.paste(tile, (x, 0))
+    used = [i for i, n in enumerate(sheet.histogram()) if n]
+    sheet = sheet.remap_palette(used)
+    sheet.save(root.parent / 'app/public/sprites' / (name + '.png'),
+               optimize=True, transparency=used.index(0))
