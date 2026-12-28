@@ -64,7 +64,7 @@ async function harness({ reduce = false } = {}) {
 	const { Game } = await import(gameUrl);
 	const ui = Object.create(UI.prototype); ui.levelup = node('levelup'); ui.offerKey = ''; ui.revealTimers = [];
 	node('levelup-continue').hidden = true;
-	const toasts = []; ui.toast = (text) => toasts.push(text);
+	const toasts = []; ui.toast = (text) => { toasts.push(text); };
 	const advance = (ms) => {
 		const end = clock + ms;
 		for (;;) {
@@ -83,8 +83,11 @@ async function harness({ reduce = false } = {}) {
 
 // The actual main.js handlers (`lvl`, `reforge`, the card's close hook) and pick/reroll/skip/ban over a real Game.
 function wire(ui, Game, r, sent, pid) {
-	const outbox = [], game = new Game({ send: (msg) => outbox.push(msg) }); game.me = pid; game.begin(r.startMsg());
-	ui.screen = 'game';
+	const outbox = [], game = new Game({ send: (msg) => outbox.push(msg) }); game.me = pid;
+	if (!r.lateDrafts.has(pid)) {
+		game.begin(r.startMsg());
+		ui.screen = 'game';
+	}
 	const handlers = new Map();
 	const net = { on: (name, fn) => handlers.set(name, fn), emit: (name, msg) => handlers.get(name)?.(msg) };
 	const lvl = mainSource.match(/net\.on\('lvl', \(msg\) => \{[\s\S]*?\n\}\);/)?.[0];
@@ -314,7 +317,7 @@ test('#81: leaving the offer (run over) drops the card without showing the queue
 });
 
 // The actual main.js pause wiring: togglePause, ⏸, Esc/Enter, visibilitychange and the `pause` handler, sent to the Room.
-function wirePause(env, w) {
+function wirePause(env, w, sandbox = { active: false }) {
 	const { ui } = env, { game, r, deliver, net } = w, pid = 1;
 	const pauseHandler = mainSource.match(/net\.on\('pause', \(msg\) => \{[\s\S]*?\n\}\);/)?.[0];
 	const controls = mainSource.slice(mainSource.indexOf('function togglePause('), mainSource.indexOf("\nnet.on('s', "));
@@ -326,12 +329,24 @@ function wirePause(env, w) {
 	ui.showPause = (on) => { ui.pauseShown = on; };
 	const input = { setEnabled() {} };
 	const chat = { isOpen: () => false, close() {} }; // #13: the room chat is closed in these scenarios
-	new Function('net', 'game', 'ui', 'input', 'HORDE_RULESET', '$', 'addEventListener', 'document', 'toggleSoundPanel', 'chat', pauseHandler + '\n' + controls)(
-		net, game, ui, input, 'horde', $, (k, fn) => { listeners['win:' + k] = fn; }, doc, () => {}, chat);
+	new Function('net', 'game', 'ui', 'input', 'HORDE_RULESET', '$', 'addEventListener', 'document', 'toggleSoundPanel', 'chat', 'sandbox', pauseHandler + '\n' + controls)(
+		net, game, ui, input, 'horde', $, (k, fn) => { listeners['win:' + k] = fn; }, doc, () => {}, chat, sandbox);
 	const key = (code) => listeners['win:keydown']({ code, repeat: false, preventDefault() {} });
 	return { pauseButton: () => nodes['hud-pause'].click({ currentTarget: { blur() {} } }), key, doc,
 		visibility: (hidden) => { doc.hidden = hidden; listeners.visibilitychange(); }, sentPause };
 }
+
+test('#708: the sandbox has no pause, Esc leads back to the lobby', async () => {
+	const env = await picked({ solo: true, queue: 0 });
+	try {
+		let left = 0;
+		const p = wirePause(env, env, { active: true, leave: () => left++ });
+		p.key('Escape');
+		p.visibility(true);
+		p.pauseButton();
+		assert.deepEqual([left, p.sentPause.length], [1, 0]);
+	} finally { env.restore(); }
+});
 const backShown = (box) => box.children.length === 1 && box.children[0].children[0].classes.has('card-back');
 
 test('#81: ⏸ pauses a solo run at once while only the result is open; the back and its time are kept', async () => {
@@ -702,13 +717,22 @@ for (const source of ['caravan', 'outposts']) {
 	});
 }
 
+function useTabStorage(t) {
+	const saved = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage'), tab = new Map();
+	Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+		getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, String(value)),
+		removeItem: key => tab.delete(key),
+	} });
+	t.after(() => {
+		if (saved) Object.defineProperty(globalThis, 'sessionStorage', saved);
+		else delete globalThis.sessionStorage;
+	});
+}
+
 // #93 / PR #631: F5 keeps sessionStorage, but neither the held card nor Game survives the reload.
 for (const scenario of ['lost pick', 'lost reply', 'lost reply + caravan', 'lost reply + outposts', 'already shown']) {
-	test(`#93: reload the tab after the second forge (${scenario})`, async () => {
-		const saved = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage'), tab = new Map();
-		Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
-			getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, String(value)),
-		} });
+	test(`#93: reload the tab after the second forge (${scenario})`, async t => {
+		useTabStorage(t);
 		let env;
 		try {
 			env = await picked({ weapons: [['frost', 1]], queue: 0 });
@@ -747,11 +771,365 @@ for (const scenario of ['lost pick', 'lost reply', 'lost reply + caravan', 'lost
 			}
 		} finally {
 			env?.restore();
-			if (saved) Object.defineProperty(globalThis, 'sessionStorage', saved);
-			else delete globalThis.sessionStorage;
 		}
 	});
 }
+
+for (const source of ['caravan', 'outposts']) {
+	test(`#636: два героя в одной вкладке помнят свою Кузню и награду ${source}`, async t => {
+		useTabStorage(t);
+		const { r, sent } = scene({ weapons: [['frost', 1]], queue: 0 });
+		const heroes = [...r.heroes.values()];
+		for (const h of heroes) {
+			h.offer = null;
+			r.legendaryReforge(h, 'forge');
+		}
+		const inventory = () => structuredClone(heroes.map(h => [h.weapons, h.rerolls, r.runLog.p.get(h.pid).reforges]));
+		let before = inventory();
+		let env, client;
+		async function reload(pid) {
+			env?.restore();
+			env = await harness();
+			client = wire(env.ui, env.Game, r, sent, pid);
+			client.net.on('start', msg => client.game.begin(msg));
+		}
+		function reconnect(h, expected) {
+			sent.length = 0;
+			client.game.me = h.pid; // welcome перед resync
+			r.resync(h.pid);
+			for (const { pid, msg } of sent) if (pid === h.pid) client.net.emit(msg.t, msg);
+			assert.deepEqual(env.toasts.splice(0), expected);
+			assert.deepEqual(client.sounds.splice(0), expected.map(() => 'legendary'));
+			assert.deepEqual(inventory(), before);
+		}
+		try {
+			await reload(heroes[0].pid);
+			for (const h of heroes) reconnect(h, [forgeText(h.lastForge)]);
+			for (const h of heroes) {
+				r.legendaryReforge(h, source);
+				before = inventory();
+				reconnect(h, [forgeText(h.lastReforge)]);
+				await reload(h.pid);
+				reconnect(h, []);
+			}
+			// Вернуться к каждому герою в той же вкладке после просмотра обеих наград.
+			for (const h of heroes) reconnect(h, []);
+		} finally { env?.restore(); }
+	});
+}
+
+// Доставляем welcome в настоящем обработчике. Комната уже открыта, меню и чат здесь не участвуют.
+function wireWelcome({ game, ui, net }) {
+	const begin = mainSource.indexOf('\n', mainSource.indexOf("net.on('ping'"));
+	const handler = mainSource.slice(begin, mainSource.indexOf("\n});", begin) + 4);
+	const noop = () => {};
+	const deps = { game, ui, net, state: {}, $: () => ({}), speech: { connect: noop },
+		chat: { setMe: noop, join: noop }, chatBubbles: { setRoom: noop }, store: { get: () => null } };
+	new Function(...Object.keys(deps), handler)(...Object.values(deps));
+	net.on('start', msg => game.begin(msg));
+}
+
+test('#636: смена игрока при открытой карточке Кузни', async t => {
+	useTabStorage(t);
+	const env = await picked({ queue: 1 });
+	const { ui, h, r, net, outbox, deliver, sent, sounds, toasts, advance } = env;
+	try {
+		wireWelcome(env);
+		ui.onPick(1);
+		r.handle(h.pid, outbox.at(-1));
+		deliver();
+		assert.ok(ui.forge.shown && ui.forge.queued);
+		net.emit('welcome', { pid: h.pid, room: r.code });
+		assert.ok(ui.forge.shown, 'при возврате того же игрока карточка остаётся');
+		const second = r.heroes.get(2);
+		r.legendaryReforge(second, 'forge');
+		assert.equal(h.lastForge.eventId, second.lastForge.eventId);
+		sounds.length = 0;
+		net.emit('welcome', { pid: second.pid, room: r.code });
+		sent.length = 0;
+		r.resync(second.pid);
+		for (const { pid, msg } of sent) if (pid === second.pid) net.emit(msg.t, msg);
+		net.emit('reforge', second.lastForge);
+		assert.deepEqual(toasts, [forgeText(second.lastForge)]);
+		assert.deepEqual(sounds, ['legendary']);
+		advance(FLIP_MS + READ_MS);
+		assert.equal(ui.forgeBusy(), false);
+		assert.ok(ui.levelup.hidden && !env.game.offer, 'старый таймер и очередь больше не действуют');
+	} finally { env.restore(); }
+});
+
+for (const same of [true, false]) {
+	test(`#636: отметки старой вкладки после F5, сессия ${same ? 'сохранилась' : 'сменилась'}`, async t => {
+		useTabStorage(t);
+		const { r, h, sent } = scene({ weapons: [['frost', 1]], queue: 0 });
+		const other = r.heroes.get(2);
+		for (const hero of [h, other]) {
+			hero.offer = null;
+			r.legendaryReforge(hero, 'forge');
+			r.legendaryReforge(hero, 'caravan');
+		}
+		// Формат sessionStorage версии, в которой просмотрели обе награды.
+		sessionStorage.setItem('nh.lastForge', h.lastForge.eventId);
+		sessionStorage.setItem('nh.lastReforgeEvent', h.lastReforge.eventId);
+		const env = await harness();
+		try {
+			const c = wire(env.ui, env.Game, r, sent, h.pid);
+			c.game.me = null; // новая страница, первое приветствие ещё не пришло
+			c.net.sid = 'first';
+			wireWelcome({ ...env, ...c });
+			function resume(hero, sid, expected) {
+				c.net.sid = sid;
+				c.net.emit('welcome', { pid: hero.pid, room: r.code });
+				sent.length = 0;
+				r.resync(hero.pid);
+				for (const { pid, msg } of sent) if (pid === hero.pid) c.net.emit(msg.t, msg);
+				assert.deepEqual(env.toasts.splice(0), expected);
+				assert.deepEqual(c.sounds.splice(0), expected.map(() => 'legendary'));
+			}
+			if (same) resume(h, 'first', []);
+			// Сессия подключения не доказывает, чей результат открыла старая вкладка.
+			resume(other, 'second', []);
+			for (const [id, receipt] of [['read-forge', other.lastForge], ['read-reforge-event', other.lastReforge]]) {
+				assert.equal(env.node(id).hidden, false);
+				env.node(id).onclick();
+				assert.deepEqual(env.toasts.splice(0), [forgeText(receipt)]);
+			}
+			assert.deepEqual(c.sounds, []);
+			resume(other, 'second', []);
+			if (same) resume(h, 'first', []);
+		} finally { env.restore(); }
+	});
+}
+
+for (const source of ['caravan', 'outposts']) {
+	test(`#636: неоднозначные отметки Кузни и ${source} открывает только сам герой`, async t => {
+		useTabStorage(t);
+		const { r, h, sent } = scene({ weapons: [['frost', 1]], queue: 0 });
+		const other = r.heroes.get(2);
+		other.weapons = new Map([['whip', { lvl: 1, t: 0 }]]);
+		for (const hero of [h, other]) {
+			hero.offer = null;
+			r.legendaryReforge(hero, 'forge');
+			r.legendaryReforge(hero, source);
+		}
+		for (const receipt of ['lastForge', 'lastReforge']) {
+			assert.equal(h[receipt].eventId, other[receipt].eventId);
+			assert.notEqual(forgeText(h[receipt]), forgeText(other[receipt]));
+		}
+		// Обе старые истории дают эти же ID и завершаются в сессии второго.
+		sessionStorage.setItem('nh.lastForge', h.lastForge.eventId);
+		sessionStorage.setItem('nh.lastReforgeEvent', h.lastReforge.eventId);
+		const inventory = () => structuredClone([h, other].map(hero => [
+			hero.weapons, hero.rerolls, r.runLog.p.get(hero.pid).reforges,
+		]));
+		const paid = inventory();
+		let env, client;
+		function reconnect(hero) {
+			client.net.sid = String(hero.pid);
+			client.net.emit('welcome', { pid: hero.pid, room: r.code });
+			sent.length = 0;
+			r.resync(hero.pid);
+			for (const entry of sent) if (entry.pid === hero.pid) client.net.emit(entry.msg.t, entry.msg);
+			assert.deepEqual(env.toasts, []);
+			assert.deepEqual(client.sounds, []);
+		}
+		async function reload(hero) {
+			env?.restore();
+			env = await harness();
+			client = wire(env.ui, env.Game, r, sent, hero.pid);
+			client.game.me = null;
+			client.net.sid = String(hero.pid);
+			wireWelcome({ ...env, ...client });
+			reconnect(hero);
+		}
+		function read(button, receipt) {
+			const control = env.node(button);
+			assert.equal(control.hidden, false, 'можно открыть свою квитанцию');
+			control.onclick();
+			assert.deepEqual(env.toasts.splice(0), [forgeText(receipt)]);
+			assert.deepEqual(client.sounds, []);
+			assert.equal(control.hidden, true);
+		}
+		try {
+			await reload(other);
+			const forge = 'read-forge', event = 'read-reforge-event';
+			const firstRead = source === 'caravan' ? forge : event;
+			const lastRead = firstRead === forge ? event : forge;
+			read(event, other.lastReforge);
+			reconnect(h);
+			read(firstRead, firstRead === forge ? h.lastForge : h.lastReforge);
+			await reload(other);
+			assert.equal(env.node(event).hidden, true);
+			read(forge, other.lastForge);
+			reconnect(h);
+			assert.equal(env.node(firstRead).hidden, true);
+			const unread = lastRead === forge ? h.lastForge : h.lastReforge;
+			assert.deepEqual(inventory(), paid);
+
+			// У Кузни есть доступное оружие и для следующей перековки.
+			h.weapons.set('lightning', { lvl: 1, t: 0 });
+			r.legendaryReforge(h, 'forge');
+			const fresh = h.lastForge;
+			assert.ok(fresh.result);
+			client.net.emit('reforge', fresh);
+			assert.deepEqual(env.toasts.splice(0), [forgeText(fresh)]);
+			assert.deepEqual(client.sounds.splice(0), ['legendary']);
+			const after = inventory();
+			assert.deepEqual([h, other].map(hero => r.runLog.p.get(hero.pid).reforges.length), [3, 2]);
+			await reload(h);
+			read(lastRead, unread);
+			await reload(h);
+			assert.equal(env.node(lastRead).hidden, true);
+			assert.deepEqual(inventory(), after);
+		} finally { env?.restore(); }
+	});
+}
+
+for (const returnFirst of [false, true]) {
+	test(`#636: первый выбор второго после смены сессии и F5, возврат к первому ${returnFirst ? 'до' : 'после'} выбора`, async t => {
+		useTabStorage(t);
+		const { r, h, sent } = scene({ queue: 0 });
+		const second = r.heroes.get(2);
+		second.offer = h.offer;
+		h.offer = null;
+		r.legendaryReforge(h, 'forge');
+		r.legendaryReforge(h, 'caravan');
+		// Старая вкладка сохранила обе отметки первого игрока и уже перешла в сессию второго.
+		sessionStorage.setItem('nh.lastForge', h.lastForge.eventId);
+		sessionStorage.setItem('nh.lastReforgeEvent', h.lastReforge.eventId);
+		sessionStorage.setItem('nh.sid', 'second');
+		const env = await harness();
+		try {
+			sent.length = 0;
+			const c = wire(env.ui, env.Game, r, sent, second.pid);
+			c.game.me = null;
+			c.net.sid = sessionStorage.getItem('nh.sid');
+			wireWelcome({ ...env, ...c });
+			c.net.emit('welcome', { pid: second.pid, room: r.code });
+			r.resync(second.pid);
+			assert.ok(!c.deliver().some(msg => msg.t === 'reforge'));
+
+			function returnToFirst() {
+				c.net.sid = 'first';
+				c.net.emit('welcome', { pid: h.pid, room: r.code });
+				const from = sent.length;
+				r.resync(h.pid);
+				for (const { pid, msg } of sent.slice(from)) if (pid === h.pid) c.net.emit(msg.t, msg);
+				assert.deepEqual(env.toasts, []);
+				assert.deepEqual(c.sounds, []);
+				assert.equal(r.runLog.p.get(h.pid).reforges.length, 2);
+			}
+			if (returnFirst) {
+				returnToFirst();
+				c.net.sid = 'second';
+				c.net.emit('welcome', { pid: second.pid, room: r.code });
+				r.resync(second.pid);
+				c.deliver();
+			}
+			env.ui.onPick(1);
+			r.handle(second.pid, c.outbox.at(-1));
+			c.deliver();
+			assert.equal(second.lastForge.eventId, h.lastForge.eventId);
+			assert.ok(env.ui.forge?.shown, 'новый результат показан на выбранной карточке');
+			assert.deepEqual(env.toasts, []);
+			assert.deepEqual(c.sounds.filter(s => s === 'legendary'), ['legendary']);
+			r.legendaryReforge(second, 'caravan');
+			c.deliver();
+			assert.equal(second.lastReforge.eventId, h.lastReforge.eventId);
+			r.resync(second.pid);
+			c.deliver();
+			assert.deepEqual(env.toasts, [forgeText(second.lastReforge)]);
+			assert.deepEqual(c.sounds.filter(s => s === 'legendary'), ['legendary', 'legendary']);
+			assert.equal(r.runLog.p.get(second.pid).reforges.length, 2);
+			env.toasts.length = c.sounds.length = 0;
+			returnToFirst();
+		} finally { env.restore(); }
+	});
+}
+
+
+test('#635: F5 до выхода на арену возвращает выбор или один результат принятой Кузни', async () => {
+	const sent = [], r = new Room('LATE', (pid, msg) => sent.push({ pid, msg: structuredClone(msg) }));
+	r.addPlayer(1, '1', 'knight');
+	r.start();
+	r.heroes.get(1).level = 6; // Три выбора до выхода на арену.
+	assert.equal(fixed(0.01, () => r.beginLateJoin(2, '2', 'witch')), null);
+	const h = r.lateDrafts.get(2);
+	const forgeIndex = h.offer.findIndex(c => c.id === 'forge');
+	assert.ok(forgeIndex >= 0);
+	const firstOffer = structuredClone(h.offer), firstEpoch = h.offerEpoch;
+	const [weapon] = h.weapons.values(), level = weapon.lvl, rerolls = h.rerolls;
+
+	const saved = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage'), tab = new Map();
+	Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+		getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, String(value)),
+	} });
+	let env;
+	async function reload() {
+		env?.restore();
+		env = await harness();
+		sent.length = 0;
+		const w = wire(env.ui, env.Game, r, sent, h.pid);
+		env.ui.focusScreen = () => {};
+		const late = mainSource.match(/net\.on\('late', \(msg\) => \{[\s\S]*?\n\}\);/)[0];
+		const noop = () => {};
+		env.ui.show = screen => { env.ui.screen = screen; };
+		env.ui.renderLate = noop;
+		new Function('net', 'game', 'ui', 'state', 'stopGame', 'hordeUI', 'lobbyInvites', 'input', 'live', 'sound', late)(
+			w.net, w.game, env.ui, { resumeRoom: r.code }, noop, { stop: noop }, { update: noop },
+			{ setEnabled: noop }, { begin: noop }, { setMode: noop });
+		r.resync(h.pid);
+		w.deliver();
+		assert.equal(env.ui.screen, 'late');
+		assert.equal(w.game.running, false);
+		return w;
+	}
+	try {
+		let w = await reload();
+		env.ui.onPick(forgeIndex); // Первый запрос потерян до обработки.
+		assert.equal(w.outbox.at(-1).t, 'pick');
+		w = await reload();
+		assert.deepEqual(w.game.offer.choices, firstOffer);
+		assert.equal(w.game.offer.offerEpoch, firstEpoch);
+		assert.equal(w.game.offer.pending, 2);
+		assert.deepEqual(env.toasts, []);
+		assert.equal(weapon.lvl, level);
+		assert.equal(h.rerolls, rerolls);
+
+		env.ui.onPick(forgeIndex);
+		fixed(0.999, () => r.handle(h.pid, w.outbox.at(-1))); // Ответ потерян после обработки.
+		const next = structuredClone(h.offer), epoch = h.offerEpoch;
+		assert.notEqual(epoch, firstEpoch);
+		assert.ok(next.some(c => c.rar === 3));
+		for (let n = 0; n < 2; n++) {
+			w = await reload();
+			assert.deepEqual(env.toasts, n === 0 ? [forgeText(h.lastForge)] : []);
+			assert.deepEqual(w.sounds, n === 0 ? ['legendary'] : []);
+			assert.deepEqual(w.game.offer.choices, next);
+			assert.equal(w.game.offer.offerEpoch, epoch);
+			assert.equal(w.game.offer.pending, 1);
+			assert.equal(weapon.lvl, level + 2);
+			assert.equal(h.rerolls, rerolls + 1);
+			assert.equal(r.heroes.has(h.pid), false);
+		}
+		for (const pending of [1, 0]) {
+			assert.equal(w.game.offer.pending, pending);
+			env.ui.onSkip();
+			fixed(0.999, () => r.handle(h.pid, w.outbox.at(-1)));
+			w.deliver();
+			if (pending === 1) {
+				assert.ok(w.game.offer.choices.some(c => c.rar === 3));
+				assert.deepEqual(w.sounds, ['skip', 'legendary']);
+			}
+		}
+		assert.equal(r.heroes.get(h.pid), h);
+		assert.equal(sent.filter(x => x.pid === h.pid && x.msg.t === 'start').length, 1);
+	} finally {
+		env?.restore();
+		if (saved) Object.defineProperty(globalThis, 'sessionStorage', saved);
+		else delete globalThis.sessionStorage;
+	}
+});
 
 for (const [order, remaining] of [
 	['click result release', READ_MS - 1000],
@@ -976,8 +1354,9 @@ test('#112: solo pause is usable again after a joining hero overtakes the reques
 	try {
 		const p = wirePause(env, env);
 		const snapshot = mainSource.match(/net\.on\('s', \(msg\) => \{[\s\S]*?\n\}\);/)[0];
-		new Function('net', 'game', 'HORDE_RULESET', 'sound', 'teamMarks', snapshot)(
-			net, game, 'horde', { snapshot() {} }, { announce() {} });
+		const { P } = await import(gameUrl);
+		new Function('net', 'game', 'P', 'ui', 'HORDE_RULESET', 'sound', 'teamMarks', snapshot)(
+			net, game, P, ui, 'horde', { snapshot() {} }, { announce() {} });
 		ui.onPick(1);
 		p.pauseButton();
 		r.handle(h.pid, outbox.at(-1));
@@ -986,12 +1365,13 @@ test('#112: solo pause is usable again after a joining hero overtakes the reques
 		deliver(); // pause:false before the snapshot with the new hero
 		assert.equal(p.sentPause.length, 1);
 		assert.ok(!r.paused && !r.isSolo());
-		net.emit('s', { tm: 1, p: [[1], [2]] });
+		const standing = pid => Object.assign([pid], { [P.st]: 0 });
+		net.emit('s', { tm: 1, p: [standing(1), standing(2)] });
 		assert.ok(!game.solo());
 		p.pauseButton();
 		assert.equal(p.sentPause.length, 1);
 		r.removePlayer(2);
-		net.emit('s', { tm: 2, p: [[1]] });
+		net.emit('s', { tm: 2, p: [standing(1)] });
 		advance(FLIP_MS + READ_MS);
 		assert.ok(game.solo() && !game.menuPause);
 		p.pauseButton();

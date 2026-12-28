@@ -139,90 +139,6 @@
     ],
     "bodyRadius": 0
   },
-  "evo_alchemist_mini": {
-    "file": "evo_alchemist_mini.png",
-    "cell": [
-      56,
-      56
-    ],
-    "frames": 28,
-    "fps": 0,
-    "anchor": [
-      28,
-      28
-    ],
-    "bodyRadius": 0
-  },
-  "evo_alchemist_flask": {
-    "file": "evo_alchemist_flask.png",
-    "cell": [
-      64,
-      64
-    ],
-    "frames": 1,
-    "fps": 0,
-    "anchor": [
-      32,
-      32
-    ],
-    "bodyRadius": 0
-  },
-  "evo_alchemist_pop": {
-    "file": "evo_alchemist_pop.png",
-    "cell": [
-      96,
-      96
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      48,
-      48
-    ],
-    "bodyRadius": 0
-  },
-  "evo_alchemist_crunch": {
-    "file": "evo_alchemist_crunch.png",
-    "cell": [
-      72,
-      72
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      36,
-      36
-    ],
-    "bodyRadius": 0
-  },
-  "evo_alchemist_stomp": {
-    "file": "evo_alchemist_stomp.png",
-    "cell": [
-      112,
-      80
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      56,
-      40
-    ],
-    "bodyRadius": 0
-  },
-  "evo_alchemist_puff": {
-    "file": "evo_alchemist_puff.png",
-    "cell": [
-      96,
-      56
-    ],
-    "frames": 4,
-    "fps": 0,
-    "anchor": [
-      48,
-      28
-    ],
-    "bodyRadius": 0
-  },
   "evo_alchemist_low": {
     "file": "evo_alchemist_low.png",
     "cell": [
@@ -251,18 +167,179 @@
     ],
     "bodyRadius": 0
   },
-  "evo_alchemist_cloud": {
-    "file": "evo_alchemist_cloud.png",
+  "evo_alchemist_flask": {
+    "file": "evo_alchemist_flask.png",
     "cell": [
       48,
-      48
+      56
     ],
     "frames": 4,
-    "fps": 0,
     "anchor": [
+      24,
+      28
+    ]
+  },
+  "evo_alchemist_throw": {
+    "file": "evo_alchemist_throw.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "anchor": [
+      32,
+      32
+    ]
+  },
+  "evo_alchemist_burst": {
+    "file": "evo_alchemist_burst.png",
+    "cell": [
+      160,
+      120
+    ],
+    "frames": 4,
+    "anchor": [
+      80,
+      60
+    ]
+  },
+  "evo_alchemist_shard": {
+    "file": "evo_alchemist_shard.png",
+    "cell": [
       24,
       24
     ],
-    "bodyRadius": 0
+    "frames": 6,
+    "anchor": [
+      12,
+      12
+    ]
+  },
+  "evo_alchemist_smash": {
+    "file": "evo_alchemist_smash.png",
+    "cell": [
+      72,
+      72
+    ],
+    "frames": 4,
+    "anchor": [
+      36,
+      36
+    ]
+  },
+  "evo_alchemist_crack": {
+    "file": "evo_alchemist_crack.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 2,
+    "anchor": [
+      32,
+      32
+    ]
+  },
+  "evo_alchemist_sparkle": {
+    "file": "evo_alchemist_sparkle.png",
+    "cell": [
+      32,
+      32
+    ],
+    "frames": 3,
+    "anchor": [
+      16,
+      16
+    ]
+  },
+  "evo_alchemist_glass_bat": {
+    "file": "evo_alchemist_glass_bat.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "anchor": [
+      32,
+      46
+    ],
+    "bodyRadius": 10
+  },
+  "evo_alchemist_glass_ghoul": {
+    "file": "evo_alchemist_glass_ghoul.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 14
+  },
+  "evo_alchemist_glass_wisp": {
+    "file": "evo_alchemist_glass_wisp.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "anchor": [
+      32,
+      46
+    ],
+    "bodyRadius": 8
+  },
+  "evo_alchemist_glass_skel": {
+    "file": "evo_alchemist_glass_skel.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 13
+  },
+  "evo_alchemist_glass_brute": {
+    "file": "evo_alchemist_glass_brute.png",
+    "cell": [
+      96,
+      96
+    ],
+    "frames": 4,
+    "anchor": [
+      48,
+      90
+    ],
+    "bodyRadius": 22
+  },
+  "evo_alchemist_glass_spitter": {
+    "file": "evo_alchemist_glass_spitter.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 12
+  },
+  "evo_alchemist_glass_bloater": {
+    "file": "evo_alchemist_glass_bloater.png",
+    "cell": [
+      64,
+      64
+    ],
+    "frames": 4,
+    "anchor": [
+      32,
+      60
+    ],
+    "bodyRadius": 13
   }
 }

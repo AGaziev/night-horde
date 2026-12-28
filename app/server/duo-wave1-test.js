@@ -34,7 +34,7 @@ function foe(r, x, y, hp = 1e6, type = 'ghoul') {
 	e.speed = 0; e.dmg = 0;
 	return e;
 }
-const give = (h, id, lvl = 1) => h.weapons.set(id, { lvl, t: 0, parts: DUOS[id].parts.map(p => ({ id: p, lvl: 4, t: 0 })) });
+const give = (h, id, lvl = 1, partLvl = 4) => h.weapons.set(id, { lvl, t: 0, parts: DUOS[id].parts.map(p => ({ id: p, lvl: partLvl, t: 0 })) });
 const ticks = (r, secs, each) => { for (let i = 0; i < secs * TICK_HZ; i++) { r.tick(dt); each?.(i); } };
 
 // --- content: four duos with three levels, their pairs, the state bits ---
@@ -132,6 +132,26 @@ for (const b of [ST.stun, ST.statue, ST.hooked]) assert.ok(b > 65536, 'new bits 
 	boss.boss = true;
 	ticks(r2, 0.9);
 	assert.ok(Math.abs(boss.x - 300) < 1, 'a boss stays where it is');
+}
+
+// #462: по обе стороны от крюка враги попадают только под всплеск капкана.
+{
+	const { r, h } = room();
+	const L = DUOS.nighthunter.levels[0];
+	give(h, 'nighthunter');
+	h.mods.critChance = 0;
+	const target = foe(r, 200, 0, 2000, 'brute');
+	const ghoul = foe(r, 200, -40, 1000);
+	const boss = foe(r, 200, 60, 3000, 'brood');
+	r.rebuildGrid();
+	r.castWeapon(h, 'nighthunter', h.weapons.get('nighthunter'), dt);
+	r.time += target.x / L.speed;
+	r.updateTimers();
+
+	assert.ok(target.rootT > r.time, 'капкан захлопнулся на громиле');
+	const dmg = L.trapDmg * h.mods.dmgMul;
+	assert.equal(ghoul.maxHp - ghoul.hp, dmg * 0.5, 'всплеск по обычному соседу');
+	assert.equal(boss.maxHp - boss.hp, dmg * 0.75, 'всплеск по соседнему боссу');
 }
 
 // --- #436: the hook never brings a melee enemy to its owner. Громила is pinned where it stands, a shooter lands no closer
@@ -333,6 +353,79 @@ for (const b of [ST.stun, ST.statue, ST.hooked]) assert.ok(b > 65536, 'new bits 
 	ticks(r, 3);
 	assert.ok(ring.every(e => !(e.statueUntil > 0) || e.statueUntil > r.time), 'expired statues thawed');
 	assert.ok(lasting.hp <= before - L.crumble, 'a crumbling statue takes the ice burst');
+}
+
+// #321: двое впереди задают направление замаха, одиночная цель стоит за спиной.
+for (const [lvl, partLvl] of [[1, 4], [2, 5], [3, 5]]) {
+	const { r, h } = room();
+	give(h, 'firestep', lvl, partLvl);
+	const front = foe(r, 90, 0);
+	foe(r, 115, 0);
+	const rear = foe(r, -90, 0);
+	r.rebuildGrid();
+	r.updateWeapon(h, 'firestep', h.weapons.get('firestep'), dt);
+	assert.ok(front.hp < front.maxHp, `Основная дуга на уровне ${lvl}`);
+	assert.equal(rear.hp < rear.maxHp, lvl === 3, `Обратная дуга на уровне ${lvl}`);
+}
+
+// #321: передняя группа задаёт направление. Боковая цель касается обеих дуг, задняя — только обратной.
+{
+	const actual = {};
+	const expected = {};
+	for (const [type, x, y, hp] of [['ram', -10, 60, 2600], ['brute', -7, 40, 120], ['ghoul', -6, 30, 200]]) {
+		const { r, h } = room();
+		give(h, 'firestep', 3, 5);
+		foe(r, 100, 0);
+		foe(r, 130, 0);
+		const side = foe(r, x, y, hp, type);
+		const rear = foe(r, -110, 0, 200);
+		r.rebuildGrid();
+		r.updateWeapon(h, 'firestep', h.weapons.get('firestep'), dt);
+		assert.deepEqual(r.fx.filter(ev => ev[0] === 'arc').map(ev => ev[2]), [0, Math.round(Math.PI * 100)]);
+		const damage = DUOS.firestep.levels[2].dmg * DUOS.firestep.signaturePower;
+		const hits = e => r.fx.filter(ev => ev[0] === 'hit' && ev[1] === e.x && ev[2] === e.y).length;
+		actual[type] = { side: [hits(side), side.hp], rear: [hits(rear), rear.hp] };
+		expected[type] = { side: [1, hp - damage], rear: [1, rear.maxHp - damage] };
+	}
+	assert.deepEqual(actual, expected, 'Один прямой удар по каждой цели за замах');
+}
+
+// #320: два владельца «Ледяной крепости» встречают сначала свою стену, затем стену союзника.
+{
+	const { r, h } = room(2);
+	const ally = r.heroes.get(2);
+	ally.x = 600;
+	const id = 'icefortress';
+	const L = DUOS[id].levels[0];
+	const owners = [h, ally];
+	const statues = owners.map(owner => {
+		give(owner, id);
+		return foe(r, owner.x + L.radius * owner.mods.areaMul, owner.y);
+	});
+	r.rebuildGrid();
+	const cast = owner => r.castWeapon(owner, id, owner.weapons.get(id), dt);
+	owners.forEach(cast);
+	statues.forEach((s, i) => assert.equal(s.statueOwner?.pid, owners[i].pid));
+	const frozenHp = statues.map(s => s.hp);
+
+	// Через оборот клинок снова в той же точке, перезарядка попадания прошла, а лёд ещё держится.
+	r.time += 1 / L.rps;
+	owners.forEach(cast);
+	statues.forEach((s, i) => {
+		assert.ok(s.statueUntil > r.time);
+		assert.equal(s.hp, frozenHp[i], 'свой клинок проходит сквозь статую');
+	});
+	assert.equal(r.reactN.shatter, 0);
+
+	[h.x, ally.x] = [ally.x, h.x];
+	for (const [i, owner] of owners.entries()) {
+		const other = 1 - i;
+		cast(owner);
+		assert.equal(r.reactN.shatter, i + 1, 'клинок союзника вызывает один Раскол');
+		assert.equal(statues[other].statueOwner, null);
+		assert.ok(!(r.enemyState(statues[other], r.time) & ST.statue));
+		assert.ok(statues[other].hp < frozenHp[other]);
+	}
 }
 
 // --- «Огненный рывок»: shorter dash cooldown, the corridor hurts and burns, a furrow stays, the landing swings ---

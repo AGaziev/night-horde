@@ -108,7 +108,7 @@ for (const [id] of pairs) {
 			const rows = Array.from({ length: seeds }, (_, i) => run(at, i + 1, extra, policy));
 			const m = f => rows.reduce((a, r) => a + f(r) * 60 / r.sec, 0) / rows.length;
 			const uses = extra.map(k => k + ' ×' + m(r => r.stats?.[k] || 0).toFixed(1)).join(', ');
-			console.log(`  ${name.padEnd(22)} убито ${m(r => r.kills).toFixed(0).padStart(4)}  урон ${m(r => r.dmg).toFixed(0).padStart(6)}  кристаллы ${m(r => r.xp).toFixed(0).padStart(4)}  потеряно HP ${m(r => r.taken).toFixed(0).padStart(4)}  падений ${m(r => r.downs).toFixed(1)}  рядом врагов ${(rows.reduce((a, r) => a + r.crowd, 0) / rows.length).toFixed(1)}  ${uses}`);
+			console.log(`  ${name.padEnd(22)} убито ${m(r => r.kills).toFixed(0).padStart(4)}  урон ${m(r => r.dmg).toFixed(0).padStart(6)}  кристаллы ${m(r => r.xp).toFixed(0).padStart(4)}  потеряно HP ${m(r => r.taken).toFixed(0).padStart(4)}  падений ${m(r => r.downs).toFixed(1)}  рядом врагов ${(rows.reduce((a, r) => a + r.crowd, 0) / rows.length).toFixed(1)}  рывков ${m(r => r.dashes).toFixed(1)}${rows.some(r => r.stats?.reactionDash) ? ', вскипятили ' + m(r => r.stats?.reactionDash || 0).toFixed(1) : ''}  ${uses}`);
 		}
 	}
 }

@@ -3,7 +3,13 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 59; // #750: the rows of the smith carry a second hammer and a standing anvil, an older page would misread them.
+export const PROTO = 65; // Старая вкладка сбрасывает доску с неизвестным будником.
+// 63 — #751: p[16][9] of the storm caller is her cloud, chain and arrows, her events are forgefx 26 and 70-78.
+// 62 — #760: the rows of the spearmaiden carry seats, a dragged point and a row of spears, an older page would misread them.
+// 61 — #759: the arc, the heavy stroke and the street of the ringer stand where his hat, sled and train were, an older page would read them as those.
+// 60 — #758: p[16][9] of the alchemist lists the flask in the hand and its flight, forgefx 40 to 42.
+// 59 — #750: the rows of the smith carry a second hammer and a standing anvil, an older page would misread them.
+// 58 — #699: the main lightning comes out of the cloud as forgefx 26, an older page would not draw it at all.
 // 57 — #694: the first row of the storm caller in p[16][9] is the leap, an older page would draw a rope from it.
 // 56 — #710: p[16][11] lists the threads that hang now, 'thread' only sounds. 55 was never released.
 // 54 — #693: one card per level gives two things, `picks` in the smithy message.
