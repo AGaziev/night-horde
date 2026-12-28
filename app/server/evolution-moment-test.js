@@ -41,6 +41,80 @@ function milestone(room, at) {
 }
 function pick(room, h, i) { room.handle(h.pid, { t: 'evolution-pick', id: h.flight.id, i }); }
 
+for (const [id, slot] of [['wisp', 'route'], ['furnace', 'hunt']]) {
+	test('Полёт сохраняет остаток времени события · ' + id, () => {
+		const { room, heroes } = battle(2);
+		const dt = 1 / 30;
+		room.time = 60 - dt;
+		room.eventSlots.start(id, heroes);
+		const event = room.eventSlots[slot];
+		const remaining = event.end - room.time;
+		for (let i = 0; i < 60; i++) {
+			room.tick(dt);
+			assert(heroes.every(h => h.st === AIRBORNE));
+			assert.equal(room.eventSlots[slot], event);
+			assert(Math.abs(event.end - room.time - remaining) < 1e-8);
+		}
+		for (const h of heroes) pick(room, h, 0);
+		room.tick(dt);
+		assert(Math.abs(event.end - room.time - (remaining - dt)) < 1e-8);
+	});
+}
+
+test('Первое событие Обеда начинается, пока весь отряд выбирает эволюцию', () => {
+	const { room, heroes } = battle(2);
+	milestone(room, 60);
+	milestone(room, 65);
+	assert(heroes.every(h => h.st === AIRBORNE));
+	assert(room.events.active?.scheduled);
+});
+
+test('Мини-босс снимает замах без наземной цели и снова атакует после посадки', () => {
+	const { room, heroes: [h] } = battle(1);
+	room.time = 60 - 1 / 30;
+	room.eventSlots.start('furnace', [h]);
+	const e = room.eventSlots.hunt.enemy;
+	e.windT = .1;
+	room.tick(1 / 30);
+	assert.equal(h.st, AIRBORNE);
+	assert.equal(e.windT, 0);
+	assert(!room.blasts.length);
+	pick(room, h, 0);
+	e.shotT = 0;
+	room.tick(1 / 30);
+	assert.equal(e.windT, 1);
+	for (let i = 0; i < 31; i++) room.tick(1 / 30);
+	assert(room.blasts.some(b => b.from === 'furnace:blast'));
+});
+
+test('Сундук охоты дожидается посадки и выдаёт одну награду каждому', () => {
+	const { room, heroes } = battle(2);
+	const dt = 1 / 30, [h] = heroes;
+	room.time = 60 - dt;
+	room.eventSlots.start('loom', heroes);
+	room.tick(dt);
+	assert(heroes.every(hero => hero.st === AIRBORNE));
+	const enemy = room.eventSlots.hunt.enemy;
+	enemy.x = h.x;
+	enemy.y = h.y;
+	room.killEnemy(enemy, h);
+	const chest = room.items.find(item => item.slotReward);
+	assert(chest);
+	chest.life = 2 * dt;
+	const power = heroes.map(hero => hero.smithyPower);
+	for (let i = 0; i < 6; i++) room.tick(dt);
+	assert(room.items.includes(chest));
+	assert.deepEqual(heroes.map(hero => hero.smithyPower), power);
+	pick(room, h, 0);
+	room.tick(dt);
+	assert(!room.items.includes(chest));
+	const rewarded = heroes.map(hero => hero.smithyPower);
+	assert(rewarded.every((value, i) => value > power[i]));
+	room.tick(dt);
+	assert.deepEqual(heroes.map(hero => hero.smithyPower), rewarded);
+	assert.equal(room.smithyClock.eliteChests, 1);
+});
+
 for (const mode of ['lunch', 'night']) for (const size of [1, 4, 8]) {
 	test(mode + ', героев ' + size + ' — четыре общие отметки, очередь и выбор каждого', () => {
 		const { room, heroes } = battle(size, mode);

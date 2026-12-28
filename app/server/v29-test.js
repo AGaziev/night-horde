@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // v29: a hero short of weapons at 40% of the run is offered new weapons first. node server/v29-test.js
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
@@ -11,7 +12,7 @@ function room(mode = 'night') {
 	r.setMode(mode);
 	r.start();
 	r.enemies.length = 0;
-	r.events.next = Infinity;
+	disableEvents(r);
 	const h = r.heroes.get(1);
 	h.weapons = new Map([['knives', { lvl: 4, t: 0 }], ['frost', { lvl: 3, t: 0 }]]);
 	h.passives = new Map([['crit', 2], ['might', 1]]);

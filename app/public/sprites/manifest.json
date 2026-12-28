@@ -4354,6 +4354,8 @@
     ],
     "bodyRadius": 13
   },
+  "hunt_earth": {"file": "hunt_earth.png", "cell": [128, 48], "frames": 3, "anchor": [64, 24], "fps": 0},
+  "event_journey": {"file": "event_journey.png", "cell": [128, 128], "frames": 10, "anchor": [64, 64], "fps": 0},
   "evolution_eyes": {
     "file": "evolution_eyes.png",
     "cell": [384, 64],

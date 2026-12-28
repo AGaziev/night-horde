@@ -1,3 +1,4 @@
+import { SHORT_ROUTES, SLOT_HUNTS, SLOT_NOTICE } from '/shared/event-slots.js';
 import { styles } from '/shared/arsenal.js';
 import { dailyLabel } from '/shared/daily.js';
 import { LIVING_STATS } from '/shared/living-stats.js';
@@ -1918,15 +1919,28 @@ export class UI {
 			if (pk) this.set('hud-peak', 'text', `${pk.def.name}${xpm && xpm !== 1 ? ` · опыт\u00a0×${String(xpm).replace('.', ',')}\u00a0·` : ' ·'}\u00a0${Math.ceil(pk.left)}\u00a0с`);
 		}
 		const ev = game.event();
-		this.set('hud-event', 'hidden', !ev);
-		const evText = ev ? `${eventLabel(ev)} · ${Math.ceil(ev.left)} с` : '', evWhy = ev ? eventWhy(ev) : '';
+		const route = game.ruleset === 'pve' && snap?.route, hunt = snap?.slotHunt;
+		const labels = [];
+		if (ev) labels.push(`${snap?.slotSmall ? SLOT_NOTICE[ev.def.id] : eventLabel(ev)} · ${Math.ceil(ev.left)} с`);
+		if (route) {
+			const def = SHORT_ROUTES[route.id];
+			labels.push(`${def.name} · ${route.done}/${def.count} · ${def.reward} · ${Math.max(0,Math.ceil(route.end-snap.tm))} с`);
+		}
+		if (hunt) labels.push(`${SLOT_HUNTS.find(h => h.id === hunt.id).name} · сундук · ${Math.max(0,Math.ceil(hunt.end-snap.tm))} с`);
+		this.set('hud-event', 'hidden', !labels.length);
+		const emblem = route?.id || hunt?.id;
+		const journey = emblem ? ' hud-journey journey-' + emblem : '';
+		const backup = emblem && !sprites.get('event_journey') ? ' journey-backup' : '';
+		this.set('hud-event', 'class', 'hud-peak hud-event' + journey + backup);
+		this.set('hud-event', 'title', route ? SHORT_ROUTES[route.id].action : hunt ? 'Победите и заберите сундук' : '');
+		const evText = labels.join('  /  '), evWhy = ev ? eventWhy(ev) : '';
 		// Refit an open offer on the first frame after the fog changes the height of the HUD.
 		if (this.fogVisible !== !!evWhy) {
 			this.fogVisible = !!evWhy;
 			this.offerAt = -Infinity;
 			this.bannerDirty = true;
 		}
-		if (ev && this.cache['hud-event:parts'] !== evText + '|' + evWhy) {
+		if (labels.length && this.cache['hud-event:parts'] !== evText + '|' + evWhy) {
 			this.cache['hud-event:parts'] = evText + '|' + evWhy;
 			const pill = $('hud-event');
 			pill.textContent = '';

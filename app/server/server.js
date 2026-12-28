@@ -11,7 +11,7 @@ import { runStore, logText } from './runlog.js';
 import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
 import { LIVING_PROTOCOL } from '../public/js/snapshot-codec.js';
-import { PROTO, clientProto } from './snapshot-codec.js';
+import { PROTO, EVENT_RESUME_PROTO, clientProto } from './snapshot-codec.js';
 import { TICK_HZ, GAME_VERSION, MAX_PLAYERS, smithyEnabled, forgeItemsEnabled, forgeLevelsEnabled } from '../public/shared/content.js';
 import { ProgressStore, vibeBackend, bitrixUid, progressMsg, progressJson, unlockedOf, isoWeek, hatMsg } from './storage.js';
 import { shopError, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
@@ -299,15 +299,20 @@ function attach(s, conn, url) {
 	}
 	const proto = protoOf(url);
 	const p = hub.players.get(s.pid);
+	const room = p?.room;
+	const resumeEvents = room?.canResumeEvents(s.pid, proto);
+	// В классическом бою старая открытая вкладка может переключить транспорт с WS на SSE.
+	const classicTransportSwitch = s.conn && s.conn.sse !== conn.sse && tab === s.activeTab
+		&& !room?.eventSlots && clientProto.get(s.pid) === proto;
+	const tooOldForRun = room?.state === 'play' && !room.daily && proto < EVENT_RESUME_PROTO && !classicTransportSwitch;
 	conn.living = url.searchParams.get('living') === LIVING_PROTOCOL && proto === PROTO;
-	if ((p?.room?.isLiving && !conn.living) || (proto !== PROTO && (p?.room?.isHorde || p?.room?.smithyClock || p?.room?.requiresGuardProtocol()))) {
+	if (tooOldForRun || (room?.isLiving && !conn.living) || (proto !== PROTO && !resumeEvents && (room?.isHorde || room?.smithyClock || room?.requiresGuardProtocol()))) {
 		// An incompatible reconnect must not take over a compatible session or receive unsupported battle state.
 		conn.send(JSON.stringify({ t: 'welcome', v: PROTO, pid: s.pid, name: p.name, room: p.room.code }), false);
 		conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
 		conn.close();
 		return;
 	}
-	const room = p?.room;
 	if (room?.daily && proto < PROTO) {
 		// Same as above: deny before the live connection is replaced and its protocol overwritten.
 		conn.send(JSON.stringify({ t: 'welcome', pid: s.pid, name: p.name, room: room.code, v: PROTO }), false);
@@ -327,7 +332,7 @@ function attach(s, conn, url) {
 	hub.welcome(s.pid);
 	conn.send(progressJson(progressMsg(store, s.uid ? store.record(s.uid) : null), proto), false);
 	if (proto === PROTO) for (const msg of s.bundleQueue ?? []) conn.send(JSON.stringify(msg), false);
-	if (proto !== PROTO) conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
+	if (proto !== PROTO && !resumeEvents) conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);
 }
 
 function detach(s, conn) {

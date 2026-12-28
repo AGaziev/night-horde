@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { requestDash, stepMobility, dashShotDistance2 } from './mobility.js';
@@ -55,7 +56,7 @@ for (const mode of ['night', 'lunch']) for (const n of [1, 2, 4, 8]) {
 	const e = r.spawnEnemy('skel', [h], 1);
 	Object.assign(e, { x: 100, y: 0, speed: 0 });
 	h.weapons.clear(); h.verb.off = true; const hp = h.hp;
-	r.spawn = () => {}; r.breakAround = () => {}; r.events.next = Infinity;
+	r.spawn = () => {}; r.breakAround = () => {}; disableEvents(r);
 	action(r, 1, { x: 1, y: 0 });
 	for (let i = 0; i < 5; i++) r.step(1 / 30);
 	assert.equal(h.x, DASH.distance);
@@ -147,7 +148,7 @@ for (const escape of [false, true]) {
 	const { r, h } = setup();
 	r.spawn = () => {};
 	r.breakAround = () => {};
-	r.events.next = Infinity;
+	disableEvents(r);
 	h.verb.off = true;
 	h.weapons.clear();
 	const shield = r.spawnEnemy('shield', [h], 1, [-170, 0]);

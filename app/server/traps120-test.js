@@ -43,7 +43,7 @@ const put = (r, type, x, y) => {
 };
 
 test('protocol 42: trap rows are 6 wide on both sides', () => {
-	assert.equal(PROTO, 67); // Полёт героя на время эволюции.
+	assert.equal(PROTO, 68); // Слоты событий.
 	assert.equal(TR_STRIDE, 6);
 });
 

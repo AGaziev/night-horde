@@ -1,10 +1,11 @@
+import { disableEvents } from './test-support/events.js';
 // Finite native scene: ordinary pos messages, auto finale/shrink, real Spitter windup/flight.
 import { FINALE, PLAYER_RADIUS, ENEMIES } from '../public/shared/content.js';
 const dt=1/30;
 export function ringShotScene(Room,{press=false,shortLife=false,aPid=1,reverse=false,inward=0,still=false,body=false}={}) {
  const bPid=3-aPid,r=new Room('RING-PROJECTION',()=>{});
  for(const pid of[aPid,bPid,3,4])r.addPlayer(pid,'P'+pid,'witch');r.start();
- r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];r.bossIdx=r.bossAt.length;r.nextEliteT=r.nextInvasionT=Infinity;
+ r.spawn=()=>{};r.breakAround=()=>{};disableEvents(r);r.peaks=[];r.bossIdx=r.bossAt.length;r.nextEliteT=r.nextInvasionT=Infinity;
  const [a,b,c,d]=[aPid,bPid,3,4].map(pid=>r.heroes.get(pid));
  for(const h of[a,b,c,d]){Object.assign(h,{hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.verb.off=true;}
  if(reverse)r.heroes=new Map([[b.pid,b],[a.pid,a],[d.pid,d],[c.pid,c]]);
@@ -37,7 +38,7 @@ export function ringShotScene(Room,{press=false,shortLife=false,aPid=1,reverse=f
 }
 
 export function zeroBodyScene(Room,{press=false,pid=1,reverse=false,enemyX=462,ward=false}={}) {
- const r=new Room('ZERO-BODY',()=>{});r.addPlayer(pid,'Target','witch');r.addPlayer(3-pid,'Ally','witch');r.start();r.time=100;r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];r.bossIdx=r.bossAt.length;r.nextEliteT=r.nextInvasionT=Infinity;
+ const r=new Room('ZERO-BODY',()=>{});r.addPlayer(pid,'Target','witch');r.addPlayer(3-pid,'Ally','witch');r.start();r.time=100;r.spawn=()=>{};r.breakAround=()=>{};disableEvents(r);r.peaks=[];r.bossIdx=r.bossAt.length;r.nextEliteT=r.nextInvasionT=Infinity;
  const h=r.heroes.get(pid),ally=r.heroes.get(3-pid);for(const p of[h,ally]){Object.assign(p,{x:p===h?435:0,y:0,hp:100,maxHp:100,iframes:0,ward:0});p.weapons.clear();p.verb.off=true;}if(reverse)r.heroes=new Map([[ally.pid,ally],[h.pid,h]]);
  r.startFinale([h,ally]);Object.assign(r.fin,{cx:-25,cy:0,r:474}); // Native pair floor465; the next wall is at426.333.
  h.hostilePos={x:h.x,y:h.y};const e=r.spawnEnemy('ghoul',[h,ally],1);Object.assign(e,{x:enemyX,y:0});

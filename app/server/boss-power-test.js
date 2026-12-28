@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #199/#206 «Мера силы»: regular bosses follow the team's damage on the previous boss, the Lord keeps his curve,
 // CROWD presses only the ordinary horde. node server/boss-power-test.js
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ function room(n, mode = 'night', t = 400) {
 	r.start();
 	r.enemies.length = 0;
 	r.time = t;
-	r.events.next = Infinity;
+	disableEvents(r);
 	return r;
 }
 const alive = (r) => [...r.heroes.values()].filter((h) => h.st === 0);

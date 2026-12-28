@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -164,7 +165,8 @@ function fight(cards, { ally = null, at = 100, hp = 1e6, send = () => {} } = {})
 	if (ally) room.addPlayer(2, 'B', ally);
 	assert.ok(room.start());
 	room.spawn = () => {};
-	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	disableEvents(room);
+	room.nextEliteT = room.nextInvasionT = Infinity;
 	room.peaks = [];
 	room.bossAt = [];
 	room.time = at;

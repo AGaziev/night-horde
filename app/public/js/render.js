@@ -36,6 +36,7 @@ import { turnedPointer, PointerGlide } from './edge-pointers.js';
 import { LordCamera } from './lord-camera.js';
 import { WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { ROUTES } from '/shared/living-routes.js';
+import { drawRouteScene, drawHuntBody } from './event-route-art.js';
 import { drawRoute } from './living-routes.js';
 import { drawWanderer } from './living-encounters.js';
 import { MapArt } from './map-art.js';
@@ -442,7 +443,9 @@ export class Renderer {
 			}
 			drawEvolutionLanding(ctx, this.sprites, view.b.flights, tm);
 			this.drawEventGround(ctx, game, now);
-			if (view.b?.route) drawRoute(ctx, view.b.route, now);
+			if (game.ruleset === 'living') {
+				if (view.b.route) drawRoute(ctx, view.b.route, now);
+			}
 			if (!this.lordFrame) this.drawMarks(ctx, game, now);
 			this.drawWarns(ctx, game, now);
 			if (game.lordCasts?.length) drawLordGround(ctx, this.sprites, game);
@@ -462,6 +465,9 @@ export class Renderer {
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
 			if (view.b.flights?.length) this.drawEvolutionLights(ctx, game, now);
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
+			if (game.ruleset === 'pve' && (view.b.route || view.a?.route || view.b.routeArt || view.b.sealLink || view.a?.sealLink || view.a?.routeArt?.won || view.b.huntGift || view.a?.huntGift)) {
+				drawRouteScene(ctx, game, this.sprites);
+			}
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			if (game.lordCasts?.length) drawLordCasts(ctx, this.sprites, game);
@@ -1170,7 +1176,7 @@ export class Renderer {
 		ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#15191f';
 		if (b.route) {
 			const d=ROUTES[b.route.id];
-			for (const {x,y} of b.route.points) label(d.target,x,y-86,'bold 14px system-ui',d.color,y);
+			for (const {x,y} of b.route.points) label(d.target,x,y-(game.ruleset === 'pve' && d.id === 'beacons' ? 120 : 86),'bold 14px system-ui',d.color,y);
 		}
 		const op = b.op;
 		for (const [id, x, y, killed, , chest, total] of op?.posts ?? []) {
@@ -1550,6 +1556,21 @@ export class Renderer {
 	drawElite(ctx, el, now) {
 		const r = ENEMIES[ENEMY_TYPES[el.type]].r * ELITE_R_MUL;
 		const hunt = (el.st & WANDERER) && HUNT_BY_BODY[ENEMY_TYPES[el.type]];
+		const target = this.game?.view?.b?.slotHunt;
+		let bodyState = el.st;
+		if (hunt && target?.id === hunt.id) {
+			const tm = this.game.view.tm;
+			if (tm < target.at) return;
+			const transformed = el.st & (ST.glass | ST.gold | ST.statue) || this.skins?.has(el.id);
+			if (!transformed) {
+				if (drawHuntBody(ctx, el, target, tm, this.sprites, el.st & ST.windup)) {
+					this.drawStateOne(ctx, el.x, el.y, r, el.st, now, false);
+					return;
+				}
+				// Замах уже обозначен рисунком земли и при запасном теле.
+				if (this.sprites?.get?.('hunt_earth') || this.sprites?.get?.('evo_smith_crack')) bodyState &= ~ST.windup;
+			}
+		}
 		const pulse = 1 + Math.sin(now * 4 + el.id) * 0.08;
 		ctx.fillStyle = 'rgba(255,213,79,0.16)';
 		ctx.beginPath();
@@ -1557,7 +1578,7 @@ export class Renderer {
 		ctx.fill();
 		const o = this.one;
 		const saved = [this.ex[el.type], this.ey[el.type], this.eh[el.type], this.eid[el.type], this.edx[el.type], this.est[el.type]];
-		o.x[0] = el.x; o.y[0] = el.y; o.h[0] = el.h; o.id[0] = el.id; o.dx[0] = el.dx; o.st[0] = el.st;
+		o.x[0] = el.x; o.y[0] = el.y; o.h[0] = el.h; o.id[0] = el.id; o.dx[0] = el.dx; o.st[0] = bodyState;
 		this.ex[el.type] = o.x; this.ey[el.type] = o.y; this.eh[el.type] = o.h; this.eid[el.type] = o.id; this.edx[el.type] = o.dx; this.est[el.type] = o.st;
 		ctx.save();
 		ctx.translate(el.x, el.y);
@@ -3966,8 +3987,17 @@ export class Renderer {
 	drawEventSky(ctx, game, now) {
 		const ev = game.event();
 		if (!ev || ev.def.id !== 'star' || ev.phase !== 0) return;
-		const k = Math.max(0, Math.min(1, ev.left / ev.def.warn));
+		const scheduled = (game.view?.b ?? game.latest?.())?.slotSmall;
+		const k = Math.max(0, Math.min(1, ev.left / (scheduled ? 3 : ev.def.warn)));
 		const sx = ev.x + k * 260, sy = ev.y - k * 520;
+		if (scheduled) {
+			const star = this.sprites?.get?.('item_star');
+			if (star) {
+				stamp(ctx, this.sprites.get('evo_alchemist_torch'), Math.floor(now * 10) % 4, sx+13, sy-26, 76, 46, 1, -1.7);
+				stamp(ctx, star, Math.floor(now * 8) % 4, sx, sy, 45);
+				return;
+			}
+		}
 		ctx.save();
 		ctx.strokeStyle = 'rgba(255,241,118,0.45)';
 		ctx.lineWidth = 10;
@@ -5661,9 +5691,13 @@ export class Renderer {
 		}
 		// Off-screen event spot (altar, cursed chest, golden shade) gets a gold arrow; the star shard has its item arrow.
 		const ev = game.event();
-		if (ev && !(ev.def.id === 'fog' || ev.def.id === 'streak' || (ev.def.id === 'cursed' && ev.phase === 1) || (ev.def.id === 'star' && ev.phase === 1))) {
+		if (ev && !((ev.def.id === 'fog' && !b.slotSmall) || ev.def.id === 'streak' || (ev.def.id === 'cursed' && ev.phase === 1) || (ev.def.id === 'star' && ev.phase === 1))) {
 			const s = this.toScreen(ev.x, ev.y, this.tmp);
 			if (!this.onScreen(s)) add(s, { id: 'event', pulse, color: '#ffd54f', name: ev.def.arrow ?? ev.def.name, icon: '★' });
+		}
+		if (b.slotHunt) {
+			const s = this.toScreen(b.slotHunt.x,b.slotHunt.y,this.tmp);
+			if (!this.onScreen(s)) add(s,{id:'hunt', pulse, color:'#ffd54f', name:'Охота · сундук', icon:'★'});
 		}
 		if (b.route) for (const p of b.route.points) {
 			const d=ROUTES[b.route.id], s=this.toScreen(p.x,p.y,this.tmp);

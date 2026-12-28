@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #40 first step: relics — the card in the boss chest, the one-time Totem of salvation. #151 widened the slot to MAX_RELICS items
 // (server/items-test.js covers the other items); these checks keep the totem's own rules.
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ function room(heroes = ['ranger'], mode = 'night', seed = 40) {
 	r.start();
 	r.enemies.length = 0;
 	r.time = 400;
-	r.events.next = Infinity;
+	disableEvents(r);
 	r.spawn = () => {};
 	return r;
 }

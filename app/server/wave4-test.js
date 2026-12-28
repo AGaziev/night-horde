@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // v18 checks: the two specials (Трубач, Щитоносец) and the Wave 4 events. node server/wave4-test.js
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
@@ -470,7 +471,7 @@ const ends = (r) => r.runLog.events;
 	// Серия убийств: goal from the recent kill pace; success gives everyone +30% damage and pulls the gems.
 	const r = room(['knight', 'witch']);
 	r.time = 200;
-	r.events.next = Infinity;
+	disableEvents(r);
 	for (let i = 0; i < 60; i++) {
 		r.time += 1;
 		r.kills += 3;

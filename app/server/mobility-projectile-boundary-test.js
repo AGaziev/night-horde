@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
@@ -6,7 +7,7 @@ const dt = 1 / 30;
 function setup({ dash = true, shots = 1, ax = 0, bx = 17.50166666666667, reverse = false, competing = false } = {}) {
  const r = new Room('BOUNDARY', () => {});
  for (let pid = 1; pid <= 3; pid++) r.addPlayer(pid, 'P' + pid, 'witch');
- r.start(); r.time = 1; r.spawn = () => {}; r.breakAround = () => {}; r.events.next = Infinity;
+ r.start(); r.time = 1; r.spawn = () => {}; r.breakAround = () => {}; disableEvents(r);
  const [a,b,c] = [1,2,3].map(pid => r.heroes.get(pid));
  for (const h of [a,b,c]) { Object.assign(h, {x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0}); h.weapons.clear(); h.verb.off = true; }
  a.x = ax; b.x = bx; c.x = competing ? 50 : 1000;
