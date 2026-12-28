@@ -9,6 +9,7 @@ import { clientProto } from './snapshot-codec.js';
 import { SnapshotDecoder, PROTO } from '../public/js/snapshot-codec.js';
 import { HEROES } from '../public/shared/content.js';
 import { requestDash, stepMobility } from './mobility.js';
+import { DASH } from '../public/shared/mobility.js';
 
 const hook = registerHooks({ resolve(id, ctx, next) {
 	return next(id.startsWith('/shared/') ? new URL('../public'+id,import.meta.url).href : id,ctx);
@@ -118,7 +119,9 @@ for (const hero of Object.keys(HEROES)) test('скороходы и обычна
 		assert.equal(h.moveEpoch,i);assert.equal(h.dashCooldown,.35);
 		stepMobility(r,.15);
 	}
-	assert.equal(casts,1);
+	// Attempts come every .36 s: the technique fires on the first one after each full ordinary cooldown.
+	const step=Math.ceil(DASH.cooldown/.36);
+	assert.equal(casts,1+Math.floor(18/step));
 	r.time=7.1;f.tick(r,.1);assert.equal(h.findHand,null);
 });
 
