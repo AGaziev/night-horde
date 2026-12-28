@@ -3452,6 +3452,20 @@
     ],
     "bodyRadius": 0
   },
+  "evo_smith_ribbon": {
+    "file": "evo_smith_ribbon.png",
+    "cell": [
+      160,
+      24
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      159,
+      12
+    ],
+    "bodyRadius": 0
+  },
   "evo_smith_flame": {
     "file": "evo_smith_flame.png",
     "cell": [
