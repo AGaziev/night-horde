@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
+import { stepMobility } from './mobility.js';
 import { Room } from './game.js';
 import { DASH, HERO_VERBS } from '../public/shared/content.js';
 import { generator } from '../public/shared/arsenal.js';
@@ -37,7 +39,7 @@ test('Таран раздвигает двух упырей, сохраняя о
 		assert.ok(right.hp < left.hp && left.hp < 1000);
 		assert.equal(outside.hp, 1000);
 		assert.equal(outside.y, y + 100);
-		assert.deepEqual(room.fx.filter(ev => ev[0] === 'buildbeam'), [other]);
+		assert.deepEqual(room.fx.filter(ev => ev[0] === 'buildbeam'), [other, [...other, h.pid]]);
 	} finally { Math.random = random; }
 });
 
@@ -46,7 +48,7 @@ test('По снимку союзника таран не повторяется 
 	g.begin({ players: [{ pid: 2, hero: 'spearmaiden' }] });
 	const row = [2, 0, 0, 100, 100, 1, 0, 10, 0, 0, -.6, .8];
 	g.onSnapshot({ tm: 10, p: [row], mob: [[2, 0, 0, 0, 12]] });
-	g.onSnapshot({ tm: 10.05, p: [[2, -36, 48, ...row.slice(3)]], mob: [[2, 1, 20.6, .1, 10.6]] });
+	g.onSnapshot({ tm: 10.05, p: [[2, -36, 48, ...row.slice(3)]], fx: [['buildbeam', 0, 0, -155, 207], ['buildbeam', 0, 0, -156, 208]], mob: [[2, 1, 20.6, .1, 10.6]] });
 	assert.equal(g.spearRams.size, 1);
 	const ram = g.spearRams.get(2);
 	assert.ok(Math.hypot(ram.x, ram.y) < 1e-10);
@@ -55,8 +57,10 @@ test('По снимку союзника таран не повторяется 
 	assert.equal(art.ramPose(g, 2), ram);
 	g.onSnapshot({ tm: 10.1, p: [[2, -72, 96, ...row.slice(3)]], mob: [[2, 1, 19.9, .05, 9.9]] });
 	assert.equal(g.spearRams.get(2), ram);
+	g.applyEffects();
+	assert.deepEqual(g.zaps.map(z => z.pts), [[0, 0, -155, 207]]);
 	g.effect(['buildbeam', 0, 0, -156, 208], g.latest());
-	assert.deepEqual(g.zaps[0].pts, [0, 0, -156, 208]);
+	assert.deepEqual(g.zaps[1].pts, [0, 0, -156, 208]);
 	g.view.tm = 10.25;
 	assert.equal(art.ramPose(g, 2), null);
 	g.reset();
@@ -97,7 +101,7 @@ test('У края поля союзник упирается ногами в г�
 	g.begin({ players: [{ pid: 2, hero: 'spearmaiden' }] });
 	const row = [2, 99989, 0, 100, 100, 1, 0, 10, 0, 0, 1, 0];
 	g.onSnapshot({ tm: 9.9, p: [row], mob: [[2, 0, 0, 0, 12]] });
-	g.onSnapshot({ tm: 10.1, p: [[2, 100000, ...row.slice(2)]], mob: [[2, 1, 22, .05, 12]] });
+	g.onSnapshot({ tm: 10.1, p: [[2, 100000, ...row.slice(2)]], fx: [['buildbeam', 99989, 0, 100249, 0, 2]], mob: [[2, 1, 22, .05, 12]] });
 	assert.equal(g.spearRams.get(2).x, 99989);
 	g.view.tm = 10.39;
 	g.updateEffects(0);
@@ -233,3 +237,107 @@ test('Сервер отказал Копейщице в капкане, а уд�
 	assert.equal(g.spearRams.size, 0);
 	assert.deepEqual(snap.fx.filter(ev => ev[0] === 'buildbeam'), []);
 });
+
+for (const wall of [false, true]) {
+	test(wall ? 'Подход к стене между снимками: обе камеры показывают линию от 99975'
+		: 'Первый кадр урона: острие на 260, живая цель на 259, сосед погиб', () => {
+		const tabs = new Map(), keys = new Map();
+		let request, ack;
+		const room = new Room('LINE', (pid, msg, json) => {
+			const tab = tabs.get(pid);
+			if (!tab) return;
+			if (msg.t === 'dash') {
+				ack = msg;
+				tab.game.acceptDash(msg);
+			}
+			if (msg.t === 's') {
+				const wire = JSON.parse(json);
+				keys.set(pid, !!wire.K);
+				tab.game.onSnapshot(tab.decoder.decode(wire));
+			}
+		});
+		room.addPlayer(1, 'Копейщица', 'spearmaiden');
+		room.addPlayer(2, 'Напарник', 'knight');
+		assert(room.start());
+		const [h, partner] = room.heroes.values();
+		const origin = wall ? 99975 : 30;
+		h.x = origin - 30; h.y = 0;
+		partner.x = h.x - 45; partner.y = 70;
+		h.mods.critChance = 0;
+		for (const pid of [1, 2]) {
+			const game = new Game({ send(msg) { request = msg; } });
+			game.me = pid;
+			game.begin(room.startMsg());
+			tabs.set(pid, { game, decoder: new SnapshotDecoder() });
+		}
+		const far = room.spawnEnemy('ghoul', [h], 1, [origin + 259, 0]);
+		far.hp = far.maxHp = 200;
+		const second = room.spawnEnemy('ghoul', [h], 1, [origin + 260, 4]);
+		second.hp = 1;
+		const gone = room.spawnEnemy('ghoul', [h], 1, [origin + 260, 2]);
+		gone.hp = gone.maxHp = 1000;
+		const twin = room.spawnEnemy('twin', [h], 1, [origin + 260, 8]);
+		twin.maxHp = 1000;
+		twin.hp = 501;
+		room.time = 9.9;
+		room.snapshot();
+		room.time = 10;
+		room.handle(1, { t: 'pos', epoch: 0, seq: 1, x: origin, y: 0, fx: 1, fy: 0 });
+		assert.equal(h.x, origin);
+		room.rebuildGrid();
+		assert(tabs.get(1).game.requestDash({ vector: () => ({ x: 1, y: 0 }) }));
+		room.handle(1, request);
+		assert(ack.ok && second.dead && far.hp < 200 && gone.hp < 1000);
+		// Эта цель уже за пределами видимости, а другая погибла в том же пакете.
+		gone.y += 10000;
+		assert(twin.hp <= twin.maxHp / 2);
+		room.bossTick(twin, h, 260, -1, 0, 0, 0);
+		assert(twin.split && twin.dead);
+		if (wall) for (let i = 0; i < 3; i++) {
+			room.time += 1 / 30;
+			stepMobility(room, 1 / 30);
+		}
+		assert.equal(h.x, wall ? 100000 : origin);
+		room.needKey.add(2);
+		const impact = room.snapshot();
+		assert.deepEqual([...keys.values()], [false, true]);
+		const contact = impact.fx.find(ev => ev[0] === 'hit' && ev[1] === origin + 259);
+		assert.equal(contact[3], 44);
+		for (const { game } of tabs.values()) {
+			const frame = tm => {
+				game.clockRef = 0;
+				game.renderTm = null;
+				game.updateView(tm);
+				game.applyEffects();
+			};
+			frame(9.9995);
+			assert.equal(game.numbers.length, 0);
+			assert.equal(art.ramPose(game, 1), null);
+			frame(impact.tm);
+			const ram = art.ramPose(game, 1);
+			assert.deepEqual(ram, { epoch: ack.epoch, start: ack.readyAt - ack.cooldown, x: ack.x, y: ack.y, ux: ack.dx, uy: ack.dy });
+			assert(!game.enemyPos(second.id, {}) && !game.enemyPos(gone.id, {}));
+			assert.equal(game.enemyPos(twin.id, {}), null);
+			assert.equal(room.bosses.filter(e => e.bk === 'half' && game.enemyPos(e.id, {})).length, 2);
+			assert.equal(game.enemyPos(far.id, {}).y, Math.round(far.y));
+			assert.notEqual(far.y, 0);
+			assert(game.numbers.some(n => n.v === contact[3]));
+			assert.equal(game.zaps.length, 0);
+			const pos = game.playerPos(1, {});
+			let tail, tip;
+			const ctx = { save() {}, restore() {}, rotate() {}, translate(x) { tail = x; },
+				drawImage(...args) { tip = tail + args[5] + args[7]; }, globalAlpha: 1 };
+			for (const age of wall ? [.1] : [0, .016, .033, .055]) {
+				frame(10 + age);
+				art.drawRamSpear(ctx, { sprites: { get: () => ({ cw: 240, ch: 32 }) } }, game, ram, pos.x, pos.y, game.me === 1);
+				assert.equal(tip, origin + 260);
+			}
+			const count = game.numbers.length;
+			game.onSnapshot(impact);
+			game.applyEffects();
+			assert.equal(game.numbers.length, count);
+			assert.equal(game.spearRams.get(1), ram);
+			assert.equal(game.zaps.length, 0);
+		}
+	});
+}

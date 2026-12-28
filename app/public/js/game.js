@@ -2,7 +2,7 @@ import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
+import { HERO_VERBS, HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { ROUTES } from '/shared/living-routes.js';
 import { HUNTS } from '/shared/living-encounters.js';
@@ -15,6 +15,31 @@ import { rideHeading } from '/shared/evo-mount.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
 export const canBan = (c) => (c?.kind === 'living' && c.ban === true) || (c?.kind === 'weapon' && !!WEAPONS[c.id]) || c?.kind === 'passive' || c?.kind === 'ovr';
+
+// Старый сервер округлял оба конца тарана до пикселя и не указывал владельца.
+// Проверяем длину, направление и путь героя, включая остановку у границы.
+function legacyRamBeam(fx, row, left) {
+	const reach = HERO_VERBS.spearmaiden.reach, distance = DASH.distance * (1 - left / DASH.duration);
+	let best = -1, bestError = Infinity;
+	for (let i = 0; i < fx.length; i++) {
+		const ev = fx[i];
+		if (ev?.[0] !== 'buildbeam' || ev.length !== 5) continue;
+		const [, x, y, endX, endY] = ev, dx = endX - x, dy = endY - y;
+		const length = Math.hypot(dx, dy);
+		// Разность двух округлённых координат даёт до 1 px ошибки по каждой оси.
+		if (Math.abs(length - reach) > Math.SQRT2) continue;
+		const ex = dx - reach * row[P.fx], ey = dy - reach * row[P.fy];
+		// Направление в снимке округлено до сотых, а у стены путь может стать короче.
+		if (Math.max(Math.abs(ex), Math.abs(ey)) > 1 + reach * .005) continue;
+		const rx = row[P.x] - x, ry = row[P.y] - y;
+		const along = (rx * dx + ry * dy) / length, side = (rx * dy - ry * dx) / length;
+		if (Math.abs(side) > 3 || along < -2 || along > distance + 2) continue;
+		// Если Призма одновременно ударила рядом, выбираем ближайшую к оси тарана линию.
+		const error = ex * ex + ey * ey + side * side;
+		if (error < bestError) { best = i; bestError = error; }
+	}
+	return best;
+}
 
 // Render clock. Snapshots arrive unevenly (tunnel bursts, server tick stalls), so the delay adapts:
 // render time = now - p90(arrival - tm) over the last CLOCK_WINDOW snapshots - p90(snapshot gap) - margin.
@@ -1248,32 +1273,30 @@ export class Game {
 		this.clampLocal();
 	}
 
-	// Союзники видят рывок по mob. Возврат за попадания одинаково сдвигает readyAt
-	// и cooldown, поэтому их разность сохраняет момент начала тарана.
+	// Время удара хранится в mob: возврат за попадание одинаково меняет readyAt
+	// и cooldown. Координаты берём из удара, даже если герой уже у стены.
 	trackSpearRams(snap, previous) {
-		if (this.ruleset === 'living') return;
+		if (this.ruleset === 'living' || !snap.fx.length) return;
 		for (const [pid, epoch, readyAt, left, cooldown] of snap.mob) {
 			if (!epoch || this.players.get(pid)?.hero !== 'spearmaiden') continue;
+			if (previous?.mob.some(m => m[0] === pid && m[1] === epoch)) continue;
 			const start = readyAt - cooldown;
-			// Когда рывок закончился, игрок уже мог повернуться и прислать другую позицию.
-			if (!(left > 0 && left <= DASH.duration) || !Number.isFinite(start) || snap.tm - start > DASH.duration + .01
-				|| epoch <= (this.spearRamEpochs.get(pid) ?? 0)) continue;
+			if (!Number.isFinite(start)) continue;
 			const row = snap.pMap.get(pid);
-			if (!row || row[P.st]) continue;
-			const norm = Math.hypot(row[P.fx], row[P.fy]);
-			if (!norm) continue;
-			const ux = row[P.fx] / norm, uy = row[P.fy] / norm;
-			let back = DASH.distance * (1 - left / DASH.duration);
-			const prev = previous?.pMap.get(pid);
-			// У границы герой может остановиться раньше конца рывка.
-			const fin = snap.fin, ring = fin && { cx: fin[2], cy: fin[3], r: Math.max(0, fin[4] - PLAYER_RADIUS) };
-			const onward = clipDash(row[P.x], row[P.y], ux, uy, DASH.duration, ring, dashBounds(this.arena, PLAYER_RADIUS));
-			if (onward.duration * DASH.distance / DASH.duration < 2) {
-				if (!prev || start - previous.tm > 1 / SNAPSHOT_HZ + .005) continue;
-				back = Math.min(back, Math.max(0, (row[P.x] - prev[P.x]) * ux + (row[P.y] - prev[P.y]) * uy));
+			let index = snap.fx.findIndex(ev => ev?.[0] === 'buildbeam' && ev[5] === pid);
+			if (index < 0 && row && left > 0 && left <= DASH.duration) {
+				index = legacyRamBeam(snap.fx, row, left);
 			}
+			if (index < 0) continue;
+			// Снимаем ровно один луч. В том же снимке может быть и луч Призмы.
+			const beam = snap.fx[index];
+			snap.fx = snap.fx.slice(0, index).concat(snap.fx.slice(index + 1));
+			snap.ramStart = Math.max(snap.ramStart ?? -Infinity, start);
+			if (epoch <= (this.spearRamEpochs.get(pid) ?? 0)) continue;
+			const [, x, y, endX, endY] = beam, dx = endX - x, dy = endY - y;
+			const length = Math.hypot(dx, dy);
 			this.spearRamEpochs.set(pid, epoch);
-			this.spearRams.set(pid, { epoch, start, ux, uy, x: row[P.x] - back * ux, y: row[P.y] - back * uy });
+			this.spearRams.set(pid, { epoch, start, x, y, ux: dx / length, uy: dy / length });
 		}
 	}
 
@@ -1700,7 +1723,7 @@ export class Game {
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
 			// Effects play when the render clock reaches their snapshot; never lag more than two snapshots.
-			if (s.applied) continue;
+			if (s.applied || rt < s.ramStart) continue;
 			// A contact right at the packet boundary must wait for the same
 			// clock as the crest, even within the usual 1 ms FX tolerance.
 			const wait = s.tm > rt + (s.lordHits ? 0 : .001) && i >= n - 2;

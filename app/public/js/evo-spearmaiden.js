@@ -79,9 +79,9 @@ export function ramPose(game, pid) {
 export function drawRamSpear(ctx, renderer, game, ram, x, y, own) {
 	const age = game.view.tm - ram.start;
 	const reach = HERO_VERBS.spearmaiden.reach, { ux, uy } = ram;
-	const travel = clamp(((x - ram.x) * ux + (y - ram.y) * uy) / reach) * reach;
-	const k = clamp(age / .055), recover = clamp((age - DASH.duration) / (RAM_POSE - DASH.duration));
-	const ahead = mix(58, max(58, reach - travel), (1 - (1 - k) ** 2) * (1 - recover ** 2));
+	const travel = max(0, min(reach - 58, (x - ram.x) * ux + (y - ram.y) * uy));
+	const recover = clamp((age - DASH.duration) / (RAM_POSE - DASH.duration));
+	const ahead = mix(reach - travel, 58, recover ** 2);
 	const back = 26;
 	const pike = renderer.sprites.get('ram_pike') ?? renderer.sprites.get('evo_spearmaiden_pike');
 	spear(ctx, pike, ram.x + ux * (travel - back), ram.y + uy * (travel - back),
