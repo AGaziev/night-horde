@@ -14,7 +14,7 @@ import { GUARD } from '/shared/arsenal.js';
 const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
-import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE } from './game.js';
+import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE, GEM_EMERGE_TIME } from './game.js';
 import { stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
 import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
@@ -41,6 +41,7 @@ import { BUBBLE, bubbleLayout, wrapLines, placeBubbles, farness } from './chat-b
 const visualWeapons = (list) => Array.isArray(list) ? list : [];
 
 const TILE = 96;
+const VIEW_PAD = 60;
 const CAMERA_GLIDE_SECONDS = 0.45; // #182: ease of the camera pulled home by a revive
 const GEM_COLORS = ['#4fc3f7', '#81c784', '#f06292', '#ffd54f'];
 const GEM_SIZE = [5, 6.5, 8.5, 9.5];
@@ -49,6 +50,13 @@ const GEM_SIZE = [5, 6.5, 8.5, 9.5];
 const GEM_COOL_GLOW = '#ff8f3a', GEM_TAILS = 60, GEM_TAILS_LITE = 30, GEM_TAIL_STEP = 7;
 // #123: the gem sheet holds two frames per tier (plain, glint); a gem's foot lies this far under its centre.
 const GEM_FOOT = [6, 7.5, 9.5, 10.5];
+// По часам показа снимков: сначала видно тело, затем кристалл раскрывается в своей точке.
+function gemScaleAt(view, id) {
+	const reveal = view.b.gemReveal?.get(id);
+	if (reveal === undefined) return 1;
+	const age = view.tm - reveal;
+	return age < 0 ? 0 : .3 + .7 * Math.min(1, age / GEM_EMERGE_TIME);
+}
 // A rejoin sends the remaining lifetime. Resume the art without changing the warning clock.
 const midnightStep = (signal, sheet) => Math.floor((signal.t + Math.max(0, FINALE.atk.midnight.warn - signal.life)) * sheet.fps);
 const BOSS_T = ENEMY_TYPES.indexOf('boss');
@@ -383,8 +391,8 @@ export class Renderer {
 			sy = (Math.random() - 0.5) * game.shake;
 		}
 		const halfW = w / 2 / z, halfH = h / 2 / z;
-		const vx0 = this.camX - halfW - 60, vx1 = this.camX + halfW + 60;
-		const vy0 = this.camY - halfH - 60, vy1 = this.camY + halfH + 60;
+		const vx0 = this.camX - halfW - VIEW_PAD, vx1 = this.camX + halfW + VIEW_PAD;
+		const vy0 = this.camY - halfH - VIEW_PAD, vy1 = this.camY + halfH + VIEW_PAD;
 		this.vx0 = vx0; this.vx1 = vx1; this.vy0 = vy0; this.vy1 = vy1;
 
 		this.ox = (w / 2 + sx - this.camX * z) * dpr;
@@ -405,6 +413,7 @@ export class Renderer {
 			this.drawCaravan(ctx, game);
 			this.drawIceTrail(ctx, game);
 			this.drawPuddles(ctx, view.b, now, game);
+			if (game.enemyFalls?.length || (!view.b.applied && view.b.fallBodies?.size)) this.drawEnemyFalls(ctx, game, now);
 			this.drawItemZones(ctx, game, now);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
@@ -766,8 +775,8 @@ export class Renderer {
 		ctx.fill();
 	}
 
-	visible(x, y) {
-		return x > this.vx0 && x < this.vx1 && y > this.vy0 && y < this.vy1;
+	visible(x, y, inset = 0) {
+		return x > this.vx0 + inset && x < this.vx1 - inset && y > this.vy0 + inset && y < this.vy1 - inset;
 	}
 
 	// Puddles that slow enemies are announced by a 'slowz' event; snapshots are scanned once each.
@@ -939,12 +948,13 @@ export class Renderer {
 		const spark = this.sprites?.get('gem_spark') ?? null;
 		for (let k = 0; k < 8; k++) {
 			const tier = k & 3, cooled = k >= 4;
-			const s = GEM_SIZE[tier];
 			ctx.fillStyle = cooled ? GEM_COOL_GLOW : GEM_COLORS[tier];
 			ctx.globalAlpha = cooled ? 0.1 : 0.18;
 			ctx.beginPath();
 			for (let i = 0; i + 4 <= g.length; i += 4) {
 				if ((g[i + 3] | 0) !== k) continue;
+				const s = GEM_SIZE[tier] * gemScaleAt(view, g[i]);
+				if (!s) continue;
 				const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
 				if (!this.visible(p.x, p.y)) continue;
 				ctx.moveTo(p.x + s * 2, p.y);
@@ -956,6 +966,8 @@ export class Renderer {
 			ctx.beginPath();
 			for (let i = 0; i + 4 <= g.length; i += 4) {
 				if ((g[i + 3] | 0) !== k) continue;
+				const s = GEM_SIZE[tier] * gemScaleAt(view, g[i]);
+				if (!s) continue;
 				const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
 				if (!this.visible(p.x, p.y)) continue;
 				const bob = Math.sin(now * 4 + g[i]) * 1.5;
@@ -971,6 +983,8 @@ export class Renderer {
 		if (sheet) {
 			let tails = this.lite || this.phone ? GEM_TAILS_LITE : GEM_TAILS;
 			for (let i = 0; i + 4 <= g.length; i += 4) {
+				const scale = gemScaleAt(view, g[i]);
+				if (!scale) continue;
 				const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
 				if (!this.visible(p.x, p.y)) continue;
 				const code = g[i + 3] | 0, cooled = code >= 4, tier = code & 3;
@@ -984,13 +998,13 @@ export class Renderer {
 						tails--;
 						for (let n = 0; n < 3; n++) {
 							const back = GEM_TAIL_STEP * (n + 1) / d;
-							blit(ctx, spark, n, p.x - dx * back, p.y + bob - dy * back, ART, false);
+							blit(ctx, spark, n, p.x - dx * back, p.y + bob - dy * back, ART * scale, false);
 						}
 					}
 				}
 				// Each gem glints a quarter of the time, out of phase with its neighbours.
 				const glint = (Math.floor(now * 1.6 + g[i] * 0.37) & 3) === 0 ? 1 : 0;
-				blit(ctx, cooled ? cool : sheet, tier * 2 + (cooled && cool === sheet ? 0 : glint), p.x, p.y + bob + GEM_FOOT[tier], ART, false);
+				blit(ctx, cooled ? cool : sheet, tier * 2 + (cooled && cool === sheet ? 0 : glint), p.x, p.y + bob + GEM_FOOT[tier] * scale, ART * scale, false);
 			}
 			return;
 		}
@@ -1000,7 +1014,8 @@ export class Renderer {
 			if ((g[i + 3] | 0) >= 4) continue;
 			const p = this.lerpFlat(a.g, a.gIdx, g, i, t, this.tmp);
 			if (!this.visible(p.x, p.y)) continue;
-			const s = GEM_SIZE[(g[i + 3] | 0) & 3] * 0.35;
+			const s = GEM_SIZE[(g[i + 3] | 0) & 3] * 0.35 * gemScaleAt(view, g[i]);
+			if (!s) continue;
 			const y = p.y + Math.sin(now * 4 + g[i]) * 1.5 - s;
 			ctx.moveTo(p.x - s * 0.5, y);
 			ctx.lineTo(p.x, y - s);
@@ -1144,6 +1159,63 @@ export class Renderer {
 		const c = b.cv;
 		if (c) label(c.status === 'open' ? '◆ Заберите груз' : `◆ Караван · ${c.killed}/${c.total}`, c.x, c.y - 56, 'bold 14px system-ui', '#fff0b8', c.y);
 		ctx.restore();
+	}
+
+	drawEnemyFalls(ctx, game, now) {
+		const { b, t } = game.view;
+		let room = game.enemyFallLimit;
+		const lite = game.visual.effects === 'lite';
+		let flashes = lite ? 2 : 4;
+		for (const f of game.enemyFalls) {
+			if (room === 0) break;
+			const s = this.sprites.get('fall_' + f.type);
+			if (!s) continue;
+			const r = ENEMIES[f.type].r, heavy = f.type === 'brute';
+			const flight = Math.min(1, f.t / (heavy ? .185 : .135));
+			const travel = r * 1.35 * flight * (2 - flight);
+			const lift = r * (heavy ? .48 : .72) * 4 * flight * (1 - flight);
+			const x = f.x + f.dx * travel, y = f.y + f.dy * travel + r * .85;
+			// Квадратный кадр ленты привязан к стопам падающего врага.
+			const top = y - lift - s.ay * ART;
+			if (!this.visible(x, top + s.ch * ART / 2, VIEW_PAD - s.cw * ART / 2)) continue;
+			room--;
+			const flip = this.sides?.get(f.id)?.left ?? f.flip;
+			const traceAt = heavy ? .24 : .20;
+			let frame = f.t < (heavy ? .12 : .09) ? 0 : 1;
+			if (f.t >= traceAt) frame = 2;
+			else if (f.t <= .050 && flashes > 0) { frame = 3; flashes--; }
+			ctx.globalAlpha = frame === 2 ? (f.life - f.t) / (f.life - traceAt) : 1;
+			blit(ctx, s, frame, x, y - lift, ART, flip);
+
+			if (lite || f.t < .035) continue;
+			// Два разных рисунка материала летят в стороны от линии удара.
+			const spread = Math.min(1, (f.t - .035) / .18);
+			const thrown = spread * (2 - spread);
+			const fan = r * 1.55 * thrown, along = r * .9 * thrown;
+			const up = r * (.35 + 3 * spread * (1 - spread)) * (1 - spread);
+			blit(ctx, s, 4, x + f.dx * along - f.dy * fan, y + f.dy * along + f.dx * fan - lift - up, ART, flip);
+			blit(ctx, s, 2, x - f.dx * along + f.dy * fan, y - f.dy * along - f.dx * fan - lift - up * 1.4, ART, !flip);
+			if (heavy && flight === 1) {
+				const dust = (f.t - .185) / (f.life - .185);
+				ctx.globalAlpha = 1 - dust;
+				blit(ctx, s, 5, x, y + 2, ART * (.65 + dust * .65), flip);
+			}
+		}
+		ctx.globalAlpha = 1;
+		// b уже без убитого, хотя часы показа ещё между a и b.
+		if (b?.fallBodies && !b.applied) {
+			for (const body of b.fallBodies.values()) {
+				if (room <= 0) break;
+				if (body.special || body.transformed) continue;
+				const x = body.fromX + (body.x - body.fromX) * t, y = body.fromY + (body.y - body.fromY) * t;
+				if (!this.visible(x, y, VIEW_PAD)) continue;
+				const s = enemyArt(this.sprites, body.type);
+				if (!s) continue;
+				const frame = body.st & (ST.frozen | ST.root) ? 0 : walkFrame(s, now, body.id);
+				blit(ctx, s, frame, x, y + ENEMIES[body.type].r * .85, ART, this.sides?.get(body.id)?.left ?? body.x < body.fromX);
+				room--;
+			}
+		}
 	}
 
 	drawEnemies(ctx, view, now) {
@@ -5049,7 +5121,7 @@ export class Renderer {
 			ctx.globalAlpha = 1;
 		}
 
-		// Death particles; dimmed over the finale Lord like the numbers below.
+		// Particles; dimmed over the finale Lord like the numbers below.
 		const lords = this.ecount[BOSS_T];
 		for (const p of game.particles) {
 			ctx.globalAlpha = (1 - p.t / p.life) * (lords && this.overLord(p.x, p.y) ? LORD_FX_ALPHA : 1);

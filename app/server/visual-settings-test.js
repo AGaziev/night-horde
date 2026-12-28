@@ -101,6 +101,7 @@ function play(visual) {
 	g.effect(['hit', 10, 10, 12]);
 	g.effect(['hit', 20, 20, 40, 1, 1]);
 	g.effect(['die', 30, 30, 0]);
+	g.effect(['die', 60, 40, 5]); // У босса остаётся разлёт частиц в обоих режимах.
 	g.effect(['warn', 50, 50, 70, 0.6]);
 	g.effect(['bline', 0, 0, 100, 0, 60, 0.8]);
 	g.shotEvent(['eshot', 7, 0, 0, 10, 0, 1, 0]);
