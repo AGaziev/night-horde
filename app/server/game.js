@@ -57,6 +57,7 @@ import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
 import { allowFieldTick, onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
 import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods, spendBandage } from './smithy.js';
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
+import { firingPositionStep, outsideFiringField } from './shooter-position.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
 import { SnapshotEncoder, PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
@@ -3772,7 +3773,7 @@ export class Room {
 	}
 
 	needsFiringPosition(e, target) {
-		return this.usesFiringField(e) && (Math.abs(e.x - target.x) > 540 || Math.abs(e.y - target.y) > 280);
+		return this.usesFiringField(e) && outsideFiringField(e, target);
 	}
 
 	moveEnemies(dt, alive) {
@@ -3847,9 +3848,10 @@ export class Room {
 				}
 				if (taunters.length) [best, bd] = this.tauntTarget(e, taunters, best, bd);
 				if (e.elite) this.eliteTick(e, best, dt);
-				const approaching = this.needsFiringPosition(e, best);
+				const useField = this.usesFiringField(e);
+				const approaching = useField && outsideFiringField(e, best);
 				if (e.frozenT > now || e.rootT > now || e.stunT > now) {
-					if (lockDelivered(e, best, alive, now, dt, speedMul * (this.horde?.combat.unitSpeedMul(e) ?? 1) * (fog && this.events.inFog(e) ? FOG_DEF.speedMul : 1), this.grid, e.r + MAX_ENEMY_R, SEPARATION_NEIGHBORS, this.isHorde, approaching)) controlTick(e, now, dt, 'lock', this.controlCredited);
+					if (lockDelivered(e, best, alive, now, dt, speedMul * (this.horde?.combat.unitSpeedMul(e) ?? 1) * (fog && this.events.inFog(e) ? FOG_DEF.speedMul : 1), this.grid, e.r + MAX_ENEMY_R, SEPARATION_NEIGHBORS, this.isHorde, approaching, useField)) controlTick(e, now, dt, 'lock', this.controlCredited);
 					// A locked sniper's windup runs on with its fading lanes: once they are gone, it aims anew after the lock,
 					// but not within a snapshot of their end, so the old lanes are off every screen before the new ones.
 					if (e.ai === 'sniper' && e.windT > 0 && (e.windT -= dt) <= 0) {
@@ -3892,11 +3894,13 @@ export class Room {
 					const standing = sniper ? this.sniperTick(e, best, d, dt, approaching) : this.rangedTick(e, best, d, dt, approaching);
 					if (standing) continue;
 					const [kmin, kmax] = sniper && e.outpost ? OUTPOST.sniperKeep : e.def.keep;
-					if (!approaching && d < kmin) {
+					if (useField) {
+						[dx, dy, maxStep] = firingPositionStep(e, best);
+					} else if (d < kmin) {
 						dx = -dx;
 						dy = -dy;
 						maxStep = Infinity;
-					} else if (!approaching && d <= kmax) {
+					} else if (d <= kmax) {
 						const s = Math.sin(sniper ? e.phase + now * 0.4 : e.phase) >= 0 ? 1 : -1;
 						[dx, dy] = [-dy * s, dx * s];
 						speed *= sniper ? 0.4 : 0.5;

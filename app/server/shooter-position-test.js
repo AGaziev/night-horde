@@ -113,3 +113,36 @@ test('возврат во время замаха Плевуна передаё�
 		clientProto.delete(2);
 	}
 });
+
+for (const type of ['spitter', 'sniper']) {
+	test(type + ' на перезарядке входит через ближнюю сторону и держит дистанцию', () => {
+		const { enemy, target, step } = scene(type, 160, 340);
+		enemy.shotT = 20;
+		step();
+		assert.equal(enemy.x, 160);
+		assert.ok(enemy.y < 340);
+		for (let i = 0; i < 5 * TICK_HZ; i++) step();
+		const distance = Math.hypot(enemy.x, enemy.y);
+		assert.ok(distance >= enemy.def.keep[0] - 1e-8 && distance <= enemy.def.keep[1] + 1e-8);
+		assert.ok(enemy.y < 280);
+		const resting = [enemy.x, enemy.y];
+		for (let i = 0; i < TICK_HZ; i++) step();
+		assert.deepEqual([enemy.x, enemy.y], resting);
+		target.x = enemy.x;
+		target.y = enemy.y - 50;
+		step();
+		assert.ok(Math.hypot(enemy.x - target.x, enemy.y - target.y) > 50);
+	});
+}
+
+test('корни дают вклад за сорванный подход, пока стрелок на позиции перезаряжается — нет', () => {
+	const { room, enemy, target, step } = scene('spitter', 290, 0);
+	enemy.shotT = enemy.def.shotCd;
+	room.root(enemy, 1, target);
+	step();
+	assert.equal(target.support.control, 0);
+	target.y += 320;
+	step();
+	assert.equal(target.support.control, dt);
+	assert.deepEqual([enemy.x, enemy.y], [290, 0]);
+});

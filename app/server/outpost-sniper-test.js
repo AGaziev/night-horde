@@ -39,8 +39,8 @@ for (const mode of ['night', 'lunch']) {
 	}
 	assert.ok(movement('guard', 179, mode).dx > 0, 'guard retreats below180');
 	assert.ok(movement('guard', 241, mode).dx < 0, 'guard approaches above240');
-	const kept = movement('normal', 400, mode); close(kept.dx, 0, 'ordinary still strafes in350–450');
-	assert.ok(Math.abs(kept.dy) > 0);
+	const kept = movement('normal', 400, mode);
+	assert.deepEqual([kept.dx, kept.dy], [0, 0], 'рядовой Трубач на удобной позиции ждёт перезарядки');
 	console.log(`guard sniper ${mode}: d300 advance vs ordinary retreat;180–240 strafe, below180 retreat: OK`);
 }
 

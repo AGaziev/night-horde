@@ -1,5 +1,6 @@
 // Read-only contribution observers. They never advance AI, mutate an actor or draw RNG.
 import {PLAYER_RADIUS} from '../public/shared/content.js';
+import {firingPositionStep} from './shooter-position.js';
 import {OUTPOST} from './outposts.js';
 import {CARAVAN} from './caravans.js';
 import {clampHordePosition} from '../public/shared/horde-content.js';
@@ -15,7 +16,7 @@ const moved=(e,x,y,grid,radius,limit,horde)=>{const a=projectControlPoint(e,e.x,
 
 // A lock can prevent locomotion or an available action. Contact root does not stop
 // ordinary body damage; freeze does. Pending actions are inspected, never replayed.
-export function lockDelivered(e,target,alive,now,dt,speedMul,grid,radius,limit,horde=false,approaching=false) {
+export function lockDelivered(e,target,alive,now,dt,speedMul,grid,radius,limit,horde=false,approaching=false,useField=false) {
  // Body prevention is observed in updatePlayers after early projectiles, where
  // actual protection/contact eligibility is known. This observer covers AI only.
  let dx=target.x-e.x,dy=target.y-e.y;const d=Math.hypot(dx,dy)||1;dx/=d;dy/=d;
@@ -34,7 +35,9 @@ export function lockDelivered(e,target,alive,now,dt,speedMul,grid,radius,limit,h
  let speed=(e.slowT>now?e.speed*(1-e.slow):e.speed)*speedMul;
  if(e.dragT>now)speed*=1-e.drag;
  let maxStep=Math.max(0,d-e.r-PLAYER_RADIUS+2);
- if(!approaching&&(e.ai==='ranged'||e.ai==='sniper')) {
+ if(useField) {
+  [dx,dy,maxStep]=firingPositionStep(e,target);
+ } else if(e.ai==='ranged'||e.ai==='sniper') {
   if(d<keep[0]){dx=-dx;dy=-dy;maxStep=Infinity;}
   else if(d<=keep[1]){const s=Math.sin(e.phase+(e.ai==='sniper'?now*.4:0))>=0?1:-1;[dx,dy]=[-dy*s,dx*s];speed*=e.ai==='sniper'?.4:.5;}
  } else if(e.ai==='flee') {
