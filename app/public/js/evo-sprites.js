@@ -44,25 +44,21 @@ export function airPose(hero, age) {
 	return { frame: base + breeze[Math.floor(age * 5) % 4], left, right, eyeY };
 }
 
-export function drawEyeFlares(ctx, sprites, left, right, y, { age, amount }) {
+// Один рисунок от зрачка до последних искр. Угол и свечение следуют времени полёта.
+export function drawEyeFlares(ctx, sprites, left, right, y, { age }) {
 	const art = sprites.get('evolution_eyes');
 	const sheet = art ?? sprites.get('evo_stormcaller_spark');
 	if (!sheet) return;
 	for (const side of [-1, 1]) {
-		const phase = age * 8 + (side < 0 ? 0 : 1.2);
-		const flash = (.5 + .5 * Math.sin(phase)) ** 2;
-		const length = art ? (15 + 32 * flash) * (.7 + .3 * amount) : 113 + 9 * flash;
-		const width = art ? 4 + 8 * flash : 13 + 4 * flash;
-		const angle = .53 + .16 * Math.sin(phase * .75);
-		const frame = art ? Math.floor(phase / Math.PI) % 2 : 0;
+		const angle = (14 + 6 * Math.sin(age * 1.35 + (side < 0 ? 0 : .45))) * Math.PI / 180;
+		const energy = .94 + .06 * Math.sin(age * 11 + (side < 0 ? 0 : 1.7));
 		ctx.save();
 		ctx.translate(side < 0 ? left : right, y);
 		ctx.scale(side, 1);
-		ctx.rotate(angle);
+		ctx.rotate(-angle);
+		ctx.globalAlpha *= energy;
 		ctx.imageSmoothingEnabled = false;
-		// В обеих вспышках остриё в (2, 24), у запасной искры начало чуть глубже.
-		ctx.drawImage(sheet.img, frame * sheet.cw, 0, sheet.cw, sheet.ch,
-			-(art ? 2 / 144 : .1) * length, -width / 2, length, width);
+		ctx.drawImage(sheet.img, 0, 0, sheet.cw, sheet.ch, art ? -1 : -19, -16, 192, 32);
 		ctx.restore();
 	}
 }

@@ -203,7 +203,7 @@ test('ключ, дельта, край цели, превращение и ги�
 	assert(!delta.K);
 	const after = game.latest(), i = after.eIdx.get(edge.id);
 	const translations = [];
-	const canvas = new Proxy({ globalAlpha: 1, translate(x, y) { translations.push([x, y]); } }, {
+	const canvas = new Proxy({ globalAlpha: 1, measureText: () => ({ width: 144 }), translate(x, y) { translations.push([x, y]); } }, {
 		get: (target, key) => target[key] ?? (() => {}),
 	});
 	const renderer = Object.assign(Object.create(Renderer.prototype), { tmp: {}, visible: x => x > 99980,
@@ -213,10 +213,11 @@ test('ключ, дельта, край цели, превращение и ги�
 		game.view = { a: before, b: after, tm, t: (tm - 60) * 10, et: (tm - 60) * 10 };
 		game.applyEffects();
 		translations.length = 0;
-		renderer.drawEvolutionLights(canvas, game);
+		renderer.drawEvolutionLights(canvas, game, tm, true);
+		renderer.drawEvolutionLights(canvas, game, tm);
 		renderer.drawPlayers(canvas, game, tm);
 		assert.equal(translations.length, tm < 60.05 ? 3 : 0);
-		if (translations.length) assert.equal(translations[0][0], 100000);
+		if (translations.length) assert.equal(translations[2][0], 100000);
 		const p = lerpEnemy(game.view, i, {});
 		assert.equal(p.x, tm < 60.05 ? before.e[before.eIdx.get(edge.id) + 2] : Math.round(edge.x));
 	}
@@ -285,6 +286,30 @@ test('взлёт сохраняет столб и два луча при нед�
 	assert.deepEqual(origins.slice(1), [[27, 40 - motion.lift], [33, 40 - motion.lift]]);
 });
 
+test('оба лазера держат длину и свет от взлёта до посадки, медленно проходят дугу в 12°', () => {
+	const sprites = { get: () => ({ cw: 384, ch: 64 }) };
+	let alpha, angle;
+	const beams = [], angles = [];
+	const ctx = {
+		globalAlpha: 1, save() { alpha = this.globalAlpha; }, restore() { this.globalAlpha = alpha; },
+		rotate(a) { angle = a * 180 / Math.PI; }, translate() {}, scale() {},
+		drawImage(...args) { beams.push({ width: args[7], energy: this.globalAlpha, angle }); },
+	};
+	for (let frame = 0; frame < 600; frame++) {
+		beams.length = 0;
+		drawEyeFlares(ctx, sprites, -2, 2, 10, { age: frame / 60 });
+		assert.equal(beams.length, 2);
+		for (const beam of beams) {
+			assert(beam.width >= 150 && beam.width <= 220);
+			assert(beam.energy >= .87 && beam.energy <= 1);
+			assert(beam.angle <= -8 && beam.angle >= -20);
+		}
+		if (frame) assert(Math.abs(beams[0].angle - angles.at(-1)) < .15);
+		angles.push(beams[0].angle);
+	}
+	assert(Math.max(...angles) - Math.min(...angles) > 11.9);
+});
+
 test('три кадра ткани на героя, плавный размер и касание земли в момент толчка', () => {
 	const open = [1, 60, null], landed = [1, 60, 65];
 	const sizes = [], sheets = [], eyes = [];
@@ -303,6 +328,7 @@ test('три кадра ткани на героя, плавный размер 
 		for (const age of [1.05, 1.25, 1.45, 1.65]) {
 			eyes.length = 0;
 			const motion = flightMotion({ a: { tm: 60 }, tm: 60 + age }, open);
+			renderer.drawAirHero(ctx, 200, 300, { hero }, null, motion, age, false, 2, true);
 			renderer.drawAirHero(ctx, 200, 300, { hero }, null, motion, age, false, 2);
 			assert.deepEqual(eyes.map(([x]) => x), [pose.left, pose.right].map(x => 200 + (x - 72) * .5));
 			assert.equal(eyes[0][1], 300 + 14 * .95 - motion.lift + (pose.eyeY - 135) * .5);
@@ -335,18 +361,35 @@ test('лист и маска совпадают во всех 24 клетках,
 	assert.deepEqual([art.width, art.height], [24 * cw, ch]);
 	assert.deepEqual([mask.width, mask.height], [art.width, art.height]);
 	const flares = read(manifest.evolution_eyes.file);
-	assert.deepEqual([flares.width, flares.height], [2 * 144, 48]);
+	assert.deepEqual([flares.width, flares.height], manifest.evolution_eyes.cell);
+	assert.equal(manifest.evolution_eyes.frames, 1);
+	// От глаза до рассыпающегося конца на каждом срезе есть светлая сердцевина.
+	for (let x = 2; x < flares.width * .87; x++) {
+		let lit = false;
+		for (let y = 25; y < 40; y++) {
+			const k = (y * flares.width + x) * 4;
+			if (flares.px[k] > 225 && flares.px[k + 1] > 195 && flares.px[k + 3] > 205) lit = true;
+		}
+		assert(lit, 'Разрыв луча на пикселе ' + x);
+	}
 	assert.equal(flares.px[3], 0);
 	for (const hero of Object.keys(HEROES)) {
 		for (const age of [.05, .25, .65]) {
 			const { frame, left, right, eyeY } = airPose(hero, age);
 			let cloth = 0;
+			const edgeAlpha = new Set();
 			for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
 				const k = ((y * art.width) + frame * cw + x) * 4;
 				if (x === 0 || !y || x === cw - 1 || y === ch - 1) assert.equal(art.px[k + 3], 0);
 				if (mask.px[k + 3]) { cloth++; assert.equal(art.px[k + 3], 255); }
+				if (art.px[k + 3] > 0 && art.px[k + 3] < 255) {
+					const [r, g, b, a] = art.px.subarray(k, k + 4);
+					assert(r > g && g > b && a < 128, 'Мягкий золотой край');
+					edgeAlpha.add(a);
+				}
 			}
 			assert(cloth > 0);
+			assert(edgeAlpha.size >= 4, 'Свет рассеивается от края каждой позы');
 			for (const x of [left, right]) {
 				const k = ((eyeY * art.width) + frame * cw + x) * 4;
 				const [r, g, b, a] = art.px.subarray(k, k + 4);
@@ -358,6 +401,26 @@ test('лист и маска совпадают во всех 24 клетках,
 	}
 });
 
+test('передний свет маскируется тем же кадром героя, поле остаётся нижнему слою', () => {
+	const layer = [], front = [];
+	const face = {
+		canvas: {}, globalAlpha: 1, clearRect() { layer.length = 0; },
+		save() {}, restore() {}, scale() {}, rotate() {}, translate() {},
+		drawImage(img, sx) { layer.push([img, sx, this.globalCompositeOperation]); },
+	};
+	const sheet = { img: 'hero', cw: 144, ch: 144, ax: 72, ay: 135 };
+	const renderer = Object.assign(Object.create(Renderer.prototype), {
+		airLight: face, sprites: { tinted: () => sheet, get: () => ({ img: 'beam', cw: 384, ch: 64 }) },
+		drawHeroSprite(...args) { front.push([args[1].img, args[13], args[16]]); },
+	});
+	const ctx = { drawImage(img) { front.push(img); } };
+	const age = .65, pose = airPose('smith', age);
+	renderer.drawAirHero(ctx, 200, 300, { hero: 'smith' }, null, { age, amount: 1, lift: 134 }, 10, true, 1);
+	assert.deepEqual(layer.map(([img]) => img), ['beam', 'beam', 'hero']);
+	assert.deepEqual(layer.at(-1), ['hero', pose.frame * sheet.cw, 'destination-in']);
+	assert.deepEqual(front, [['hero', pose.frame, true], face.canvas]);
+});
+
 test('без листа полёта остаются обычный герой в воздухе и два световых акцента', () => {
 	const sprite = { body: 14, ax: 48, ay: 90 };
 	const calls = [];
@@ -367,8 +430,9 @@ test('без листа полёта остаются обычный герой 
 	});
 	const ctx = new Proxy({ drawImage(img) { calls.push(img); } }, { get: (o, k) => o[k] ?? (() => {}) });
 	const motion = flightMotion({ tm: 61, a: { tm: 60.9 } }, [2, 60, null]);
+	renderer.drawAirHero(ctx, 10, 20, { hero: 'ranger' }, sprite, motion, 61, false, 2, true);
 	renderer.drawAirHero(ctx, 10, 20, { hero: 'ranger' }, sprite, motion, 61, false, 2);
-	assert.deepEqual(calls, [[sprite, motion.lift, 1.5], 'evo_stormcaller_spark', 'evo_stormcaller_spark']);
+	assert.deepEqual(calls, ['evo_stormcaller_spark', 'evo_stormcaller_spark', [sprite, motion.lift, 1.5]]);
 });
 
 test('три заранее загруженных фильма, таймер, мышь, стрелки, цифры и пробел', () => {

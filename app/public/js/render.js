@@ -415,6 +415,7 @@ export class Renderer {
 		ctx.setTransform(this.k, 0, 0, this.k, this.ox, this.oy);
 		ctx.imageSmoothingEnabled = false;
 		this.drawGround(ctx, vx0, vy0, vx1, vy1);
+		if (inGame && view.b.flights?.length) this.drawEvolutionLights(ctx, game, now, true);
 		if (inGame && game.arena) this.drawArena(ctx, game.arena);
 
 		if (inGame) {
@@ -459,7 +460,7 @@ export class Renderer {
 			this.threads?.draw(ctx, this, game);
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
-			if (view.b.flights?.length) this.drawEvolutionLights(ctx, game);
+			if (view.b.flights?.length) this.drawEvolutionLights(ctx, game, now);
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (this.guard) this.drawGuards(ctx, this.guard);
 			if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
@@ -4738,7 +4739,7 @@ export class Renderer {
 		this.rescueSlots = slots;
 	}
 
-	drawEvolutionLights(ctx, game) {
+	drawEvolutionLights(ctx, game, now, beams = false) {
 		const { view } = game;
 		for (const flight of view.b.flights) {
 			const [pid, start, end] = flight;
@@ -4746,36 +4747,51 @@ export class Renderer {
 			const pos = view.b.pMap.has(pid) && game.playerPos(pid, this.tmp);
 			if (!pos) continue;
 			const { x, y } = pos, motion = flightMotion(view, flight);
-			if (!this.visible(x, y) && !this.visible(x, y - motion.lift)) continue;
+			if (!this.visible(x, y) && !this.visible(x, y - motion.lift, beams ? -220 : 0)) continue;
 			const enlarged = this.lordFrame && pid === game.me;
 			if (enlarged) this.scaleAt(ctx, x, y + HERO_FOOT, ENTRANCE_HERO_ZOOM);
-			drawFlightPlume(ctx, this.sprites, x, y, motion);
+			if (beams) {
+				const meta = game.meta(pid);
+				const sprite = this.sprites.ready && this.sprites.tinted(meta.hero, meta.color);
+				this.drawAirHero(ctx, x, y, meta, sprite, motion, now, pid === game.me, pid, true);
+			} else drawFlightPlume(ctx, this.sprites, x, y, motion);
 			if (enlarged) ctx.restore();
 		}
 	}
 
-	drawAirHero(ctx, x, y, meta, sprite, motion, now, me, pid) {
+	drawAirHero(ctx, x, y, meta, sprite, motion, now, me, pid, beams = false) {
 		const { age, amount, lift } = motion;
 		const air = this.sprites.tinted?.('evolution_heroes', meta.color);
-		const foot = y + HERO_FOOT - lift;
-		if (air) {
-			const pose = airPose(meta.hero, age);
-			// Клетка крупнее обычной в полтора раза. На вершине обе рисуются в родном масштабе ART.
-			const size = (2 + amount) / 3;
-			const scale = ART * size;
-			this.drawHeroSprite(ctx, air, x, y, meta.color, 0, 1, now, me, false, pid, meta, false, pose.frame, lift, size);
-			drawEyeFlares(ctx, this.sprites, x + (pose.left - air.ax) * scale, x + (pose.right - air.ax) * scale,
-				foot + (pose.eyeY - air.ay) * scale, motion);
-		} else if (sprite) {
-			const size = 1 + .5 * amount, scale = ART * size * 14 / (sprite.body || 14);
-			this.drawHeroSprite(ctx, sprite, x, y, meta.color, 1, 0, now, me, false, pid, meta, false, 1, lift, size);
-			const [eyeX, eyeY] = PROFILE_EYE[meta.hero];
-			const eye = x + (eyeX - sprite.ax) * scale;
-			drawEyeFlares(ctx, this.sprites, eye - 3 * scale, eye + 2 * scale, foot + (eyeY - sprite.ay) * scale, motion);
-		} else {
-			drawHero(ctx, x, y - lift, meta.hero, meta.color, 0, 1, now, me);
-			drawEyeFlares(ctx, this.sprites, x - 3, x + 3, y - lift - 3 + .8 * Math.sin(now * 8), motion);
+		const sheet = air || sprite;
+		if (!sheet) {
+			if (beams) drawEyeFlares(ctx, this.sprites, x - 3, x + 3, y - lift - 3 + .8 * Math.sin(now * 8), motion);
+			else drawHero(ctx, x, y - lift, meta.hero, meta.color, 0, 1, now, me);
+			return;
 		}
+		const size = air ? (2 + amount) / 3 : 1 + .5 * amount;
+		const scale = ART * size * 14 / (sheet.body || 14);
+		const ox = x - sheet.ax * scale, oy = y + HERO_FOOT - lift - sheet.ay * scale;
+		const [eyeX, eyeY] = PROFILE_EYE[meta.hero];
+		const pose = air ? airPose(meta.hero, age) : { frame: 1, left: eyeX - 3, right: eyeX + 2, eyeY };
+		if (beams) {
+			drawEyeFlares(ctx, this.sprites, ox + pose.left * scale, ox + pose.right * scale, oy + pose.eyeY * scale, motion);
+			return;
+		}
+		this.drawHeroSprite(ctx, sheet, x, y, meta.color, air ? 0 : 1, air ? 1 : 0, now, me, false, pid,
+			meta, false, pose.frame, lift, size, true);
+		// На переднем плане возвращаем только те пиксели луча, которые закрыл сам герой.
+		// Вне его силуэта луч остаётся под красным полем, краем предупреждения и вражеским выстрелом.
+		const face = this.airLight ??= makeCanvas(144, 144)?.getContext('2d');
+		if (!face) return;
+		face.clearRect(0, 0, 144, 144);
+		face.save();
+		face.scale(1 / scale, 1 / scale);
+		drawEyeFlares(face, this.sprites, pose.left * scale, pose.right * scale, pose.eyeY * scale, motion);
+		face.restore();
+		face.globalCompositeOperation = 'destination-in';
+		face.drawImage(sheet.img, pose.frame * sheet.cw, 0, sheet.cw, sheet.ch, 0, 0, sheet.cw, sheet.ch);
+		face.globalCompositeOperation = 'source-over';
+		ctx.drawImage(face.canvas, 0, 0, sheet.cw, sheet.ch, ox, oy, sheet.cw * scale, sheet.ch * scale);
 	}
 
 	drawPlayers(ctx, game, now, ownLayer = false) {
@@ -4903,6 +4919,14 @@ export class Renderer {
 				const left = roomLeft > ctx.measureText(meta.name).width + 20;
 				ctx.textAlign = left ? 'right' : 'left';
 				nx += (left ? -1 : 1) * (overGuard ? 24 : 18);
+			}
+			if (flight) {
+				// Длинное имя, в том числе отведённое вбок шляпой, остаётся выше верхней точки взмаха.
+				const width = ctx.measureText(meta.name).width;
+				const reach = Math.abs(nx - x) + width * (ctx.textAlign === 'center' ? .5 : 1);
+				const scale = ART * (2 + motion.amount) / 3;
+				const highestEye = y + HERO_FOOT - lift + (26 - 135) * scale;
+				ny = Math.min(ny, highestEye - Math.min(reach, 192) * Math.tan(20 * Math.PI / 180) - 10);
 			}
 			if (!ownLayer && down && game.numbers.length && this.onScreen(this.toScreen(x, y, this.tmp))) {
 				targets.push({
@@ -5035,7 +5059,7 @@ export class Renderer {
 		}
 	}
 
-	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true, frame = null, lift = 0, size = 1) {
+	drawHeroSprite(ctx, s, x, y, color, fx, fy, now, me, moving, pid, meta = null, marker = true, frame = null, lift = 0, size = 1, airborne = false) {
 		const r = 14;
 		ctx.fillStyle = 'rgba(0,0,0,0.38)';
 		ctx.beginPath();
@@ -5075,7 +5099,8 @@ export class Renderer {
 			this.protectHero(ctx, left, top, left + s.cw * scale, top + s.ch * scale);
 		}
 		if (meta?.hat) this.drawHat(ctx, s, k, x, y + HERO_FOOT, scale, ux < -0.2, meta, now, pid);
-		blit(ctx, apart ? dress(s, null, 'own') : s, k, x, y + HERO_FOOT, scale, ux < -0.2);
+		// Воздушный лист уже несёт мягкий золотой свет по краю фигуры.
+		blit(ctx, apart && !airborne ? dress(s, null, 'own') : s, k, x, y + HERO_FOOT, scale, ux < -0.2);
 	}
 
 	// #502: all signs float behind the hero. The glint lights only the strip's own pixels.

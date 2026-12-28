@@ -4302,10 +4302,10 @@
   },
   "evolution_eyes": {
     "file": "evolution_eyes.png",
-    "cell": [144, 48],
-    "frames": 2,
+    "cell": [384, 64],
+    "frames": 1,
     "fps": 0,
-    "anchor": [2, 24],
+    "anchor": [2, 32],
     "bodyRadius": 0
   },
   "evolution_lift": {
