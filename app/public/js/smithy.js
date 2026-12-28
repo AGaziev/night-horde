@@ -631,8 +631,6 @@ export class SmithyUI {
 
 	// Use the last authoritative clock, including while frozen or reconnecting.
 	sync() {
-		// The server drops an answer to a hand it has already changed, so asking again is safe.
-		if (this.pending && performance.now() - this.askedAt > PATIENCE) this.pending = null;
 		const build = this.game.smithy;
 		if (!build) return;
 		const now = this.now(), c = build.choice;
@@ -758,8 +756,16 @@ export class SmithyUI {
 			if (this.covered()) return true;
 			this.pending = { t: 'smithy', id, i: action };
 		}
-		this.askedAt = performance.now();
-		this.net.send(this.pending);
+		// A frozen solo run sends no snapshots, so the wait has its own timer. Asking again is safe:
+		// to a hand it has already changed the server only answers with the current state.
+		const asked = this.pending;
+		clearTimeout(this.patience);
+		this.patience = setTimeout(() => {
+			if (this.pending !== asked) return;
+			this.pending = null;
+			this.sync();
+		}, PATIENCE);
+		this.net.send(asked);
 		this.sync();
 		return true;
 	}

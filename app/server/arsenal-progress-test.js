@@ -87,8 +87,9 @@ test('#672 the ranger can defer all 29 decisions, including the last 8, without 
 		assert.equal(new Set(options).size, 3);
 		assert.ok(options.every(key => allowed(h.arsenal, key)));
 		pick(n % 3);
-		pick(1, 1, id);
 		assert.equal(last().reward, 'pick');
+		pick(1, 1, id); // a repeat brings the state and takes nothing
+		assert.equal(last().reward, null);
 		assert.equal(last().pending, 28 - n);
 		assert.equal(last().stage, n + 1);
 		assert.equal(last().picks.at(-1), options[n % 3]);

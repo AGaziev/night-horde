@@ -152,6 +152,9 @@ export function smithyAction(room, pid, msg) {
 			if (h.evoTurn >= 0 && choice) offerLevel(room, h);
 			return sendSmithy(room, h);
 		}
+		// The answer to an accepted choice may be lost. A repeat with its old number takes nothing and brings the state.
+		const current = msg.t === 'evolution-pick' ? h.flight?.id : h.flight ? null : choice?.id;
+		if (msg.t !== 'evolution-focus' && msg.id !== current) return sendSmithy(room, h);
 		if (h.flight) {
 			const f = h.flight;
 			if (msg.id !== f.id || room.time >= f.until || !Number.isInteger(msg.i) || !f.options[msg.i]) return;

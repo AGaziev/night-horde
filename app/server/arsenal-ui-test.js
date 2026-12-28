@@ -540,7 +540,7 @@ function duel(t) {
 	room.addXp(h, 400);
 	sendSmithy(room, h);
 	deliver();
-	return { ...view, room, h, deliver, answer };
+	return { ...view, room, h, box, deliver, answer };
 }
 
 test('Подаренный переброс доходит до панели, выбор и эволюция идут дальше', t => {
@@ -566,23 +566,79 @@ test('Подаренный переброс доходит до панели, в
 	assert.equal(game.smithy.flight.id, h.flight.id);
 });
 
-test('Пропавший ответ не запирает руку, повтор не берёт карту дважды', t => {
-	const { room, h, hud, key, sent, clock, deliver } = duel(t);
+for (const lost of ['запрос', 'ответ']) test('Рука открывается без новых пакетов, карта берётся один раз, потерян ' + lost, t => {
+	const { room, h, hud, game, key, sent, clock, deliver, box } = duel(t);
 	const taken = h.smithy.picks.length;
 	key('Digit1');
-	const [lost] = sent.splice(0);
+	const [first] = sent.splice(0);
+	if (lost === 'ответ') {
+		room.handle(1, first);
+		assert.equal(h.smithy.picks.length, taken + 1);
+		box.length = 0;
+	}
 	clock.tick(2900);
-	hud.sync();
 	key('Digit1');
 	assert.deepEqual(sent, []);
 	clock.tick(200);
-	hud.sync();
+	assert.equal(hud.pending, null);
 	key('Digit1');
 	const [again] = sent.splice(0);
-	assert.deepEqual(again, lost);
-	room.handle(1, lost);
+	assert.deepEqual(again, first);
 	room.handle(1, again);
 	deliver();
 	assert.equal(h.smithy.picks.length, taken + 1);
+	assert.deepEqual(game.smithy.picks, h.smithy.picks);
+	assert.equal(game.smithy.choice?.id, h.smithyChoice?.id);
+	assert.equal(hud.pending, null);
+});
+
+test('Потерянный ответ на паузу в соло: повтор R приводит панель к паузе комнаты', t => {
+	const { room, game, hud, key, sent, clock, box } = duel(t);
+	key('KeyR');
+	room.handle(1, sent.pop());
+	assert.equal(room.frozen, true);
+	box.length = 0;
+	clock.tick(3100);
+	key('KeyR');
+	assert.equal(sent.length, 1);
+	room.handle(1, sent.pop());
+	const answer = box.findLast(m => m.t === 'pause');
+	assert.equal(answer.on, true);
+	game.setPause(answer.on, answer.menu, answer.smithy);
+	hud.pause();
+	assert.equal(game.smithyOpen, true);
+	assert.equal(hud.pending, null);
+});
+
+test('Потерянный ответ на эволюцию: повтор возвращает состояние и не берёт вторую', t => {
+	const { room, h, game, box, deliver } = duel(t);
+	room.handle(1, { t: 'evolution-ready' });
+	room.time = nextMoment(room, h);
+	stepMoment(room, h);
+	sendSmithy(room, h);
+	deliver();
+	const pick = { t: 'evolution-pick', id: h.flight.id, i: 0 };
+	room.handle(1, pick);
+	box.length = 0;
+	const items = [...h.smithy.items];
+	room.handle(1, pick);
+	deliver();
+	assert.deepEqual(h.smithy.items, items);
+	assert.equal(game.smithy.flight, null);
+	assert.deepEqual(game.smithy.items, items);
+});
+
+test('Срок прежнего запроса не отпускает следующий и не переживает остановку панели', t => {
+	const { hud, key, answer, clock } = duel(t);
+	key('Digit1');
+	answer();
+	clock.tick(2000);
+	key('Digit1');
+	const second = hud.pending;
+	assert.ok(second);
+	clock.tick(1500);
+	assert.equal(hud.pending, second);
+	hud.stop();
+	clock.tick(3000);
 	assert.equal(hud.pending, null);
 });
