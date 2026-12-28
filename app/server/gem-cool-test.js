@@ -26,7 +26,7 @@ function run(r, sec) {
 	}
 }
 
-assert.equal(PROTO, 66); // Срок готовности приёма на рывок.
+assert.equal(PROTO, 67); // Полёт героя на время эволюции.
 
 // --- 1. a gem out of reach waits GEM_COOL.after s hot, then cools once and crawls at GEM_COOL.speed ---
 {
