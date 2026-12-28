@@ -262,15 +262,25 @@ export function firestepCast(room, h, w, L, dmg, src) {
 	w.t = L.cd * h.mods.cdMul;
 }
 
+// Кукловод играет с исходной силой огненной борозды и редким рывком.
+const hordeFirestep = [
+	{ dashCd: 6, pathDmg: 60, trailDmg: 8, burn: 10, landDmg: 40 },
+	{ dashCd: 5, pathDmg: 80, trailDmg: 10, burn: 14, landDmg: 55 },
+	{ dashCd: 4, pathDmg: 105, trailDmg: 12, burn: 18, landDmg: 70 },
+];
+
 export function firestepCooldown(room, h) {
 	const w = h.weapons.get('firestep');
-	return w ? room.levelOf(h, 'firestep', w).dashCd : null;
+	if (!w) return null;
+	return room.isHorde ? hordeFirestep[w.lvl - 1].dashCd : room.levelOf(h, 'firestep', w).dashCd;
 }
 
 export function startFireDash(room, h) {
 	const w = h.weapons.get('firestep');
 	if (!w) return;
-	h.fireDash = { L: room.levelOf(h, 'firestep', w), x0: h.x, y0: h.y, hit: new Set(), acc: 0, lx: h.x, ly: h.y };
+	const level = room.levelOf(h, 'firestep', w);
+	const L = room.isHorde ? { ...level, ...hordeFirestep[w.lvl - 1] } : level;
+	h.fireDash = { L, x0: h.x, y0: h.y, hit: new Set(), acc: 0, lx: h.x, ly: h.y };
 }
 
 // After stepMobility: the corridor of the dash hurts everyone once, burning patches stay along the path, the landing swings.

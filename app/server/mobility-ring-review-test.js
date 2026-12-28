@@ -26,7 +26,7 @@ for(const [name,x,y,dirx,diry,fin,wantX,wantY,duration] of [
  ['world zero',100000,0,1,0,null,100000,0,0],
  ['ring zero',426,0,1,0,{cx:0,cy:0,r:440},426,0,0],
  ['collapsed ring',0,0,1,0,{cx:0,cy:0,r:PLAYER_RADIUS},0,0,0],
-])test(`clip boundary: ${name}`,()=>{const r=room(),h=r.heroes.get(1);Object.assign(h,{x,y});r.fin=fin;dash(r,h,dirx,diry);stepMobility(r,dt);assert.equal(h.x,wantX);assert.equal(h.y,wantY);assert.ok(Math.abs(h.dashPath.duration-duration)<1e-9);});
+])test(`clip boundary: ${name}`,()=>{const r=room(),h=r.heroes.get(1);Object.assign(h,{x,y});r.fin=fin;dash(r,h,dirx,diry);stepMobility(r,dt);assert.equal(h.x,wantX);assert.equal(h.y,wantY);if(fin && !duration)assert.equal(h.dashPath,null);else assert.ok(Math.abs(h.dashPath.duration-duration)<1e-9);});
 test('nonradial ring clip stops on the requested ray at its first boundary',()=>{
  const r=room(),h=r.heroes.get(1);Object.assign(h,{x:420,y:0});r.fin={cx:0,cy:0,r:440};dash(r,h,1,1);stepMobility(r,dt);
  assert.ok(Math.abs(Math.hypot(h.x,h.y)-426)<1e-8);assert.ok(Math.abs(h.x-420-h.y)<1e-8,'clipping cannot bend the trajectory');assert.ok(h.dashPath.duration<dt);
