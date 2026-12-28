@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v108');
+assert.equal(GAME_VERSION, 'v108.1');
 assert.equal(PROTO, 69); // Находки поля.
 
 // --- 1. schedule ---
