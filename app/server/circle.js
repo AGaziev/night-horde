@@ -38,7 +38,7 @@ export class Circle {
 		const o = this.open;
 		return {
 			t: 'circle',
-			laid: [...this.laid.values()].map(({ pid, name, treat }) => ({ pid, name, ...(treat ? { treat: true } : {}) })),
+			laid: [...this.laid.values()].map(({ pid, name, putKey, treat }) => ({ pid, name, ...(putKey && { putKey }), ...(treat ? { treat: true } : {}) })),
 			...(o ? {
 				phase: 'open', id: o.id, left: Math.max(0, o.endsAt - this.now()),
 				bundles: o.bundles.map(({ pid, name, content: { fulfilled, ...content }, treat }) => ({ pid, name, content, ...(treat ? { treat: true } : {}) })),
@@ -63,6 +63,8 @@ export class Circle {
 	}
 
 	put(pid, member, msg) {
+		// Старый POST может прийти после «Забрать», даже если его HTTP-запрос отменён.
+		if (msg.putKey !== undefined && msg.putKey !== member.putKey) return null;
 		if (this.open || this.check) return 'Круг уже вскрыт';
 		if (this.laid.has(pid)) return null;
 		if (this.laid.size >= CIRCLE.max) return 'У костра нет места';
@@ -70,7 +72,8 @@ export class Circle {
 		if (this.bank?.busy?.(member)) return 'Свёрток уже у костра';
 		const have = this.bank?.cases(member, guest) ?? 0;
 		if (!(have > 0)) return 'Свёртков нет — их дают будники';
-		this.laid.set(pid, { pid, name: member.name, guest, treat: false });
+		if (member.putKey) member.putKey = randomUUID();
+		this.laid.set(pid, { pid, name: member.name, guest, putKey: member.putKey, treat: false });
 		this.send();
 		return null;
 	}

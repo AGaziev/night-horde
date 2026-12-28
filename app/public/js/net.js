@@ -327,15 +327,21 @@ export class Net {
 		}
 	}
 
+	cancelQueued(msg) {
+		const i = this.outbox.indexOf(msg);
+		if (i >= 0) this.outbox.splice(i, 1);
+	}
+
 	// A timed-out dash must not remain behind an in-flight SSE position POST.
 	cancelDash(run, request) {
 		this.outbox = this.outbox.filter(m => m.t !== 'dash' || m.run !== run || m.request !== request);
 	}
 
 	cancelPosts() {
-		this.outbox.length = 0;
+		const unsent = this.outbox.splice(0);
 		this.posting?.controller.abort();
 		this.posting = null;
+		if (unsent.length) this.emit('send-error', { messages: unsent, unsent: true });
 	}
 
 	cancelHordeCommands() {
