@@ -4985,9 +4985,14 @@ export class Room {
 			const elapsed = Math.max(0, this.time - start), step = Math.min(elapsed, Math.max(0, s.life));
 			const ox = s.x, oy = s.y;
 			s.life -= elapsed; s.x += s.vx * step; s.y += s.vy * step;
-			motions.set(s, {start, step, ox, oy});
+			const motion = {start, step, ox, oy, smokeAt: Infinity};
+			motions.set(s, motion);
 			// Positive-life newborns may overlap at their birth endpoint, but never traverse pre-birth history.
 			if (step <= 0 && !(elapsed === 0 && s.life > 0 && start <= this.time)) continue;
+			for (const c of this.smokes) {
+				const t = movingCircleImpact(ox, oy, s.x, s.y, c.x, c.y, c.x, c.y, c.r);
+				if (t !== null) motion.smokeAt = Math.min(motion.smokeAt, start + t * step);
+			}
 			if (this.forgeLevels) {
 				// Collect candidates first. A shot cannot spend a later defence
 				// if it already hit a player or another weapon earlier in this tick.
@@ -5027,6 +5032,7 @@ export class Room {
 		try {
 		while (events.length) {
 			const { s, h, e, at, kind, resolve, wave: crest, x, y } = events.shift();
+			if (s && at > motions.get(s).smokeAt) continue;
 			if (h.st !== 0 || e?.dead || s && impacts.has(s) || e?.goldFrom <= at && e.goldUntil > at || e?.glass?.at <= at && e.glassUntil > at) continue;
 			if (e && !s && (harmless(e) || overhead(h, e, at))) continue;
 			if (kind < 0) {
@@ -5067,10 +5073,11 @@ export class Room {
 		} finally {this.dashContactChanged=null;}
 		let j = 0;
 		for (const s of this.hostile) {
-			const {start, step, ox, oy} = motions.get(s), at = impacts.get(s);
-			const done = at !== undefined || s.life <= 0 || (s.outpost && dist2(s.x,s.y,s.outpost.x,s.outpost.y) > OUTPOST.shotRange ** 2);
+			const {start, step, ox, oy, smokeAt} = motions.get(s), at = impacts.get(s);
+			const end = at ?? smokeAt;
+			const done = end !== Infinity || s.life <= 0 || (s.outpost && dist2(s.x,s.y,s.outpost.x,s.outpost.y) > OUTPOST.shotRange ** 2);
 			if (done) {
-				const travel = at === undefined ? step : at - start;
+				const travel = end === Infinity ? step : end - start;
 				this.fx.push(['epend',s.id,round3(start+travel),round3(ox+s.vx*travel),round3(oy+s.vy*travel),at === undefined ? 0 : 1]);
 			} else this.hostile[j++] = s;
 		}
