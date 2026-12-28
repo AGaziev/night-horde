@@ -1,3 +1,5 @@
+import { DASH, HERO_VERBS } from '/shared/content.js';
+import { RAM_TURF_LIFE } from './game.js';
 import { PIKE } from '/shared/evolutions.js';
 import { stamp } from './evo-sprites.js';
 
@@ -63,6 +65,45 @@ function spear(ctx, sheet, x, y, a, len, alpha = 1, k = 1.1) {
 	}
 	ctx.drawImage(img, cw - head, 0, head, ch, end, -h / 2, head * k, h);
 	ctx.restore();
+}
+
+// Древко идёт от хвата к концу пробитой линии. При возврате наконечник
+// отходит к плечу, сохраняя свой размер и цвет.
+const RAM_POSE = .24;
+export function ramPose(game, pid) {
+	const ram = game.spearRams?.get(pid);
+	const age = ram && game.view.tm - ram.start;
+	return ram && age >= 0 && age < RAM_POSE ? ram : null;
+}
+
+export function drawRamSpear(ctx, renderer, game, ram, x, y, own) {
+	const age = game.view.tm - ram.start;
+	const reach = HERO_VERBS.spearmaiden.reach, { ux, uy } = ram;
+	const travel = clamp(((x - ram.x) * ux + (y - ram.y) * uy) / reach) * reach;
+	const k = clamp(age / .055), recover = clamp((age - DASH.duration) / (RAM_POSE - DASH.duration));
+	const ahead = mix(58, max(58, reach - travel), (1 - (1 - k) ** 2) * (1 - recover ** 2));
+	const back = 26;
+	const pike = renderer.sprites.get('ram_pike') ?? renderer.sprites.get('evo_spearmaiden_pike');
+	spear(ctx, pike, ram.x + ux * (travel - back), ram.y + uy * (travel - back),
+		atan2(uy, ux), back + ahead, own ? 1 : .65);
+}
+
+export function drawRamTurf(ctx, renderer, game) {
+	if (!game.spearRams?.size) return;
+	const turf = renderer.sprites.get('ram_turf');
+	for (const [pid, ram] of game.spearRams) {
+		const age = game.view.tm - ram.start;
+		if (age <= 0 || age >= RAM_TURF_LIFE) continue;
+		const p = game.playerPos(pid, renderer.tmp);
+		if (!p) continue;
+		// После рывка отпечаток остаётся на земле, даже если герой свернул.
+		const along = clamp(((p.x - ram.x) * ram.ux + (p.y - ram.y) * ram.uy) / DASH.distance) * DASH.distance;
+		if (ram.track == null || age <= DASH.duration || along > ram.track && age < DASH.duration + .04) ram.track = along;
+		const width = min(100, ram.track);
+		const mid = ram.track - width / 2;
+		stamp(ctx, turf, 0, ram.x + ram.ux * mid, ram.y + 12 + ram.uy * mid, width, 12,
+			clamp((RAM_TURF_LIFE - age) / .15) * (pid === game.me ? 1 : .65), atan2(ram.uy, ram.ux));
+	}
 }
 
 // With both moves the point stays ahead and the other end draws the furrow.
@@ -180,7 +221,7 @@ const SOUND = {
 export function draw(v) {
 	const { ctx, renderer, game, state, prev, extra, prevExtra, tm, layer, events, own, x, y } = v, alpha = own ? 1 : .47;
 	const art = name => renderer.sprites.get('evo_spearmaiden_' + name);
-	if (state || prev) {
+	if ((state || prev) && !ramPose(game, v.row[0])) {
 		lowered(v, alpha);
 		drag(v, alpha);
 		poised(v, alpha);

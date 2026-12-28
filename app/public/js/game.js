@@ -37,6 +37,7 @@ const MAX_PENDING_POSITIONS = 256;
 const MAX_SNAPS = 8;
 const MAX_PARTICLES = 700;
 const MAX_NUMBERS = 90;
+export const RAM_TURF_LIFE = .38;
 export const COAL_LIFE = 0.25; // flight of a «Уголёк» coal, s
 const HORDE_FX_KINDS = new Set(['venom', 'frost', 'storm', 'ember', 'reaper', 'arbalest', 'barrier', 'conductor', 'heal']);
 const MAX_HORDE_FX = 80;
@@ -199,6 +200,8 @@ export class Game {
 		// Damage numbers 'all' | 'crits' | 'off' and effects 'full' | 'lite' (Issue #11); main.js loads them from visual.js.
 		this.visual = { numbers: 'all', effects: 'full', bubbles: 'all' };
 		this.zaps = [];
+		this.spearRams = new Map(); // один подтверждённый таран на игрока
+		this.spearRamEpochs = new Map(); // дубликат может прийти и после конца позы
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
 		this.rings = [];
@@ -267,7 +270,7 @@ export class Game {
 		this.onEvent = () => {};
 	}
 
-	reset(resumeRelics = false) {
+	reset(sameRun = false) {
 		this.liveAim = null;
 		this.sentAim = null;
 		this.lastHold = this.lastSave = this.rescueSuccess = null;
@@ -300,7 +303,8 @@ export class Game {
 		this.camps.length = 0;
 		this.lights.clear();
 		this.awakened.clear();
-		if (!resumeRelics) {
+		if (!sameRun) {
+			this.spearRamEpochs.clear();
 			this.relicReady = {};
 			this.pendingReadyRelic = null;
 		}
@@ -317,6 +321,7 @@ export class Game {
 		this.numbers.length = 0;
 		this.particles.length = 0;
 		this.zaps.length = 0;
+		this.spearRams.clear();
 		this.coals.length = 0;
 		this.arcs.length = 0;
 		this.rings.length = 0;
@@ -768,6 +773,7 @@ export class Game {
 		if (last && tm < last.tm - 1) {
 			// Server time went backwards: a new run.
 			this.snaps.length = 0;
+			this.spearRams.clear();
 			this.livingFx.length = 0;
 			this.forgeFx.clear();
 			this.resetClock();
@@ -823,6 +829,7 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		this.trackSpearRams(snap, prevTm === null ? null : last);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
 			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
 		if (this.lordHitFrames.size || snap.lordHits) trackLordHealth(this.lordHitFrames, snap);
@@ -1227,12 +1234,47 @@ export class Game {
 		const fin = this.finale();
 		const ring = fin ? { cx: fin.cx, cy: fin.cy, r: Math.max(0, fin.r - PLAYER_RADIUS) } : null;
 		const travel = clipDash(msg.x, msg.y, msg.dx, msg.dy, elapsed, ring, dashBounds(this.arena, PLAYER_RADIUS));
+		const start = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown());
+		if (this.ruleset !== 'living' && this.players.get(this.me)?.hero === 'spearmaiden') {
+			this.spearRamEpochs.set(this.me, msg.epoch);
+			this.spearRams.set(this.me, { epoch: msg.epoch, start,
+				x: msg.x, y: msg.y, ux: msg.dx, uy: msg.dy });
+		}
 		this.local.x = travel.x; this.local.y = travel.y;
 		this.local.fx = msg.dx; this.local.fy = msg.dy;
 		this.dashTravel = elapsed < DASH.duration ? { x: msg.dx, y: msg.dy, left: DASH.duration - elapsed } : null;
 		this.dashReadyAt = msg.readyAt;
-		this.dashSyncAt = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown()) + DASH.duration;
+		this.dashSyncAt = start + DASH.duration;
 		this.clampLocal();
+	}
+
+	// Союзники видят рывок по mob. Возврат за попадания одинаково сдвигает readyAt
+	// и cooldown, поэтому их разность сохраняет момент начала тарана.
+	trackSpearRams(snap, previous) {
+		if (this.ruleset === 'living') return;
+		for (const [pid, epoch, readyAt, left, cooldown] of snap.mob) {
+			if (!epoch || this.players.get(pid)?.hero !== 'spearmaiden') continue;
+			const start = readyAt - cooldown;
+			// Когда рывок закончился, игрок уже мог повернуться и прислать другую позицию.
+			if (!(left > 0 && left <= DASH.duration) || !Number.isFinite(start) || snap.tm - start > DASH.duration + .01
+				|| epoch <= (this.spearRamEpochs.get(pid) ?? 0)) continue;
+			const row = snap.pMap.get(pid);
+			if (!row || row[P.st]) continue;
+			const norm = Math.hypot(row[P.fx], row[P.fy]);
+			if (!norm) continue;
+			const ux = row[P.fx] / norm, uy = row[P.fy] / norm;
+			let back = DASH.distance * (1 - left / DASH.duration);
+			const prev = previous?.pMap.get(pid);
+			// У границы герой может остановиться раньше конца рывка.
+			const fin = snap.fin, ring = fin && { cx: fin[2], cy: fin[3], r: Math.max(0, fin[4] - PLAYER_RADIUS) };
+			const onward = clipDash(row[P.x], row[P.y], ux, uy, DASH.duration, ring, dashBounds(this.arena, PLAYER_RADIUS));
+			if (onward.duration * DASH.distance / DASH.duration < 2) {
+				if (!prev || start - previous.tm > 1 / SNAPSHOT_HZ + .005) continue;
+				back = Math.min(back, Math.max(0, (row[P.x] - prev[P.x]) * ux + (row[P.y] - prev[P.y]) * uy));
+			}
+			this.spearRamEpochs.set(pid, epoch);
+			this.spearRams.set(pid, { epoch, start, ux, uy, x: row[P.x] - back * ux, y: row[P.y] - back * uy });
+		}
 	}
 
 	clampLocal() {
@@ -2437,6 +2479,7 @@ export class Game {
 			p.vy *= 0.9;
 			return p.t < p.life;
 		});
+		for (const [pid, ram] of this.spearRams) if (this.view.tm - ram.start >= RAM_TURF_LIFE) this.spearRams.delete(pid);
 		compact(this.zaps, (z) => (z.t += dt) < 0.25);
 		compact(this.coals, (c) => (c.t += dt) < COAL_LIFE);
 		compact(this.arcs, (s) => (s.t += dt) < s.life);

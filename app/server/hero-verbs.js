@@ -213,7 +213,7 @@ function spearDash(room, h) {
 	const S = V.spearmaiden, v = h.verb, ux = h.dash.x, uy = h.dash.y;
 	v.dashAt = room.time;
 	const x1 = h.x, y1 = h.y, x2 = h.x + ux * S.reach, y2 = h.y + uy * S.reach;
-	room.fx.push(['buildbeam', Math.round(x1), Math.round(y1), Math.round(x2), Math.round(y2)]);
+	// Клиент рисует таран по подтверждённому рывку из mob.
 	const hits = [];
 	for (const e of room.grid.query((x1 + x2) / 2, (y1 + y2) / 2, S.reach / 2 + room.maxEnemyR, [])) {
 		if (e.dead) continue;
