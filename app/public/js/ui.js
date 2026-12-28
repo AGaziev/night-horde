@@ -180,6 +180,15 @@ function cardSummary(card, c, pair, slots) {
 	if (effect) card.appendChild(el('div', 'card-summary', effect));
 }
 
+// #147: имена частей остаются отдельным элементом для компактной строки.
+function duoNow(c) {
+	const [a, b] = c.partNames ?? ['?', '?'];
+	const row = el('div', 'card-now', 'Сейчас');
+	row.appendChild(el('span', 'card-now-parts', ` ${a} + ${b}`));
+	row.appendChild(document.createTextNode(`: ${fmtDps(c.now)} урона/с`));
+	return row;
+}
+
 export class UI {
 	constructor() {
 		this.screen = null;
@@ -1101,13 +1110,23 @@ export class UI {
 		// v20 «Изгнать»: charges on every card button, also when the same cards are sent again (a feather was picked up).
 		if (living) $('levelup-slots').textContent = this.liveUI?.subtitle() ?? 'Одно оружие · выберите находку';
 		const bans = offer.bans | 0;
-		this.bans = bans;
-		for (const b of document.querySelectorAll('#levelup-cards .card-ban')) this.banLabel(b, false);
+		if (this.bans !== bans) {
+			this.bans = bans;
+			for (const b of document.querySelectorAll('#levelup-cards .card-ban')) this.banLabel(b, false);
+		}
 		// A reroll the server accepted is a new draw even if the same cards came back; a rejected one changes nothing.
 		const drawn = !!offer.rerolled;
-		if (key === this.offerKey && !this.levelup.hidden && !drawn) return false;
-		this.offerKey = key;
 		const box = $('levelup-cards');
+		if (key === this.offerKey && !this.levelup.hidden && !drawn) {
+			choices.forEach((c, i) => {
+				if (c.kind !== 'duo') return;
+				const card = box.children[i].firstElementChild;
+				card.querySelector('.card-now')?.remove();
+				if (Number.isFinite(c.now)) card.querySelector('.card-hint').before(duoNow(c));
+			});
+			return false;
+		}
+		this.offerKey = key;
 		// The same cards sent again without the player's action (a reward changed a level or the epoch) are a refresh:
 		// revealed chest cards stay open, hidden ones keep their reveal time, focus stays on the same control.
 		const ids = choices.map((c) => `${c.kind}:${c.id}:${c.donor ?? ''}:${c.v ?? ''}:${c.rar ?? ''}`);
@@ -1417,13 +1436,7 @@ export class UI {
 		// Issue #14: the duo takes the first part's slot (server fuseDuo), the second part's slot is freed.
 		const [carrier, freed] = c.partNames || ['?', '?'];
 		// #147: the real damage of the two parts right now (server window), the price of the fusion in numbers.
-		// On a narrow phone the part names (already on the «Связка: A + B» line) are hidden by CSS: the card must fit.
-		if (Number.isFinite(c.now)) {
-			const now = el('div', 'card-now', 'Сейчас');
-			now.appendChild(el('span', 'card-now-parts', ` ${carrier} + ${freed}`));
-			now.appendChild(document.createTextNode(`: ${fmtDps(c.now)} урона/с`));
-			card.appendChild(now);
-		}
+		if (Number.isFinite(c.now)) card.appendChild(duoNow(c));
 		// #151: a catalyst item stays in its item slot; the duo takes the weapon's slot (two items take a free one).
 		if (itemNames.length) {
 			card.appendChild(el('div', 'card-hint', `Предмет «${itemNames.join('», «')}» — катализатор, остаётся в поясе`));
