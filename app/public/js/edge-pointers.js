@@ -1,14 +1,7 @@
-// #695: where a pointer to something off the screen stands. Pure geometry, no DOM: the renderer measures the panels, the
-// overlay draws. The arrow and its caption are one figure on the straight line from the screen centre to the target. It
-// starts at the edge of the window and steps back towards the centre until it is clear of the panels and of the pointers
-// placed before it, so its place always tells the true bearing.
-const STEP = 3; // px towards the centre while the caption is cut by the window edge
-const EDGE = 28; // px from the window edge to the middle of an arrow
-const PAD = 4; // px between a caption and the window edge
-const GAP = 3; // px between two pointers, and between a pointer and a panel
-const BODY = 32; // px from a target inside the window: the ring round a fallen hero stays open
-const DEEPEST = 0.45; // share of the way to the edge: closer to the hero a pointer would be taken for a thing in the field
-const SOFT = 0.62; // the same while keeping off a passing banner or toast
+// Положение указателя в CSS-пикселях. Обводка и подпись перемещаются вместе.
+const EDGE = 28, PAD = 4, GAP = 3;
+const BODY = 32; // свободное место для кольца вокруг тела
+const EPS = 1e-9;
 
 // The caption stands on the inner side of the arrow, on the same line: its middle is as near as a box of w×h may come to
 // the arrow of half size r. It turns smoothly with the arrow and never jumps from side to side.
@@ -24,55 +17,140 @@ export function pointerBoxes(x, y, ang, caption, r) {
 	return [{ l: x - r, t: y - r, r: x + r, b: y + r }, { l, t, r: l + caption.w, b: t + caption.h }];
 }
 
-// target: a point in window px; hard, soft, taken: boxes {l, t, r, b}. A target inside the window (behind a panel) keeps
-// the pointer on this side of it. Returns {x, y, ang, boxes} or null when the panels leave no room on the line.
-export function placePointer({ w, h, target, caption, size, hard, soft = [], taken = [] }) {
-	const cx = w / 2, cy = h / 2, dx = target.x - cx, dy = target.y - cy, dist = Math.hypot(dx, dy);
-	if (dist < 1) return null;
-	const c = dx / dist, s = dy / dist, ang = Math.atan2(dy, dx), at = captionOffset(ang, caption.w, caption.h, size);
-	const edge = Math.min((cx - EDGE) / Math.max(1e-6, Math.abs(c)), (cy - EDGE) / Math.max(1e-6, Math.abs(s)));
-	const from = Math.min(edge, dist - size - BODY), hw = caption.w / 2, hh = caption.h / 2;
-	// How far towards the centre a pointer at distance d must step to come clear of a box, 0 when it is clear. The arrow and
-	// the caption are boxes sliding along one line, so the way out of a box is known at once.
-	const out = (d, o, gap) => Math.max(leave(d, 0, 0, size, size, o, gap), leave(d, at.x, at.y, hw, hh, o, gap));
-	const leave = (d, ox, oy, rx, ry, o, gap) => {
-		const x = cx + c * d + ox, y = cy + s * d + oy;
-		if (x - rx >= o.r + gap || x + rx <= o.l - gap || y - ry >= o.b + gap || y + ry <= o.t - gap) return 0;
-		const kx = c > 1e-6 ? (x + rx - o.l + gap) / c : c < -1e-6 ? (o.r + gap - x + rx) / -c : Infinity;
-		const ky = s > 1e-6 ? (y + ry - o.t + gap) / s : s < -1e-6 ? (o.b + gap - y + ry) / -s : Infinity;
-		return Math.min(kx, ky) + 0.01;
-	};
-	// The caption must fit into the window.
-	const inside = (d) => {
-		const x = cx + c * d + at.x, y = cy + s * d + at.y;
-		return x - hw >= PAD && x + hw <= w - PAD && y - hh >= PAD && y + hh <= h - PAD;
-	};
-	for (let pass = 0; pass < 2; pass++) {
-		const least = edge * (pass ? DEEPEST : SOFT);
-		let d = from;
-		while (d >= least) {
-			let step = inside(d) ? 0 : STEP;
-			for (const o of hard) step = Math.max(step, out(d, o, GAP));
-			if (!pass) for (const o of soft) step = Math.max(step, out(d, o, GAP));
-			for (const o of taken) step = Math.max(step, out(d, o, GAP));
-			if (!step) { const x = cx + c * d, y = cy + s * d; return { x, y, ang, boxes: pointerBoxes(x, y, ang, caption, size) }; }
-			d -= step;
+// Интервал расстояний вдоль луча, на котором центр стрелки попадает в прямоугольник.
+function rayInterval(box, cx, cy, dx, dy) {
+	let lo = -Infinity, hi = Infinity;
+	for (const [a, b, origin, step] of [[box.l, box.r, cx, dx], [box.t, box.b, cy, dy]]) {
+		if (!step) {
+			if (origin < a || origin > b) return null;
+		} else {
+			const first = (a - origin) / step, last = (b - origin) / step;
+			lo = Math.max(lo, Math.min(first, last));
+			hi = Math.min(hi, Math.max(first, last));
 		}
+	}
+	return lo <= hi ? { lo, hi } : null;
+}
+
+function contains(box, x, y) {
+	return x > box.l + EPS && x < box.r - EPS && y > box.t + EPS && y < box.b - EPS;
+}
+
+function nearestOnRay(bounds, occupied, cx, cy, dx, dy, max) {
+	const room = rayInterval(bounds, cx, cy, dx, dy);
+	if (!room) return null;
+	let d = Math.min(max, room.hi);
+	while (d >= Math.max(0, room.lo) - EPS) {
+		const x = cx + dx * d, y = cy + dy * d;
+		const panel = occupied.find(box => contains(box, x, y));
+		if (!panel) return { x, y };
+		d = rayInterval(panel, cx, cy, dx, dy).lo;
 	}
 	return null;
 }
 
-// No room on the line itself (an open hand of cards below, another fallen friend in the same direction): the nearest
-// free line beside it. The arrow still turns to the target, `cap` is the line its caption lies on.
-const TURNS = [0, .12, -.12, .24, -.24, .36, -.36, .5, -.5, .65, -.65, .8, -.8];
-export function turnedPointer(opts) {
-	const cx = opts.w / 2, cy = opts.h / 2, dx = opts.target.x - cx, dy = opts.target.y - cy, ang = Math.atan2(dy, dx);
-	for (const turn of TURNS) {
-		const c = Math.cos(turn), s = Math.sin(turn);
-		const spot = placePointer({ ...opts, target: turn ? { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c } : opts.target });
-		if (spot) return { ...spot, ang, cap: spot.ang };
+// Ближайший центр сбоку от героя лежит на границе одного из препятствий.
+function nearestBeside(bounds, occupied, cx, cy, hero, size) {
+	const { l, r, t, b } = bounds;
+	const xs = new Set([Math.max(l, Math.min(r, cx)), l, r]);
+	const ys = new Set([Math.max(t, Math.min(b, cy)), t, b]);
+	for (const o of occupied) {
+		for (const x of [o.l, o.r]) if (x >= l && x <= r) xs.add(x);
+		for (const y of [o.t, o.b]) if (y >= t && y <= b) ys.add(y);
+	}
+	let best = null, distance = Infinity, lateral = false;
+	for (const x of xs) for (const y of ys) {
+		const d = (x - cx) ** 2 + (y - cy) ** 2;
+		const side = x + size <= hero.l - GAP + EPS || x - size >= hero.r + GAP - EPS;
+		if ((lateral && !side) || (side === lateral && d >= distance)) continue;
+		if (occupied.some(box => contains(box, x, y))) continue;
+		lateral = side;
+		best = { x, y };
+		distance = d;
+	}
+	return best;
+}
+
+export function placePointer({ w, h, origin, hero, target, caption, size, hard, soft = [], taken = [], iconSize = size }, beside = false, outer = false) {
+	const cx = origin?.x ?? w / 2, cy = origin?.y ?? h / 2, dist = Math.hypot(target.x - cx, target.y - cy);
+	const dx = dist ? (target.x - cx) / dist : 0, dy = dist ? (target.y - cy) / dist : -1;
+	const ang = Math.atan2(dy, dx);
+	const shape = pointerBoxes(0, 0, ang, caption, size);
+	const bounds = { l: EDGE, r: w - EDGE, t: EDGE, b: h - EDGE };
+	for (const ink of shape) {
+		bounds.l = Math.max(bounds.l, PAD - ink.l);
+		bounds.t = Math.max(bounds.t, PAD - ink.t);
+		bounds.r = Math.min(bounds.r, w - PAD - ink.r);
+		bounds.b = Math.min(bounds.b, h - PAD - ink.b);
+	}
+	if (bounds.l > bounds.r || bounds.t > bounds.b) return null;
+	const outside = target.x < 0 || target.x > w || target.y < 0 || target.y > h;
+	const edgeX = dx > 0 ? w - EDGE - cx : cx - EDGE, edgeY = dy > 0 ? h - EDGE - cy : cy - EDGE;
+	const edge = Math.max(0, Math.min(dx ? edgeX / Math.abs(dx) : Infinity, dy ? edgeY / Math.abs(dy) : Infinity));
+	const max = outside ? edge : dist;
+	hero ??= { l: cx - BODY, r: cx + BODY, t: cy - 48, b: cy + BODY };
+
+	// Размеры значка и подписи превращают панели в запрещённые области для одной точки.
+	const expand = (boxes, inks = shape) => boxes.flatMap(o => inks.map(ink => ({
+		l: o.l - GAP - ink.r, r: o.r + GAP - ink.l, t: o.t - GAP - ink.b, b: o.b + GAP - ink.t,
+	})));
+	const panels = [...hard, ...taken];
+	// У краевого указателя подпись может стоять ближе, чем кончик пульсирующей стрелки.
+	const icon = { l: -iconSize, r: iconSize, t: -iconSize, b: iconSize };
+	const heroBlocks = expand([hero], [icon, shape[1]]);
+	const occupied = [...expand(panels), ...heroBlocks];
+	const body = BODY + size;
+	occupied.push({ l: target.x - body, r: target.x + body, t: target.y - body, b: target.y + body });
+	const passes = soft.length ? [[...occupied, ...expand(soft)], occupied] : [occupied];
+	for (const side of beside ? [false, true] : [false]) for (const obstacles of passes) {
+		const spot = side ? nearestBeside(bounds, obstacles, cx, cy, hero, size)
+			: nearestOnRay(bounds, obstacles, cx, cy, dx, dy, max);
+		if (!spot) continue;
+		if (outer && Math.hypot(spot.x - cx, spot.y - cy) < edge * (obstacles === occupied ? 0.45 : 0.62)) continue;
+		// Проверяем прямой путь от прошлого положения с размерами стрелки этого кадра.
+		function canSlide(x, y) {
+			if (!outer && (x < bounds.l - EPS || x > bounds.r + EPS || y < bounds.t - EPS || y > bounds.b + EPS)) return false;
+			const vx = spot.x - x, vy = spot.y - y;
+			return !(outer ? heroBlocks : obstacles).some(box => {
+				const cut = rayInterval(box, x, y, vx, vy);
+				if (!cut || cut.hi <= 0 || cut.lo >= 1) return false;
+				const f = (Math.max(0, cut.lo) + Math.min(1, cut.hi)) / 2;
+				return contains(box, x + f * vx, y + f * vy);
+			});
+		}
+		// При скольжении подпись меняет угол вместе с положением стрелки.
+		function captionFits(x, y, cap) {
+			const [, box] = pointerBoxes(x, y, cap, caption, size);
+			const clear = o => box.r <= o.l - GAP + EPS || box.l >= o.r + GAP - EPS
+				|| box.b <= o.t - GAP + EPS || box.t >= o.b + GAP - EPS;
+			if (outer) return clear(hero);
+			return clear(hero) && box.l >= PAD - EPS && box.r <= w - PAD + EPS && box.t >= PAD - EPS && box.b <= h - PAD + EPS
+				&& panels.every(clear) && (obstacles === occupied || soft.every(clear));
+		}
+		const aim = side ? { ...target } : null;
+		return { ...spot, ang: side ? Math.atan2(target.y - spot.y, target.x - spot.x) : ang, cap: ang, aim,
+			boxes: pointerBoxes(spot.x, spot.y, ang, caption, size), canSlide, captionFits };
 	}
 	return null;
+}
+
+// Для обычной заэкранной цели сохраняем выбор соседней прямой у края (#695).
+const TURNS = [0, .12, -.12, .24, -.24, .36, -.36, .5, -.5, .65, -.65, .8, -.8];
+export function turnedPointer(opts, outerSize, field = true) {
+	const { w, h, target, origin } = opts;
+	if (outerSize != null && (target.x < 0 || target.x > w || target.y < 0 || target.y > h)) {
+		const cx = origin?.x ?? w / 2, cy = origin?.y ?? h / 2;
+		const dx = target.x - cx, dy = target.y - cy;
+		const compact = { ...opts, iconSize: opts.size, size: outerSize };
+		for (const turn of TURNS) {
+			const c = Math.cos(turn), s = Math.sin(turn);
+			const ray = turn ? { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c } : target;
+			const spot = placePointer({ ...compact, target: ray }, false, true);
+			if (spot) return { ...spot, ang: Math.atan2(dy, dx), size: outerSize };
+			if (!turn && field && !placePointer(compact)) return placePointer(opts, true);
+		}
+	}
+	return field ? placePointer(opts, true) : null;
 }
 
 const RATE = 14; // 1/s: how fast a pointer closes the way to its new place
@@ -83,7 +161,7 @@ const FORGET = 0.3; // s out of sight: the next time it appears at once
 export class PointerGlide {
 	constructor() { this.at = new Map(); }
 
-	move(id, x, y, now) {
+	move(id, x, y, now, canSlide) {
 		const p = this.at.get(id);
 		if (!p || now - p.now > FORGET || now < p.now) {
 			this.at.set(id, { x, y, now });
@@ -91,7 +169,10 @@ export class PointerGlide {
 		}
 		const dt = Math.min(0.1, now - p.now), dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy);
 		const step = Math.min(d * (1 - Math.exp(-RATE * dt)), FASTEST * dt);
-		if (d > 0.05) { p.x += dx / d * step; p.y += dy / d * step; } else { p.x = x; p.y = y; }
+		if (d > 0.05 && (!canSlide || canSlide(p.x, p.y))) {
+			p.x += dx / d * step;
+			p.y += dy / d * step;
+		} else { p.x = x; p.y = y; }
 		p.now = now;
 		return { x: p.x, y: p.y };
 	}

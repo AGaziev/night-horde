@@ -21,7 +21,7 @@ try {
 	const page = (boxes, hudBottom) => {
 		const els = boxes.map((b) => ({ hidden: false, closest: () => null, getBoundingClientRect: () => box(b) }));
 		globalThis.document = {
-			querySelectorAll: () => els,
+			querySelectorAll: sel => ['#hud-boss', '#banner'].includes(sel) ? [] : els,
 			querySelector: (sel) => (sel === '.hud-top' ? { getBoundingClientRect: () => box([0, 0, 100, hudBottom]) } : null),
 		};
 	};

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { LIVING, CARDS } from '../public/shared/living.js';
 import { LIVING_STATS, livingDashCooldown } from '../public/shared/living-stats.js';
 import * as draft from './living-draft.js';
@@ -553,7 +554,7 @@ export class Room {
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		const want = sanitizeHero(hero) ?? 'knight';
-		const m = { pid, name, hero: null, role: 'hero', ready: false, color, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
+		const m = { pid, name, putKey: randomUUID(), hero: null, role: 'hero', ready: false, color, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
 		this.autoHero(m, want); // #391: before the member is in, so he does not hold his own wish
 		m.seat = this.freeSeat();
 		this.members.set(pid, m);
@@ -561,7 +562,7 @@ export class Room {
 		this.sendLobby();
 		this.tellSwap(m, want);
 		this.sendChat(pid);
-		if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg()); // #432: bundles at the fire
+		this.send(pid, this.circle.msg()); // #432: bundles at the fire
 		return null;
 	}
 
@@ -575,14 +576,14 @@ export class Room {
 	// The new tab gets the place of the old one: order, hero, colour, seat and the host's role; ready is asked again.
 	takePlace(twin, fields) {
 		const { pid } = fields;
-		const m = { ...fields, hero: null, role: 'hero', ready: false, color: twin.color, seat: twin.seat };
+		const m = { ...fields, putKey: randomUUID(), hero: null, role: 'hero', ready: false, color: twin.color, seat: twin.seat };
 		this.setHero(m, twin.hero);
 		this.members = new Map([...this.members].map(([id, o]) => (id === twin.pid ? [pid, m] : [id, o])));
 		if (this.host === twin.pid) this.host = pid;
 		this.circle?.leave(twin.pid);
 		this.sendLobby();
 		this.sendChat(pid);
-		if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg());
+		this.send(pid, this.circle.msg());
 	}
 
 	// #453: a random free place of the MAX_PLAYERS at the camp fire. It stays the player's while he is in the room, so the
@@ -803,7 +804,7 @@ export class Room {
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
-			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat, loan, wear, seat }) => ({ pid, name, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null, loan: !!loan, wear: wear ?? null, seat })),
+			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat, loan, wear, seat, putKey }) => ({ pid, name, putKey, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null, loan: !!loan, wear: wear ?? null, seat })),
 		};
 	}
 
@@ -867,7 +868,7 @@ export class Room {
 		if (this.state === 'lobby') {
 			this.send(pid, this.lobbyMsg());
 			this.sendChat(pid);
-			if (this.circle?.laid.size || this.circle?.open) this.send(pid, this.circle.msg());
+			this.send(pid, this.circle.msg());
 			return;
 		}
 		if (this.state === 'play' && this.lateDrafts.has(pid)) {
@@ -2935,7 +2936,7 @@ export class Room {
 		const usedColors = new Set([...this.members.values()].map((m) => m.color));
 		const color = PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[0];
 		const want = sanitizeHero(hero) ?? 'knight';
-		const m = { pid, name, hero: null, role: 'hero', ready: true, color, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
+		const m = { pid, name, putKey: randomUUID(), hero: null, role: 'hero', ready: true, color, unlocked: this.isLiving ? null : unlocked, uid, cos: sanitizeCosmetic(cos), ...hatFields(hat, hatBase), wear: sanitizeWear(wear) };
 		this.autoHero(m, want); // #391: only a hero nobody in the run (or in its catch-up draft) holds
 		m.seat = this.freeSeat();
 		this.members.set(pid, m);

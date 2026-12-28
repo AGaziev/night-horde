@@ -454,6 +454,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				checkedId: typeof meta.checkedId === 'string' ? meta.checkedId : null,
 				dailyPaid: oldDay === today() ? oldDay : meta.dailyPaid ?? oldDay,
 				receipts: Array.isArray(raw.receipts) ? raw.receipts.slice(-24).filter(r => r?.id) : [],
+				...(raw.circlePut && { circlePut: raw.circlePut }),
 				reserve: raw.reserve?.id || raw.reserve?.until > now() ? raw.reserve : null,
 				cases: Math.max(0, Math.min(999, Math.floor(+raw.cases || 0))), pity: sanitizePity(raw.pity), jr,
 				ogDay: sanitizeOgDay(raw.ogDay), ...sanitizeBudState(raw),
@@ -536,10 +537,12 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 	function scheduleRecovery() {
 		timers.clear(st.recovery);
 		const r = st.w.reserve;
-		if (!r?.id || !localWallet()) return;
-		if (r.until <= now()) editGuest(() => {});
+		if (!r || !localWallet()) return;
+		// После закрытия другой вкладки запись об истечении аренды никто не пришлёт.
+		const refresh = () => editGuest(() => r.id ? undefined : { replay: true }, scheduleRecovery);
+		if (r.until <= now()) refresh();
 		else st.recovery = timers.set(() => {
-			if (st.w.reserve?.id === r.id && localWallet()) editGuest(() => {});
+			if (localWallet() && st.w.reserve?.id === r.id) refresh();
 		}, r.until - now() + 1);
 	}
 	// Read inside the cross-tab lock. Only publish the new appearance or acknowledge delivery after commit.
@@ -578,14 +581,17 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		scheduleRecovery();
 	});
 	// Keep a live tab's lease. A suspended tab may renew only while it still owns a valid lease.
-	function renew(pid) {
+	function renew(pid, owner) {
 		timers.clear(st.renewal);
 		st.renewal = timers.set(() => {
-			if (!localWallet() || st.w.reserve?.pid !== pid) return;
+			if (!localWallet() || st.w.reserve?.pid !== pid || st.w.reserve.owner !== owner) return;
 			editGuest(w => {
+				if (w.reserve?.pid === pid && w.reserve.owner !== owner) return { code: 'replaced' };
 				if (w.reserve?.pid !== pid || w.reserve.id) return { code: 'circle' };
 				w.reserve.until = now() + 60000;
-			}, () => renew(pid), () => net.send({ t: 'circle', op: 'take' }));
+			}, () => renew(pid, owner), code => {
+				if (code !== 'replaced' && st.w.reserve?.owner === owner) net.send({ t: 'circle', op: 'take' });
+			});
 		}, 20000);
 	}
 	// A guest's board of today is made in the browser by the same seeded code.
@@ -1365,20 +1371,33 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			const writable = st.srv || (localWallet() && !!win.navigator?.locks);
 			return writable && !st.pending && !st.w.reserve && st.w.cases > 0;
 		},
-		reserve(pid, { current = () => true, failed = () => {} } = {}) {
-			if (st.srv) return net.send({ t: 'circle', op: 'put' });
+		reserve(pid, { room, putKey, restore = false, current = () => true, send = message => net.send(message), failed = () => {} } = {}) {
+			const put = { t: 'circle', op: 'put', ...(putKey && { putKey }) };
+			if (st.srv) return send(put);
 			editGuest(w => {
 				if (!current()) return { code: 'cancelled' };
-				if (w.reserve || !w.cases) return { code: 'circle' };
-				w.reserve = { pid, until: now() + 60000 };
+				if (!w.cases || (w.reserve && !(restore && w.reserve.pid === pid))) return { code: 'circle' };
+				// После потери POST квитанция команды разрешает принять поздний снимок.
+				// Сама по себе она не занимает свёрток и погашается первым подтверждением.
+				if (restore && !w.reserve && !(w.circlePut?.pid === pid && w.circlePut.room === room)) return { code: 'circle' };
+				w.reserve ??= { pid, owner: crypto.getRandomValues(new Uint32Array(4)).join('-') };
+				w.reserve.until = now() + 60000;
+				if (restore) delete w.circlePut;
+				else w.circlePut = { pid, room, owner: w.reserve.owner, putKey };
 			}, () => {
 				const { own, fac, pity, cases } = st.w;
-				renew(pid);
-				net.send({ t: 'circle', op: 'put', w: { own, fac, pity, cases } });
+				renew(pid, st.w.reserve.owner);
+				if (!restore) send({ ...put, w: { own, fac, pity, cases } });
 			}, code => {
-				if (code !== 'cancelled') toast(shopError('circle'), 'info');
+				if (!restore && code !== 'cancelled') toast(shopError('circle'), 'info');
 				failed();
 			});
+		},
+		confirmReserve(pid, room, current) {
+			if (st.srv) return;
+			this.reserve(pid, { room, restore: true, current, failed: () => {
+				if (current() && localWallet()) net.send({ t: 'circle', op: 'take' });
+			} });
 		},
 		checkReserve(pid, id) {
 			const reply = w => net.send({ t: 'circle', op: 'checked', id, w });
@@ -1393,10 +1412,20 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				return { own, fac, pity, cases, vow };
 			}, reply, () => reply(null));
 		},
-		release(pid) {
+		release(pid, forget = false, putKey) {
+			if (!localWallet() || pid == null) return;
+			const lease = st.w.reserve?.pid === pid ? st.w.reserve : null;
+			const lastPut = st.w.circlePut;
+			// F5 мог прервать запись возврата. Новый ключ в лобби подтверждает,
+			// что сервер уже принял команду из старой квитанции.
+			const superseded = putKey && lastPut?.putKey && lastPut.putKey !== putKey;
+			const ticket = (forget || superseded) && lastPut?.pid === pid ? lastPut : null;
+			if (!lease && !ticket) return;
 			timers.clear(st.renewal);
-			if (!localWallet() || st.w.reserve?.pid !== pid) return;
-			editGuest(w => { if (w.reserve?.pid === pid && !w.reserve.id) w.reserve = null; });
+			editGuest(w => {
+				if (ticket && w.circlePut?.owner === ticket.owner) delete w.circlePut;
+				if (lease && w.reserve?.pid === pid && w.reserve.owner === lease.owner && !w.reserve.id) w.reserve = null;
+			});
 		},
 		guestBundle(msg) {
 			if (!localWallet() || !msg?.id || !['opened', 'got'].includes(msg.op)) return;
