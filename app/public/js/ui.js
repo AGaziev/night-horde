@@ -232,6 +232,7 @@ export class UI {
 			$('lobby-settings').open = false;
 			this.heroRoom = null;
 		}
+		if (this.screen === 'game' && name !== 'game') this.bannerQueue?.reset();
 		if (name !== 'game' && this.hordeDown) this.clearHordeDown();
 		this.screen = name;
 		for (const [k, node] of Object.entries(this.screens)) node.hidden = k !== name;
