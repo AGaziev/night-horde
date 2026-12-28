@@ -31,6 +31,51 @@ test('#662: the return pulse visibly travels inward, ordinary rings still expand
 	assert.deepEqual(g.rings.map(r => [r.r0, r.r1]), [[100, 12], [25, 100]]);
 });
 
+// События проходят тем же путём, что и эффекты из сетевого снимка.
+function blastScene(size, forgeLevels = true) {
+	const g = new Game({});
+	g.forgeLevels = forgeLevels;
+	const snap = { p: Array.from({ length: size }, (_, i) => [i + 1]) };
+	const hit = (x, r = 100, color = 3, inward = 0) => g.effect(['buildring', x, 0, r, color, inward], snap);
+	return { g, hit };
+}
+
+test('#842: соседние подрывы дают одну вспышку, дальний и более крупный сохраняют свой радиус', () => {
+	const { g, hit } = blastScene(8);
+	for (const x of [0, 5, -12, 25, 240]) hit(x);
+	hit(0, 200);
+	assert.deepEqual(g.rings.map(r => [r.x, r.r0, r.r1]), [[0, 25, 100], [240, 25, 100], [0, 50, 200]]);
+	const single = blastScene(1);
+	single.hit(0);
+	for (const key of ['life', 'fill', 'color', 'r0', 'r1']) assert.equal(g.rings[0][key], single.g.rings[0][key]);
+});
+
+test('#842: повторный удар не продлевает яркую вспышку, на исходе вспышки загорается новая', () => {
+	const { g, hit } = blastScene(8);
+	hit(0);
+	g.rings[0].t = .10;
+	hit(0);
+	assert.equal(g.rings.length, 1);
+	assert.equal(g.rings[0].t, .10);
+	g.rings[0].t = .25;
+	hit(0);
+	assert.deepEqual(g.rings.map(r => r.t), [.25, 0]);
+});
+
+test('#842: сливаются только расходящиеся оранжевые кольца Кузни в большом отряде', () => {
+	for (const [size, forge, expected] of [[1, true, 2], [4, true, 2], [8, false, 2], [5, true, 1], [8, true, 1]]) {
+		const { g, hit } = blastScene(size, forge);
+		hit(0, 100, 1);
+		hit(0, 100, 3, 1);
+		hit(0);
+		hit(0);
+		g.effect(['boom', 0, 0, 60, 1]);
+		assert.equal(g.rings.length, expected + 3);
+		assert.ok(g.rings[1].r0 > g.rings[1].r1);
+		assert.equal(g.rings.at(-1).color, '#ef9a9a');
+	}
+});
+
 test('#662: another hero’s aura and both hammer skins use the authoritative radius and sweep', () => {
 	const g = new Game({});
 	const renderer = Object.create(Renderer.prototype);

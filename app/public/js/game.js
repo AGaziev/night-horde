@@ -2005,7 +2005,14 @@ export class Game {
 			case 'buildring': {
 				const r = +ev[3] || 60, color = ['#d1a6ff', '#ffd47e', '#9ee8ff', '#ff9d55', '#a5f0c6'][ev[4]] || '#d1a6ff';
 				const returning = ev[5] === 1;
-				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.33, r0: returning ? r : r * 0.25, r1: returning ? r * 0.12 : r, color, fill: true });
+				const x = +ev[1], y = +ev[2];
+				const blast = this.forgeLevels && ev[4] === 3 && !returning;
+				// В большом отряде одна свежая вспышка показывает соседние подрывы меток.
+				// Угасающая вспышка пропускает следующий удар. Заметно больший круг виден сразу.
+				if (blast && (snap?.p ?? this.view.b?.p)?.length > 4 && this.rings.some(q =>
+					q.blast && q.t < q.life * 2 / 3 && q.r1 >= r * .8 &&
+					(q.x - x) ** 2 + (q.y - y) ** 2 < (.75 * Math.min(q.r1, r)) ** 2)) break;
+				this.rings.push({ x, y, t: 0, life: 0.33, r0: returning ? r : r * 0.25, r1: returning ? r * 0.12 : r, color, fill: true, blast });
 				break;
 			}
 			case 'zap':
