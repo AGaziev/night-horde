@@ -238,3 +238,14 @@ for (const lite of [false, true]) {
 		}
 	});
 }
+
+test('Без PNG волны первый видимый гребень берётся из готового базового кольца на том же радиусе', () => {
+	const v = scene(false), get = v.renderer.sprites.get;
+	v.renderer.sprites.get = id => id === 'evo_herald_swell' ? null : get(id);
+	v.tm = 1.25;
+	v.state = [null, [[0, 0, 100, 320, 5]]];
+	draw(v);
+	const crest = v.calls.find(c => c.img === 'evo_smith_ring');
+	assert.ok(crest);
+	assert.deepEqual(crest.args.slice(-4), [-160, -160, 320, 320]);
+});

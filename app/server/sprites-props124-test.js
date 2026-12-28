@@ -1,6 +1,7 @@
 // #124: pixel sheets of breakable props, the outpost camp and the caravan meet the sheet rules of
 // pm/sprite-audit.md §7, and a whole prop is no wider than its hit zone (2 · BREAK_R).
 import assert from 'node:assert/strict';
+import { checkSpriteBudget } from './sprite-budget.js';
 import fs from 'node:fs';
 import { decodePng } from './test-png.js';
 import { test } from 'node:test';
@@ -70,8 +71,4 @@ test('every breakable kind has a sheet; a whole prop is no wider than its hit zo
 	}
 });
 
-test('the atlas stays within 3 MB', () => {
-	let total = 0;
-	for (const f of fs.readdirSync(DIR)) if (f.endsWith('.png')) total += fs.statSync(new URL(f, DIR)).size;
-	assert.ok(total <= 3 * 1024 * 1024, `${(total / 1048576).toFixed(2)} MB`);
-});
+test('Бюджет спрайтов каталога и холодного входа', checkSpriteBudget);
