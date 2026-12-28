@@ -4,39 +4,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import zlib from 'node:zlib';
+import { decodePng } from './test-png.js';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { ENEMY_TYPES, ENEMIES } from '../public/shared/content.js';
 
 const atlas = JSON.parse(fs.readFileSync(new URL('../public/sprites/manifest.json', import.meta.url), 'utf8'));
 const { FALLBACK_SPRITES } = await import('../public/js/fallback-sprites.js');
-
-// Minimal decoder for 8-bit RGBA, non-interlaced PNG.
-function decodePng(buf) {
-	assert.equal(buf.toString('latin1', 1, 4), 'PNG');
-	let pos = 8, width = 0, height = 0;
-	const idat = [];
-	while (pos < buf.length) {
-		const len = buf.readUInt32BE(pos), kind = buf.toString('latin1', pos + 4, pos + 8), data = buf.subarray(pos + 8, pos + 8 + len);
-		if (kind === 'IHDR') {
-			width = data.readUInt32BE(0); height = data.readUInt32BE(4);
-			assert.deepEqual([data[8], data[9], data[12]], [8, 6, 0], 'RGBA 8 bit, not interlaced');
-		} else if (kind === 'IDAT') idat.push(data);
-		pos += 12 + len;
-	}
-	const raw = zlib.inflateSync(Buffer.concat(idat)), stride = width * 4, px = Buffer.alloc(stride * height);
-	for (let y = 0; y < height; y++) {
-		const f = raw[y * (stride + 1)], row = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)), o = y * stride;
-		for (let x = 0; x < stride; x++) {
-			const a = x >= 4 ? px[o + x - 4] : 0, b = y ? px[o - stride + x] : 0, c = x >= 4 && y ? px[o - stride + x - 4] : 0;
-			const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
-			const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
-			px[o + x] = (row[x] + pred) & 255;
-		}
-	}
-	return { width, height, px };
-}
 
 test('one embedded silhouette strip per enemy type, matching the atlas cell, anchor and body radius', () => {
 	assert.deepEqual(Object.keys(FALLBACK_SPRITES).sort(), [...ENEMY_TYPES].sort());
@@ -138,7 +112,10 @@ test('Sprites: silhouettes decode without the network, failed sheets are request
 	const set = (k, value) => Object.defineProperty(globalThis, k, { configurable: true, writable: true, value });
 	const tmp = await loadClient('atlas-fallback-sprites-');
 	try {
-		const ctx2 = () => ({ drawImage() {}, setTransform() {}, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} });
+		const ctx2 = () => ({ drawImage() {}, setTransform() {}, getImageData(x, y, w, h) {
+			assert.ok(w > 0 && h > 0, 'Canvas требует непустую область');
+			return { data: new Uint8ClampedArray(w * h * 4) };
+		}, putImageData() {} });
 		set('OffscreenCanvas', class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return ctx2(); } });
 		set('createImageBitmap', undefined);
 		set('document', { getElementById: () => null, createElement: () => ({ getContext: ctx2 }) });
@@ -149,7 +126,7 @@ test('Sprites: silhouettes decode without the network, failed sheets are request
 				queueMicrotask(() => (v.startsWith('/sprites/') && (down.has('*') || down.has(v.slice(9))) ? this.onerror?.(new Error('net')) : this.onload?.()));
 			}
 		});
-		const manifest = { bat: atlas.bat, ghoul: atlas.ghoul };
+		const manifest = { bat: atlas.bat, ghoul: atlas.ghoul, evo_witch_ride: atlas.evo_witch_ride, evo_witch_ride_bare: atlas.evo_witch_ride_bare };
 		set('fetch', async () => ({ ok: true, json: async () => manifest }));
 		const timers = [];
 		set('setTimeout', (f, ms) => { timers.push([f, ms]); return { unref() {} }; });
@@ -160,6 +137,7 @@ test('Sprites: silhouettes decode without the network, failed sheets are request
 		const sp = new Sprites();
 		await sp.load();
 		await sp.loadFallback();
+		for (const id of ['evo_witch_ride', 'evo_witch_ride_bare']) assert.ok(sp.get(id)?.mask, id);
 		assert.ok(ENEMY_TYPES.every((t) => sp.fallback.has(t)), 'every silhouette decoded');
 		assert.ok(requests.filter((r) => r.startsWith('data:image/png')).length >= ENEMY_TYPES.length, 'silhouettes come from data URLs');
 		assert.equal(sp.get('bat'), null, 'bat sheet failed');
