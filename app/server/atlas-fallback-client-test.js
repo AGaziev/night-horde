@@ -112,7 +112,10 @@ test('Sprites: silhouettes decode without the network, failed sheets are request
 	const set = (k, value) => Object.defineProperty(globalThis, k, { configurable: true, writable: true, value });
 	const tmp = await loadClient('atlas-fallback-sprites-');
 	try {
-		const ctx2 = () => ({ drawImage() {}, setTransform() {}, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} });
+		const ctx2 = () => ({ drawImage() {}, setTransform() {}, getImageData(x, y, w, h) {
+			assert.ok(w > 0 && h > 0, 'Canvas требует непустую область');
+			return { data: new Uint8ClampedArray(w * h * 4) };
+		}, putImageData() {} });
 		set('OffscreenCanvas', class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return ctx2(); } });
 		set('createImageBitmap', undefined);
 		set('document', { getElementById: () => null, createElement: () => ({ getContext: ctx2 }) });
@@ -123,7 +126,7 @@ test('Sprites: silhouettes decode without the network, failed sheets are request
 				queueMicrotask(() => (v.startsWith('/sprites/') && (down.has('*') || down.has(v.slice(9))) ? this.onerror?.(new Error('net')) : this.onload?.()));
 			}
 		});
-		const manifest = { bat: atlas.bat, ghoul: atlas.ghoul };
+		const manifest = { bat: atlas.bat, ghoul: atlas.ghoul, evo_witch_ride: atlas.evo_witch_ride, evo_witch_ride_bare: atlas.evo_witch_ride_bare };
 		set('fetch', async () => ({ ok: true, json: async () => manifest }));
 		const timers = [];
 		set('setTimeout', (f, ms) => { timers.push([f, ms]); return { unref() {} }; });
@@ -134,6 +137,7 @@ test('Sprites: silhouettes decode without the network, failed sheets are request
 		const sp = new Sprites();
 		await sp.load();
 		await sp.loadFallback();
+		for (const id of ['evo_witch_ride', 'evo_witch_ride_bare']) assert.ok(sp.get(id)?.mask, id);
 		assert.ok(ENEMY_TYPES.every((t) => sp.fallback.has(t)), 'every silhouette decoded');
 		assert.ok(requests.filter((r) => r.startsWith('data:image/png')).length >= ENEMY_TYPES.length, 'silhouettes come from data URLs');
 		assert.equal(sp.get('bat'), null, 'bat sheet failed');
