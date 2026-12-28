@@ -8868,7 +8868,8 @@ export class Room {
 			// anywhere: a stun, the last waltz). Older clients read the first six.
 			const L = f.lord, open = L && !L.dead ? Math.max(0, L.bonusT - this.time) : 0;
 			msg.fin = [this.finPhase(), Math.max(0, Math.round(((f.lord ? this.runLength : this.finPlan.lord) - this.time) * 10) / 10), f.cx, f.cy, Math.round(f.r), f.r1,
-				f.phase, Math.round(open * 10) / 10, open > 0 ? L.bonusR : 0];
+				f.phase, Math.round(open * 10) / 10, open > 0 ? L.bonusR : 0,
+				Number(open > 0 && L.bs === 'open' && (L.openKind === 'heart' || L.openKind === 'last'))];
 			// #208 wave 2: the caught — [pid, x, y, changes done, needed, seconds to rust]; «Рассветная метка» — [pid, stacks, s].
 			const gd = guardRow(this);
 			if (gd) msg.gd = gd;

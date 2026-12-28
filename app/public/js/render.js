@@ -1806,14 +1806,21 @@ export class Renderer {
 	}
 
 	drawLordPose(ctx, pose, x, y, r, dx) {
+		const heart = pose.heart && this.sprites.get('lord_heart');
 		if (pose.hammer) {
 			if (drawLordHammer(ctx, pose.hammer, x, y, pose.carry)) return true;
-		} else if (pose.cast && drawMotion(ctx, pose, x, y)) return true;
+		} else if (pose.cast && drawMotion(ctx, pose, x, y, heart)) return true;
 		const sheet = this.sprites.get('lord_' + pose.kind);
 		if (!sheet) return false;
 		const age = pose.t + pose.offset;
 		const frame = pose.frame ?? Math.min(sheet.frames - 1, Math.floor(age * sheet.fps));
-		blit(ctx, sheet, frame, x, y + r * .85, ART * r / sheet.body, pose.flip ?? (dx < -.3));
+		const flip = pose.flip ?? (dx < -.3), scale = ART * r / sheet.body;
+		blit(ctx, sheet, frame, x, y + r * .85, scale, flip);
+		if (heart) {
+			// Застёжка на четырёх кадрах lord_open2, относительно опоры ленты.
+			const claspX = [29, 25, 22, 22][frame];
+			blit(ctx, heart, walkFrame(heart, pose.t, 0), x + (flip ? -claspX : claspX) * scale, y + r * .85 - 86 * scale, 1, flip);
+		}
 		return true;
 	}
 
