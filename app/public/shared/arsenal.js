@@ -4,6 +4,9 @@ import { spurCooldown } from './mobility.js';
 import { BASE_MAGNET, HEROES, WEAPONS } from './content.js';
 import { lineOpen, pretty, vitalCards, vitalInfo } from './forge-vitals.js';
 import { EVOLUTION, EVOLUTION_HANDS, FOLLOWUP, RETIRED, evolutionCards, evolutionChoices, retiredCards } from './evolutions.js';
+// Шестое поле buildring: 1 — обратная волна, 2 — подрыв метки Петарды.
+export const BLAST_RING = 2;
+
 // 1 шаг, 2 шага, 5 шагов.
 const steps = n =>
 	n + (n % 10 === 1 && n % 100 !== 11 ? ' шаг' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? ' шага' : ' шагов');
