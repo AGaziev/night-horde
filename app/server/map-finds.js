@@ -131,7 +131,7 @@ export class MapFinds {
 		const hands = [];
 		for (const h of room.heroes.values()) if (h.findHand) hands.push([h.pid,h.findHand.kind,round(h.findHand.until)]);
 		const lines = this.lines.filter(l => visible(l.x,l.y)).map(l => [l.ax,l.ay,l.x,l.y,l.born,l.end,l.owner.pid]);
-		const wheels = this.wheels.filter(w => visible(w.x,w.y)).map(w => [w.id,w.x,w.y,w.dx,w.dy,w.remaining,w.broken || 0]);
+		const wheels = this.wheels.filter(w => visible(w.x,w.y)).map(w => [w.id,w.x,w.y,w.dx,w.dy,w.remaining,w.broken || 0,w.startX,w.startY,w.startAt]);
 		const hungry = this.hungry(room);
 		return hands.length || lines.length || wheels.length || hungry ? { hands, lines, wheels, hungry } : null;
 	}
@@ -159,6 +159,11 @@ export class MapFinds {
 					hand.x = h.x; hand.y = h.y; hand.segment = null;
 				} else {
 					if (hand.kind === 'chalk') this.trace(room, h, hand);
+					if (hand.kind === 'boots' && hasActualDash(h)) {
+						const path = h.dashPath;
+						room.fx.push(['findDash', round(room.time-dt), h.pid, h.moveEpoch,
+							round(path.x), round(path.y), round(path.x+path.moveX), round(path.y+path.moveY), round(path.duration)]);
+					}
 					if (room.time >= hand.until) h.findHand = null;
 				}
 			}
@@ -190,6 +195,9 @@ export class MapFinds {
 					const visit = visits.get(s.id) ?? { time: 0 };
 					visit.time += dt;
 					visit.reason = h.findHand ? 'busy' : s.kind === 'pot' && !this.hungry(room) ? 'healthy' : 'near';
+					const busyTouch = visit.reason === 'busy' && distance <= 30**2;
+					if (busyTouch && !visit.touching) room.fx.push(['findBusy', round(room.time), h.pid, s.kind]);
+					visit.touching = busyTouch;
 					visits.set(s.id, visit);
 					if (visit.reason !== 'near' || distance > 30**2) continue;
 					this.take(room, h, s, dash);
@@ -248,6 +256,14 @@ export class MapFinds {
 	trace(room, h, hand) {
 		const x = Math.round(h.x), y = Math.round(h.y);
 		if (x === hand.x && y === hand.y) return;
+		// Вспышка замыкает только путь этой вещи. Площадь отсекает возврат по прямой.
+		hand.originX ??= hand.x; hand.originY ??= hand.y;
+		hand.area = (hand.area ?? 0) + (hand.x-hand.originX)*(y-hand.originY) - (hand.y-hand.originY)*(x-hand.originX);
+		if (!hand.closed && Math.abs(hand.area) > 2400
+			&& segmentDistance2(hand.originX,hand.originY,hand.x,hand.y,x,y) <= 12**2) {
+			hand.closed = true;
+			room.fx.push(['findLoop', round(room.time), h.pid, hand.log.at]);
+		}
 		let l = hand.segment;
 		const dx = x-hand.x, dy = y-hand.y;
 		if (!l || room.time-l.born >= .21 || dx*(l.x-l.ax)+dy*(l.y-l.ay) < 0) {
@@ -295,7 +311,7 @@ export class MapFinds {
 		let dx = dash ? h.dashPath.moveX : h.mvx, dy = dash ? h.dashPath.moveY : h.mvy;
 		if (!Math.hypot(dx,dy)) { dx = h.fx; dy = h.fy; }
 		const len = Math.hypot(dx,dy) || 1;
-		Object.assign(w, { dx: dx/len, dy: dy/len, remaining: dash ? 1100 : 700, owner: h, hits: new Set() });
+		Object.assign(w, { dx: dx/len, dy: dy/len, remaining: dash ? 1100 : 700, owner: h, hits: new Set(), startX: w.x, startY: w.y, startAt: round(room.time) });
 		w.pushes++;
 	}
 
@@ -332,8 +348,13 @@ export class MapFinds {
 					w.broken = room.time + .8;
 					break;
 				}
+				const beforeX = e.x, beforeY = e.y;
 				room.knock(e,e.x-w.dx,e.y-w.dy,e.elite ? 22 : 46);
-				if (!e.elite) room.stun(e,.7);
+				const stunned = !e.elite && room.stun(e,.7);
+				if (stunned || beforeX !== e.x || beforeY !== e.y) {
+					room.fx.push(['findLift', round(Math.max(w.startAt,room.time-dt+distance/600)), e.id, e.type, w.id,
+						Math.round(beforeX), Math.round(beforeY), Math.round(w.x+w.dx*distance), Math.round(w.y+w.dy*distance)]);
+				}
 			}
 			if (!w.broken) {
 				w.x = Math.max(-100000, Math.min(100000, Math.round(x*100)/100));

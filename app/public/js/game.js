@@ -15,13 +15,18 @@ import { rideHeading } from '/shared/evo-mount.js';
 
 function fieldEvents(game, events, rt) {
 	for (const ev of events) {
-		if (ev[1] > rt || ev[1] <= game.findResumeAt) continue;
-		if (ev[0] === 'findClose') {
+		const end = ev[0] === 'findDash' ? ev[1]+ev[8] : ev[1];
+		if (ev[1] > rt || end <= game.findResumeAt) continue;
+		if (['findLoop','findLift','findDash'].includes(ev[0])) {
+			if (rt-ev[1] < .55) game.findEffects.push(ev);
+		} else if (ev[0] === 'findBusy') {
+			if (rt-ev[1] < 1.5) game.findNotices.push({ kind: ev[3], pid: ev[2], at: ev[1], busy: true });
+		} else if (ev[0] === 'findClose') {
 			for (const [id,s] of game.findField) if (!s[4]) game.findField.delete(id);
 		} else {
 			const [,at,s,pid,aid] = ev;
 			game.findField.set(s[0], s);
-			if (ev[0] === 'findTake' && at+2 > rt) {
+			if (ev[0] === 'findTake' && at+1.5 > rt) {
 				game.findNotices.push({ kind: s[3], at, pid, aid });
 			}
 		}
@@ -454,6 +459,7 @@ export class Game {
 		this.broken.clear();
 		this.findField = null;
 		this.findNotices = [];
+		this.findEffects = [];
 		this.findStartLive = null;
 		this.findSeq = -1;
 		this.findResumeAt = -Infinity;
@@ -954,7 +960,15 @@ export class Game {
 		if (this.findField) {
 			snap.findLive = msg.findLive ?? null;
 			snap.findField = msg.findField;
-			snap.findEvents = snap.fx.filter(ev => ['findStake','findTake','findClose'].includes(ev?.[0]));
+			snap.findEvents = snap.fx.filter(ev => ['findStake','findTake','findClose','findBusy','findLoop','findLift','findDash'].includes(ev?.[0]));
+			for (const hit of snap.findEvents) if (hit[0] === 'findLift') {
+				// Координаты до толчка нужны и до наступления даты события.
+				const bodies = snap.findBodyHits ??= new Map(), wheels = snap.findRollHits ??= new Map();
+				if (!bodies.has(hit[2])) bodies.set(hit[2], []);
+				if (!wheels.has(hit[4])) wheels.set(hit[4], []);
+				bodies.get(hit[2]).push(hit);
+				wheels.get(hit[4]).push(hit);
+			}
 			snap.findWheelBirth = new Map(snap.findEvents.filter(ev => ev[0] === 'findTake' && ev[2][3] === 'wheel').map(ev => [ev[2][0], ev[1]]));
 			snap.fx = snap.fx.filter(ev => !snap.findEvents.includes(ev));
 		}
@@ -1877,7 +1891,8 @@ export class Game {
 		const rt = this.view.tm;
 		const n = this.snaps.length;
 		if (this.findField) {
-			this.findNotices = this.findNotices.filter(note => note.at+2 > rt);
+			this.findEffects = this.findEffects.filter(ev => rt-ev[1] < .55);
+			this.findNotices = this.findNotices.filter(note => note.at+1.5 > rt);
 			for (const snap of this.snaps) {
 				if (snap.findEvents?.length) snap.findEvents = fieldEvents(this, snap.findEvents, rt);
 				if (snap.findField && rt >= snap.tm) {

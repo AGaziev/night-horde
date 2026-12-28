@@ -12,7 +12,8 @@ const hook = registerHooks({ resolve(id, ctx, next) {
 	return next(id.startsWith('/shared/') ? new URL('../public'+id,import.meta.url).href : id,ctx);
 } });
 const { Game } = await import('../public/js/game.js');
-const { mapRadar, findGround, findFlags } = await import('../public/js/map-finds.js');
+const { Renderer } = await import('../public/js/render.js');
+const { mapRadar, findGround, findFlags, findContactPose } = await import('../public/js/map-finds.js');
 hook.deregister();
 
 function encounter(n = 1, hero = 'knight') {
@@ -49,7 +50,7 @@ test('радар 1600 включительно, за ободом и на гол
 	const ctx = new Proxy({}, {get:(_,id)=>id==='arc' ? (...a)=>dots.push(a) : ()=>{}});
 	const rows = [[1,1600,0,'chalk',0],[2,1601,0,'boots',0],[3,80,40,'pot',1],[4,0,320,'wheel',0]];
 	mapRadar(ctx,new Map(rows.map(s=>[s[0],s])),0,0,52,47/1600);
-	assert.deepEqual(dots.map(a=>a.slice(0,3)),[[99,52,2],[52,61.4,2]]);
+	assert.deepEqual(dots.map(a=>a.slice(0,3)),[[99,52,3],[52,61.4,3]]);
 });
 
 test('подбор на пути рывка однократен; занятые руки, пауза в воздухе и голый колышек', () => {
@@ -164,9 +165,9 @@ test('заблокированный лист загружает уменьше�
 	const g={me:1,view:{a:snap,b:snap,t:1,tm:.5},findField:new Map([[1,[1,5,8,'pot',0]]])};
 	const renderer={visible:()=>true,camX:0,camY:0};
 	findGround(ctx,renderer,g);findFlags(ctx,renderer,g);
-	assert.equal(urls[0],'/sprites/map_finds.png');
+	assert.equal(urls[0],'/sprites/map_finds_v2.png');
 	assert.match(urls[1],/^data:image\/png;base64,/);
-	assert.deepEqual(draws.map(a=>a[2]),[144,120,0]);
+	assert.deepEqual(draws.map(a=>a.slice(1,3)),[[40,20],[20,60],[0,20],[60,0],[40,40]]);
 });
 
 test('край мира: путь рывка ограничен сервером; в одном пакете остаются только реальные участники подбора', () => {
@@ -219,4 +220,96 @@ test('подобранные посреди рывка скороходы сох
 	assert.equal(h.findHand.kind,'boots');
 	assert.equal(h.findProcAt,2+ordinary);
 	assert(Math.abs(h.dashReadyAt-h.dashCooldown-2)<1e-8);
+});
+
+test('руки заняты только при входе в радиус касания; короткая подпись отсчитана от события', () => {
+	const {r,f,h,wire}=encounter(2), first=f.first, second=f.stakes.find(s=>s!==first);
+	const g=new Game({send(){}});g.me=2;g.begin(r.startMsg());g.spectate=1;
+	const dec=new SnapshotDecoder();
+	const send=()=>{r.snapshot();g.onSnapshot(dec.decode(wire.at(-1)));};
+	first.kind='chalk';arrive(h,first);r.time=1;f.tick(r,.03);send();
+	arrive(h,second);h.x+=31;r.time=1.1;f.tick(r,.03);send();
+	g.view.tm=1.1;g.applyEffects();assert.equal(g.findNotices.length,1);
+	h.x--;r.time=1.12;f.tick(r,.02);r.time=1.15;f.tick(r,.03);send();
+	g.view.tm=1.119;g.applyEffects();assert(!g.findNotices.some(n=>n.busy));
+	g.view.tm=1.12;g.applyEffects();assert.deepEqual(g.findNotices.filter(n=>n.busy),[{kind:second.kind,pid:1,at:1.12,busy:true}]);
+	g.view.tm=2.63;g.applyEffects();assert.equal(g.findNotices.length,0);
+});
+
+test('дата подброса, край крупной цели, смерть, превращение и выход из снимка на камере напарника', () => {
+	const {r,f,h,wire}=encounter(2),s=f.first;
+	s.kind='wheel';arrive(h,s);h.mvx=1;h.mvy=0;
+	const g=new Game({send(){}});g.me=2;g.begin(r.startMsg());g.spectate=1;
+	const dec=new SnapshotDecoder(), send=()=>{r.snapshot();const snap=dec.decode(wire.at(-1));g.onSnapshot(snap);return snap;};
+	const foes=Array.from({length:4},(_,i)=>r.spawnEnemy('brute',[h],1,[h.x+40+i,h.y+20]));
+	const boss=r.spawnEnemy('brute',[h],1,[h.x+82,h.y]);boss.boss=true;boss.immuneT=10;
+	const outside=r.spawnEnemy('brute',[h],1,[h.x+40,h.y+100]),ally=r.heroes.get(2);
+	r.time=1;send();f.tick(r,1/30);r.rebuildGrid();r.time=1.1;f.roll(r,.1);
+	const lifts=r.fx.filter(e=>e[0]==='findLift');assert.equal(lifts.length,4);
+	assert(lifts.every(e=>e[1]>=1 && e[1]<1.1));assert(!lifts.some(e=>e[2]===boss.id));
+	assert(f.wheels[0].broken);
+	assert(r.hurtEnemy(outside,1,ally)>0);
+	r.hurtEnemy(foes[1],foes[1].maxHp*2,ally);assert(foes[1].dead);
+	foes[2].type++;foes[3].x+=20000;
+	const packet=send();
+	const view=g.view;[view.a,view.b]=g.snaps.slice(-2);view.t=1;
+	const renderer={visible:()=>true,lightningLift:new Map()};
+	const ctx=new Proxy({}, {get:()=>()=>{}});
+	view.tm=lifts[0][1]-.001;g.applyEffects();findGround(ctx,renderer,g);
+	assert.equal(renderer.lightningLift.size,0);
+	const impact=lifts[0], id=foes[0].id;
+	const body=findContactPose(view.b.findBodyHits.get(id),5,impact[1],1,1.1,view.a.e[view.a.eIdx.get(id)+2],s.y+20,foes[0].x,foes[0].y,{});
+	const wheel=findContactPose(view.b.findRollHits.get(s.id),7,impact[1],1,1.1,s.x,s.y,f.wheels[0].x,f.wheels[0].y,{});
+	assert.deepEqual(body,{x:s.x+40,y:s.y+20});
+	const entry=40-Math.sqrt((14+foes[0].r)**2-20**2);
+	assert.deepEqual(wheel,{x:Math.round(s.x+entry),y:s.y});
+	view.tm=1.09;g.applyEffects();findGround(ctx,renderer,g);
+	assert.deepEqual([...renderer.lightningLift.keys()],[foes[0].id]);
+	assert(renderer.lightningLift.get(foes[0].id)>0);
+	g.onSnapshot(packet);g.applyEffects();assert.equal(g.findEffects.filter(e=>e[0]==='findLift').length,4);
+	view.tm=1.7;g.applyEffects();assert.equal(g.findEffects.length,0);
+});
+
+test('скороходы рисуют только принятый рывок владельца и заканчивают путь на границе мира', () => {
+	const {r,f,h,wire}=encounter(2),s=f.first,other=r.heroes.get(2);
+	s.kind='boots';arrive(h,s);r.time=1;f.tick(r,.01);
+	h.x=99970;h.y=0;other.x=99800;other.y=0;
+	const g=new Game({send(){}});g.me=2;g.begin(r.startMsg());g.spectate=1;
+	const dec=new SnapshotDecoder();r.snapshot();g.onSnapshot(dec.decode(wire.at(-1)));
+	for(const o of [h,other])requestDash(r,o.pid,{run:r.runLog.id,request:1,expiresAt:Date.now()+1000,x:1,y:0});
+	r.time=1.033;stepMobility(r,.033);f.tick(r,.033);r.time=1.1;
+	r.snapshot();const packet=dec.decode(wire.at(-1));g.onSnapshot(packet);g.view.tm=1.1;g.applyEffects();
+	const wakes=g.findEffects.filter(e=>e[0]==='findDash');
+	assert.equal(wakes.length,1);assert.equal(wakes[0][1],1);assert.equal(wakes[0][2],1);
+	assert.deepEqual(wakes[0].slice(4,8),[99970,0,100000,0]);
+});
+
+test('мел вспыхивает при замыкании пути; возврат по прямой оставляет обычный штрих', () => {
+	const {r,f,h}=encounter(),s=f.first;s.kind='chalk';arrive(h,s);f.tick(r,.01);
+	for(const [x,y] of [[90,0],[0,0],[90,0],[90,90],[0,90],[0,0],[1,1]]){
+		h.x=s.x+x;h.y=s.y+y;r.time+=.25;f.tick(r,.25);
+		const loops=r.fx.filter(e=>e[0]==='findLoop');
+		assert.equal(loops.length,r.time<1.5?0:1);
+	}
+});
+
+test('радар ПК 1280×720 отличает находку от напарника даже при одинаковом зелёном цвете', t => {
+	const previous=globalThis.window;
+	globalThis.window={devicePixelRatio:1};
+	t.after(()=>{if(previous===undefined)delete globalThis.window;else globalThis.window=previous;});
+	const marks=[],green='#7efa69';
+	let arc;
+	const ctx=new Proxy({
+		arc(x,y,r){arc=[x,y,r];},
+		fill(){marks.push(['точка',this.fillStyle,...arc]);},
+		fillRect(...args){marks.push(['центр',this.fillStyle,...args]);},
+	},{get:(obj,key)=>obj[key]??(()=>{})});
+	const mm={clientWidth:104,style:{},getContext:()=>ctx};
+	const renderer=Object.assign(Object.create(Renderer.prototype),{overlay:{mm},camX:0,camY:0,w:1280,h:720,zoom:1,tmp:{}});
+	const game={me:1,view:{b:{it:[],e:[],p:[[2]]}},findField:new Map([[1,[1,800,0,'pot',0]]]),
+		playerPos:(pid,p)=>Object.assign(p,{x:-800,y:0}),meta:()=>({color:green}),finale:()=>null,event:()=>null,liveMarks:()=>[]};
+	renderer.updateMinimap(game,1,true);
+	assert.deepEqual([mm.width,mm.height],[104,104]);
+	assert.deepEqual(marks.filter(m=>m[1]===green),[['точка',green,75.5,52,3],['точка',green,28.5,52,3.5]]);
+	assert.deepEqual(marks.filter(m=>m[0]==='центр'),[['центр','#fff',28,51,2,2]]);
 });
