@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HEROES } from '../public/shared/content.js';
 import { campFiles } from './camp-assets.js';
+import { spriteBudget } from './sprite-budget.js';
 
 const dir = new URL('../public/', import.meta.url);
 const read = file => fs.readFileSync(new URL(file, dir));
@@ -13,8 +14,9 @@ test('first frame reuses original pixels and both scripts of each font without p
 	const files = campFiles(fileURLToPath(dir));
 	const html = files.get('/index.html').toString();
 	const css = files.get('/camp.css').toString();
-	const { images, heroes, art } = JSON.parse(html.match(/id="camp-assets">(.*?)<\/script>/)[1]);
+	const { images, heroes, art, preload } = JSON.parse(html.match(/id="camp-assets">(.*?)<\/script>/)[1]);
 	assert.deepEqual(Object.keys(heroes), Object.keys(HEROES));
+	assert.deepEqual(preload, spriteBudget().preload);
 	const expected = ['ground.png', 'campfire.png', 'camp-stump.png', 'hat_halo.png', 'ogranka/sign_owl.png'];
 	for (const [id, sheet] of Object.entries(heroes)) {
 		expected.push(sheet.file, sheet.mask, id + '_sit.png', id + '_sit_mask.png');
