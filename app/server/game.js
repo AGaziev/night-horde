@@ -57,7 +57,7 @@ import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyRe
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
-import { SnapshotEncoder, PROTO, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
+import { SnapshotEncoder, PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
@@ -231,10 +231,9 @@ function trimOwned(list, owner, max, match) {
 	}
 	list.length = kept;
 }
-// #120: pages of an older protocol read trap rows 5 wide and know no sprung snare; their plain snapshot keeps that shape.
-// #156: they know gem tiers 0–3 only — a cooled gem (tier + 4) goes as its plain tier.
-export function legacySnapshot(msg) {
-	const tr = msg.tr, w = SNAP_STRIDE.tr, g = msg.g;
+// До PROTO42 у ловушки пять полей. До PROTO44 у самоцвета только базовый ранг.
+export function legacySnapshot(msg, shortTraps = true) {
+	const tr = shortTraps ? msg.tr : null, w = SNAP_STRIDE.tr, g = msg.g;
 	const cooled = g?.some((v, i) => i % 4 === 3 && v >= 4);
 	if (!tr?.length && !cooled) return msg;
 	const out = { ...msg };
@@ -8824,13 +8823,18 @@ export class Room {
 		// #135: the Horde director never receives the heroes' team marks. `mk` is a raw field, not a codec
 		// channel, so dropping it for one recipient leaves the shared delta state intact.
 		const hideFrom = this.isHorde && msg.mk ? this.directorPid : null;
-		const blind = hideFrom === null ? null : { msg: withoutMarks(msg), delta: null, key: null, plain: null };
+		const blind = hideFrom === null ? null : { msg: withoutMarks(msg), delta: null, key: null };
 		for (const pid of this.members.keys()) {
 			if (this.daily && isLegacy(pid)) continue;
 			if (this.lateDrafts.has(pid)) continue;
 			const v = pid === hideFrom ? blind : null;
 			let json;
-			if (needsLegacyRows(pid)) json = v ? (v.plain ??= JSON.stringify(legacySnapshot(v.msg))) : (plain ??= JSON.stringify(legacySnapshot(msg)));
+			if (needsLegacyRows(pid)) {
+				const shortTraps = clientProto.get(pid) < 42;
+				const format = shortTraps ? 'plain5' : 'plain6';
+				const cache = v ?? (plain ??= {});
+				json = cache[format] ??= JSON.stringify(legacySnapshot(v?.msg ?? msg, shortTraps));
+			}
 			else if (out.isKey || this.needKey.has(pid)) {
 				const make = () => ({ ...out.key(), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
 				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));

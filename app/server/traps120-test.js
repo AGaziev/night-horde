@@ -151,6 +151,42 @@ test('pages of an older protocol get 5-wide rows without kind 5; the room only s
 	}
 });
 
+test('#375: две ловушки в одном снимке читаются вкладками с разными версиями', (t) => {
+	const versions = [40, 41, 42, 43, PROTO];
+	const wire = new Map();
+	const r = new Room('T375', (pid, msg, json) => {
+		if (msg.t === 's') wire.set(pid, JSON.parse(json));
+	});
+	for (const pid of versions) r.addPlayer(pid, 'P' + pid, 'knight');
+	assert.equal(r.start(), true);
+	// После старта в комнату вернулись вкладки со своими версиями.
+	for (const pid of versions) clientProto.set(pid, pid);
+	t.after(() => { for (const pid of versions) clientProto.delete(pid); });
+
+	const h = r.heroes.get(41);
+	r.layTrap(h, { x: 10, y: 20, r: 33, dmg: 1 });
+	r.layTrap(h, { x: 30, y: 40, r: 26, dmg: 1, kind: 4 });
+	r.traps[0].fired = true;
+	r.gems.push({ id: 3, x: 0, y: 0, xp: 1, cool: true });
+	const decoder = new SnapshotDecoder();
+	for (const radius of [33, 38]) {
+		r.traps[0].r = radius;
+		const snap = r.snapshot();
+		const [first, second] = r.traps;
+		const expected = [first.id, 10, 20, 5, 41, radius, second.id, 30, 40, 4, 41, 26];
+		for (const version of [40, 41]) assert.deepEqual(wire.get(version).tr, [first.id, 10, 20, 0, 41, second.id, 30, 40, 4, 41]);
+		for (const version of [42, 43]) assert.deepEqual(wire.get(version).tr, expected, 'PROTO' + version);
+		assert.ok(snap.g[3] >= 4);
+		for (const version of [40, 41, 42, 43]) assert.equal(wire.get(version).g[3], snap.g[3] & 3);
+		const current = wire.get(PROTO);
+		assert.equal(current.K === 1, radius === 33);
+		assert.equal(typeof current.sq, 'number');
+		const decoded = decoder.decode(current);
+		assert.deepEqual(decoded.tr, expected);
+		assert.deepEqual(decoded.g, snap.g);
+	}
+});
+
 test('К19: reader 44 keeps both six-wide traps, sprung status, cooled tier and shot owner semantics', () => {
 	const wire = [];
 	const r = new Room('OLD44', (pid, m, json) => { if (m.t === 's') wire.push(JSON.parse(json)); });
