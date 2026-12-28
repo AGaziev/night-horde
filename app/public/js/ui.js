@@ -411,7 +411,7 @@ export class UI {
 	}
 
 	hasProtectedBanner() {
-		if (this.isPeakCountdown() && globalThis.matchMedia?.(DESKTOP_RAIL).matches) return true;
+		if (this.bannerQueue?.current && globalThis.matchMedia?.(DESKTOP_RAIL).matches) return true;
 		const key = this.bannerQueue?.current?.key;
 		return key === 'lord-mark' || key === 'midnight' || (key === 'down' && !!this.hordeDown);
 	}

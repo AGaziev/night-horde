@@ -1609,6 +1609,12 @@ const touchOnly = matchMedia('(hover: none)');
 const shortPortrait = matchMedia('(max-width: 560px) and (orientation: portrait) and (max-height: 720px)');
 // #256: a landscape phone, where the item sits over the dash (the same query as the landscape block in style.css).
 const shortLandscape = matchMedia('(max-height: 500px)');
+function updateGameHud() {
+	if (ui.screen !== 'game') return;
+	ui.trapHint = renderer.trapHint; // #324: the phone toasts keep below the tug hint
+	ui.updateHud(game);
+}
+
 function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
@@ -1618,10 +1624,8 @@ function frame(now) {
 		game.update(dt, input);
 		if (ui.lordHint) ui.syncLordHint(game);
 		speech.update();
-		renderer.draw(game, dt, chatBubbles);
+		renderer.draw(game, dt, chatBubbles, updateGameHud);
 		if (ui.screen === 'game') {
-			ui.trapHint = renderer.trapHint; // #324: the phone toasts keep below the tug hint
-			ui.updateHud(game);
 			if (game.ruleset === 'living') live.update(game.latest());
 			announceRescue();
 			teamMarks.update();

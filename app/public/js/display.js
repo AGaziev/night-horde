@@ -140,6 +140,26 @@ export class Overlay {
 		if (qd !== this.dawnV) this.dawnEl.style.opacity = this.dawnV = qd;
 	}
 
+	// При первом появлении подпись нужна раскладке до того, как указатель попадёт в кадр.
+	measureArrowCaption(kind, text) {
+		const cached = this.labelSizes.get(text);
+		if (cached && cached.kind === kind) return cached;
+		if (!this.captionProbe) {
+			this.captionProbe = el('div', 'fx-arrow', this.arrowRoot);
+			this.captionProbe.style.visibility = 'hidden';
+			el('span', '', this.captionProbe);
+		}
+		this.captionProbe.className = kind ? 'fx-arrow fx-arrow-' + kind : 'fx-arrow';
+		const label = this.captionProbe.firstChild;
+		label.textContent = text;
+		const size = { w: label.offsetWidth, h: label.offsetHeight, kind };
+		this.captionProbe.className = '';
+		if (!size.w || !size.h) return null;
+		if (this.labelSizes.size > 64) this.labelSizes.delete(this.labelSizes.keys().next().value);
+		this.labelSizes.set(text, size);
+		return size;
+	}
+
 	// list: [{x, y, ang, pulse, color, name, icon?, kind?}] in CSS pixels, or null; kind: 'down' | 'ally'.
 	// bounds: {left, top, right, bottom} the chat captions stay in (default: the window with a 4 px margin).
 	arrows(list, bounds) {
@@ -184,7 +204,7 @@ export class Overlay {
 			if (!p.arrowSize) {
 				const w = p.label.offsetWidth, h = p.label.offsetHeight;
 				if (w && h) {
-					p.arrowSize = { w, h };
+					p.arrowSize = { w, h, kind: a.kind };
 					if (this.labelSizes.size > 64) this.labelSizes.delete(this.labelSizes.keys().next().value);
 					this.labelSizes.set(p.label.textContent, p.arrowSize);
 				}
