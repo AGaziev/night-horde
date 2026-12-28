@@ -157,6 +157,8 @@ test('#672 three rerolls per run keep the level, change the ID and do not claim 
 	r.setOffline(1, true);
 	r.setOffline(1, false);
 	r.resync(1);
+	assert.ok(last().rev > final.rev); // the same hand in a newer message
+	final.rev = last().rev;
 	assert.deepEqual(last(), final);
 	pick(-1);
 	assert.deepEqual(last(), final);
