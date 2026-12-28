@@ -1,0 +1,261 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+import { ENEMIES, ENEMY_TYPES, ST } from '../public/shared/content.js';
+
+const hooks = registerHooks({
+	resolve(id, context, next) {
+		return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
+	},
+});
+const { Game } = await import('../public/js/game.js');
+const { Renderer } = await import('../public/js/render.js');
+hooks.deregister();
+
+const atlas = JSON.parse(readFileSync(new URL('../public/sprites/manifest.json', import.meta.url)));
+const regular = ENEMY_TYPES.filter(type => !ENEMIES[type].boss && !ENEMIES[type].special);
+const snapshot = { p: [[1, -40, 0], [2, 40, 0]] };
+
+function draw(game) {
+	const renderer = Object.assign(Object.create(Renderer.prototype), {
+		vx0: -100, vx1: 100, vy0: -100, vy1: 100,
+		sprites: { get(id) {
+			const m = atlas[id];
+			return m && { img: id, flip: id + '-left', cw: m.cell[0], ch: m.cell[1],
+				ax: m.anchor[0], ay: m.anchor[1], fps: m.fps, frames: m.frames, walk: m.frames };
+		} },
+	});
+	const images = [];
+	const ctx = { globalAlpha: 1, drawImage(...args) { images.push({ args, alpha: this.globalAlpha }); } };
+	renderer.drawEnemyFalls(ctx, game, 1);
+	assert.equal(ctx.globalAlpha, 1);
+	return images;
+}
+
+for (const mode of ['full', 'lite']) {
+	test(mode + ' · три фазы одного вида видны с обоих мест в отряде', () => {
+		for (const type of regular) {
+			for (const me of [1, 2]) {
+				const g = new Game({});
+				g.me = me;
+				g.setVisual({ effects: mode, numbers: 'off' });
+				g.effect(['die', -30, 7, ENEMY_TYPES.indexOf(type)], snapshot);
+				assert.deepEqual([g.particles.length, g.rings.length], [0, 0]);
+				const m = atlas['fall_' + type];
+				for (const [dt, frame] of [[0,3],[.065,0],[.075,1],[.12,2]]) {
+					g.updateEffects(dt);
+					const images = draw(g), image = images[0];
+					assert.deepEqual(image.args.slice(0, 5), ['fall_' + type + '-left', frame * m.cell[0], 0, ...m.cell]);
+					if (frame === 3) {
+						assert.equal(image.args[5] + m.anchor[0] / 2, -30);
+						assert.equal(image.args[6] + m.anchor[1] / 2, 7 + ENEMIES[type].r * .85);
+					} else {
+						assert.ok(image.args[5] + m.anchor[0] / 2 > -30);
+						assert.ok(mode === 'lite' ? images.length === 1 : images.length >= 3);
+					}
+					if (frame === 2) assert.ok(image.alpha > 0 && image.alpha < 1);
+				}
+				g.updateEffects(.075);
+				assert.deepEqual(draw(g), []);
+			}
+		}
+	});
+}
+
+test('пик смертей ограничен также при переключении режима и новом забеге', () => {
+	const g = new Game({});
+	for (let i = 0; i < 2000; i++) g.effect(['die', 25, 0, 1], snapshot);
+	assert.equal(draw(g).length, 24);
+	g.setVisual({ effects: 'lite', numbers: 'off' });
+	assert.equal(draw(g).length, 8);
+	g.updateEffects(.31);
+	for (let i = 0; i < 2000; i++) g.effect(['die', 25, 0, 0], snapshot);
+	assert.equal(draw(g).length, 8);
+	assert.equal(draw(g)[0].args[0], 'fall_bat');
+	g.reset();
+	assert.deepEqual(draw(g), []);
+});
+
+test('за камерой, на живой цели и при гибели особого врага обычное тело не рисуется', () => {
+	const g = new Game({});
+	g.effect(['die', 300, 0, 1], snapshot);
+	g.effect(['hit', 0, 0, 2], snapshot);
+	for (const type of ENEMY_TYPES.filter(t => !regular.includes(t))) {
+		g.effect(['die', 5, 0, ENEMY_TYPES.indexOf(type)], snapshot);
+	}
+	assert.deepEqual(draw(g), []);
+	assert.equal(g.rings.length, ENEMY_TYPES.length - regular.length);
+});
+
+test('исчезнувшее из снимка тело доигрывает шаг до контакта, рядом остаётся живой того же вида', () => {
+	const g = new Game({});
+	g.begin({players:[]});
+	g.onSnapshot({tm:1, p:[], e:[19,1,6,10,100,0, 20,1,9,10,100,0]});
+	g.onSnapshot({tm:1.1, p:[], e:[20,1,8,10,100,0], fx:[['die', 10,10,1]]});
+	const [a,b] = g.snaps;
+	Object.assign(g.view,{a,b,t:.5,tm:1.05});
+	const [body] = draw(g);
+	assert.equal(body.args[0], 'ghoul');
+	assert.equal(body.args[5]+16, 8);
+	g.view.tm = b.tm;
+	g.applyEffects();
+	assert.deepEqual(draw(g).map(i=>i.args[0]), ['fall_ghoul']);
+});
+
+test('стеклянное тело при разбитии не возвращается в обычном облике', () => {
+	const g = new Game({});
+	g.begin({players:[]});
+	g.onSnapshot({tm:2, p:[], e:[19,1,6,10,100,ST.glass]});
+	g.onSnapshot({tm:2.1, p:[], e:[], fx:[['die', 6,10,1]]});
+	const [a,b] = g.snaps;
+	Object.assign(g.view,{a,b,t:1,tm:b.tm});
+	g.applyEffects();
+	assert.deepEqual(draw(g), []);
+});
+
+test('в кадре боя предупреждение, опыт, живые враги и герои рисуются поверх падения', () => {
+	const game = new Game({});
+	game.begin({players:[]});
+	game.onSnapshot({tm:1, p:[], e:[], fx:[['die',0,0,1]]});
+	game.view.b = game.snaps[0];
+	game.view.tm = 1;
+	game.applyEffects();
+	const calls = [];
+	const renderer = Object.create(Renderer.prototype);
+	for (const name of Object.getOwnPropertyNames(Renderer.prototype)) {
+		if (name.startsWith('draw') && name !== 'draw') renderer[name] = () => calls.push(name);
+	}
+	Object.assign(renderer, {
+		w:1280, h:720, baseZoom:1, dpr:1, ctx:{setTransform() {}},
+		updateLordFrame() {}, trackSlowPuddles() {}, updateMinimap() {}, arrowList() {},
+		dprCtl:{frame() {}}, overlay:{hurt() {}, peak() {}, arrows() {}},
+	});
+	renderer.draw(game, 1/60);
+	const start = calls.indexOf('drawEnemyFalls');
+	assert.ok(start > calls.indexOf('drawGround'));
+	for (const method of ['drawWarns', 'drawGems', 'drawEnemies', 'drawPlayers']) {
+		assert.ok(start < calls.indexOf(method), method);
+	}
+});
+
+test('боковой удар отбрасывает тело минимум на радиус даже навстречу ближнему герою', () => {
+	const g = new Game({});
+	g.begin({players:[]});
+	const type = ENEMY_TYPES.indexOf('ghoul');
+	g.onSnapshot({tm:2, p:[[1,50,0]], e:[12,type,40,0,100,0]});
+	g.onSnapshot({tm:2.1, p:[[1,50,0]], e:[], fx:[['boom',0,0,70,0], ['die',40,0,type]]});
+	const [a,b] = g.snaps;
+	Object.assign(g.view,{a,b,t:1,tm:b.tm});
+	g.applyEffects();
+	g.updateEffects(.1);
+	const image = draw(g).find(i => i.args[1] === 64);
+	assert.ok(image);
+	assert.ok(image.args[5] + 16 >= 40 + ENEMIES.ghoul.r);
+	assert.ok(image.args[6] + 30 < ENEMIES.ghoul.r * .85, 'тело ещё в воздухе');
+	assert.deepEqual(a.e, [12,type,40,0,100,0]);
+	assert.deepEqual(b.e, []);
+});
+
+test('новый опыт и его свечение ждут 150 мс, лежащий рядом опыт остаётся виден', () => {
+	const g = new Game({});
+	g.begin({players:[]});
+	g.onSnapshot({tm:2, p:[], e:[12,1,40,0,100,0], g:[80,38,0,0]});
+	const gems = [80,38,0,0, 81,40,0,1];
+	g.onSnapshot({tm:2.1, p:[], e:[], g:gems, fx:[['die',40,0,1]]});
+	g.onSnapshot({tm:2.2, p:[], e:[], g:[80,38,0,0, 81,42,0,1]});
+	g.onSnapshot({tm:2.3, p:[], e:[], g:[80,38,0,0, 81,44,0,1]});
+	const renderer = Object.assign(Object.create(Renderer.prototype), {
+		tmp:{}, visible:()=>true, sprites:{get:id=>id==='gems' ? {img:'gems',cw:32,ch:32,ax:16,ay:16}:null}
+	});
+	for (const [pair,tm,xs] of [[0,2.05,[38]], [0,2.1,[38]], [1,2.19,[38]], [2,2.249,[38]], [2,2.25,[38,43]]]) {
+		const glow=[],sprites=[];
+		const ctx={beginPath(){},moveTo(){},fill(){},arc(x){glow.push(x)},drawImage(...v){sprites.push(v[5]+v[7]/2)}};
+		const [a,b] = g.snaps.slice(pair);
+		renderer.drawGems(ctx,{a,b,t:(tm-a.tm)/(b.tm-a.tm),tm},0);
+		assert.deepEqual(glow,xs);
+		assert.deepEqual(sprites,xs);
+	}
+	assert.deepEqual(g.snaps[1].g,[80,38,0,0, 81,40,0,1]);
+});
+
+test('32 громилы разлетаются от одного взрыва, пределы вспышек и обломков действуют каждый кадр', () => {
+	for (const [mode, limit, lights] of [['full',24,4], ['lite',8,2]]) {
+		const g = new Game({});
+		g.begin({players:[]});
+		g.setVisual({effects:mode,numbers:'off'});
+		const type = ENEMY_TYPES.indexOf('brute'), fx = [['boom',0,0,80,0]];
+		for (let i=0; i<32; i++) {
+			const a = 2*Math.PI*i/32;
+			fx.push(['die',Math.round(45*Math.cos(a)),Math.round(45*Math.sin(a)),type]);
+		}
+		g.onSnapshot({tm:1, e:[], p:[], fx});
+		g.view.tm = 1;
+		g.applyEffects();
+		assert.equal(g.enemyFalls.length,limit);
+		for (const f of g.enemyFalls) {
+			const d = Math.hypot(f.x,f.y);
+			assert.equal(f.dx,f.x/d);
+			assert.equal(f.dy,f.y/d);
+		}
+		const frameNos = () => draw(g).map(i=>i.args[1]/96);
+		assert.equal(frameNos().filter(k=>k===3).length,lights);
+		g.updateEffects(.04);
+		assert.equal(frameNos().filter(k=>k===3).length,lights);
+		g.updateEffects(.011);
+		assert.ok(!frameNos().includes(3));
+		g.updateEffects(.14);
+		assert.equal(frameNos().filter(k=>k===5).length,mode==='full'?limit:0);
+		assert.equal(frameNos().length,mode==='full'?96:8);
+		g.updateEffects(.12);
+		assert.equal(g.enemyFalls.length,limit);
+		g.updateEffects(.02);
+		assert.deepEqual(draw(g),[]);
+	}
+});
+
+test('отброс учитывает конец молнии и сектор, при промахе — ближайшего живого героя', () => {
+	for (const [attack, direction] of [
+		[['zap',0,-60,0,0],[0,1]],
+		[['arc',1,0,90,80,-60,0,0],[1,0]],
+		[['arc',1,314,90,80,-60,0,0],[0,-1]],
+		[['zap',80,0,70,0],[0,-1]],
+		[['hit',0,0,40,1,2],[-1,0]],
+	]) {
+		const g = new Game({});
+		g.begin({players:[]});
+		g.onSnapshot({tm:1, e:[], p:[[1,0,10],[2,50,0],[3,0,-1,0,1,0,0,0,1]], fx:[attack,['die',0,0,1]]});
+		g.view.tm=1;
+		g.applyEffects();
+		const { dx,dy }=g.enemyFalls[0];
+		assert.deepEqual([dx,dy],direction);
+	}
+});
+
+test('у закончившей полёт стрелы отброс направлен по скорости снаряда', () => {
+	const g = new Game({});
+	g.begin({ players:[] });
+	g.onSnapshot({tm:1, p:[[1,0,40]], e:[], fx:[
+		['shot',7,0,-40,0,240,0,.5,-1,.9],
+		['die',0,0,1], ['pend',7,-4,0,1]
+	]});
+	g.view.tm = 1;
+	g.applyEffects();
+	const { dx, dy } = g.enemyFalls[0];
+	assert.deepEqual([dx, dy], [1, 0]);
+});
+
+test('опыт, подобранный за время падения, не появляется позже в точке гибели', () => {
+	const g = new Game({});
+	g.begin({ players:[] });
+	g.onSnapshot({ tm:1, p:[], e:[17,1,0,0,100,0], g:[] });
+	g.onSnapshot({ tm:1.1, p:[], e:[], g:[20,0,0,0], fx:[['die',0,0,1]] });
+	g.onSnapshot({ tm:1.2, p:[], e:[], g:[] });
+	const [,a,b] = g.snaps;
+	const renderer = Object.create(Renderer.prototype);
+	for (const tm of [1.18,1.26,1.5]) {
+		const ctx = { drawImage(){ assert.fail('Подобранный кристалл нарисован'); } };
+		renderer.drawGems(ctx,{a,b,t:1,tm},0);
+	}
+	assert.equal(b.gemReveal, undefined);
+});
