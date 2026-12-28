@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
+import { accessibleText } from './test-support/accessible-text.js';
 
 // Issue #121: weapon and artifact icons come from one pixel atlas (shared/icon-atlas.js, sprites/icons.png) on the pick
 // card, the overclock and forge-imprint cards, both parts of a duo card and the «Книга связок»; a duo keeps its own
@@ -17,7 +18,7 @@ const uiSource = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url),
 
 class Node {
 	constructor(tag = 'div') {
-		this.tagName = tag.toUpperCase(); this.children = []; this.parent = null; this.style = {}; this.hidden = true;
+		this.tagName = tag.toUpperCase(); this.children = []; this.parent = null; this.style = {}; this.hidden = false; this.attrs = {};
 		this.classes = new Set();
 		const self = this;
 		this.classList = {
@@ -34,7 +35,8 @@ class Node {
 	replaceWith(x) { const p = this.parent; p.children.splice(p.children.indexOf(this), 1); this.parent = null; if (typeof x === 'string') p.text = (p.text ?? '') + x; else p.appendChild(x); }
 	append(...nodes) { for (const n of nodes) this.appendChild(n); }
 	addEventListener() {}
-	setAttribute() {}
+	setAttribute(k, v) { this.attrs[k] = String(v); }
+	getAttribute(k) { return this.attrs[k] ?? null; }
 	contains(n) { for (; n; n = n.parent) if (n === this) return true; return false; }
 	descendants() { return this.children.flatMap((c) => [c, ...c.descendants()]); }
 	querySelectorAll(sel) {
@@ -59,7 +61,7 @@ async function harness() {
 	globalThis.clearTimeout = (t) => { timers = timers.filter((x) => x !== t); };
 	const { UI, atlasIcon } = await import('data:text/javascript;base64,' + Buffer.from(uiSource).toString('base64'));
 	const { Game, P } = await import(gameUrl);
-	const ui = Object.create(UI.prototype); ui.levelup = node('levelup'); ui.offerKey = ''; ui.revealTimers = [];
+	const ui = Object.create(UI.prototype); ui.levelup = node('levelup'); ui.levelup.hidden = true; ui.offerKey = ''; ui.revealTimers = [];
 	const reveals = []; ui.onReveal = (i) => reveals.push(i);
 	const advance = (ms) => {
 		clock += ms;
@@ -99,6 +101,22 @@ test('every weapon, artifact and item pick card draws its own atlas cell', async
 	} finally { restore(); }
 });
 
+for (const [weapon, passive] of [['lightning', 'coil'], ['frost', 'frostcore']]) {
+	test(`#353 полные имена кнопок «${WEAPONS[weapon].name}» и «${PASSIVES[passive].name}»`, async () => {
+		const { ui, box, restore } = await harness();
+		try {
+			const w = WEAPONS[weapon], p = PASSIVES[passive];
+			ui.showOffer(offer([{ ...w, kind: 'weapon', id: weapon, level: 2 }, { ...p, kind: 'passive', id: passive, level: 2 }]));
+			const cards = box.children.map(wrap => wrap.children[0]);
+			assert.deepEqual(cards.map(card => card.tagName), ['BUTTON', 'BUTTON']);
+			assert.deepEqual(cards.map(accessibleText), [
+				`1 оружие · ${ROLES[w.role].name} ${w.name} Ур. 2 ${w.desc}`,
+				`2 артефакт ${p.name} Ур. 2 ${p.desc}`,
+			]);
+		} finally { restore(); }
+	});
+}
+
 test('the overclock and forge-imprint cards show the weapon, a duo card both parts around its own icon', async () => {
 	const { ui, box, restore } = await harness();
 	try {
@@ -129,6 +147,7 @@ test('the «Книга связок» draws weapon and item parts from the atlas
 		for (const [k, [id, D]] of Object.entries(DUOS).entries()) {
 			const parts = cells[k].querySelectorAll('.duo-cell-parts')[0];
 			const inline = parts.children.filter((n) => n.classes.has('px-inline'));
+			assert.equal(accessibleText(parts), D.parts.map(p => partDef(p).name + (WEAPONS[p] ? '' : ' (предмет)')).join(' + '));
 			assert.equal(inline.length, D.parts.length, `${id}: one icon per part`);
 			D.parts.forEach((p, j) => {
 				if (WEAPONS[p]) assertAtlas(pics(inline[j])[0], 'weapon:' + p, WEAPONS[p], `${id} part ${p}`);
@@ -173,12 +192,17 @@ test('#351 hidden recipes stay secret, known duos and all affinity recipes have 
 		globalThis.localStorage = { getItem: () => JSON.stringify(Object.keys(DUOS)) };
 		ui.renderDuoBook();
 		for (const [i, [id, d]] of Object.entries(DUOS).entries()) {
-			assertAtlas(pics(grid.children[i])[0], 'duo:' + id, d, id);
+			const cell = grid.children[i];
+			assertAtlas(pics(cell)[0], 'duo:' + id, d, id);
+			const parts = d.parts.map(p => partDef(p).name + (WEAPONS[p] ? '' : ' (предмет)'));
+			assert.equal(accessibleText(cell), d.name + ' ' + parts.join(' + '));
 		}
 		for (const [i, [id, a]] of Object.entries(AFFINITY).entries()) {
 			const icons = pics(document.getElementById('duo-book-aff').children[i]);
 			a.roles.forEach((role, k) => assertAtlas(icons[k], 'role:' + role, ROLES[role], role));
 			assertAtlas(icons[2], 'affinity:' + id, a, id);
+			const recipe = document.getElementById('duo-book-aff').children[i].children[0];
+			assert.equal(accessibleText(recipe), a.roles.map(role => ROLES[role].name).join(' + ') + ' → ' + a.name);
 		}
 	} finally { globalThis.localStorage = previous; restore(); }
 });
@@ -214,6 +238,7 @@ test('#353 значки оружия и артефактов в HUD сохран
 		const slots = ['hud-weapons', 'hud-passives'].flatMap(id => document.getElementById(id).querySelectorAll('.hud-icon'));
 		const defs = [WEAPONS.lightning, WEAPONS.frost, PASSIVES.coil, PASSIVES.frostcore];
 		assert.deepEqual(slots.map(slot => pics(slot)[0].ariaLabel), defs.map(def => def.name));
+		assert.deepEqual(slots.map(accessibleText), defs.map(def => [def.name, '1', ROLES[def.role]?.name].filter(Boolean).join(' ')));
 		for (const [i, slot] of slots.entries()) {
 			assert.equal(pics(slot)[0].textContent, defs[i].icon);
 			assert.ok(slot.title.includes(defs[i].name) && slot.title.includes(defs[i].desc));

@@ -788,12 +788,12 @@ export class UI {
 			const D = DUOS[id], open = known.has(id);
 			const cell = el('div', open ? 'duo-cell open' : 'duo-cell');
 			const icon = el('div', 'duo-cell-icon', open ? D.icon : '?');
-			cell.appendChild(open ? atlasIcon(icon, 'duo', id) : icon);
+			cell.appendChild(open ? decorativeAtlasIcon(icon, 'duo', id) : icon);
 			cell.appendChild(el('div', 'duo-cell-name', open ? D.name : 'не открыта'));
 			const parts = el('div', 'duo-cell-parts');
 			D.parts.forEach((p, k) => {
 				if (k) parts.appendChild(el('span', '', ' + '));
-				parts.appendChild(atlasIcon(el('span', 'px-inline', partDef(p).icon), WEAPONS[p] ? 'weapon' : RELICS[p] ? 'item' : 'passive', p));
+				parts.appendChild(inlineIcon(WEAPONS[p] ? 'weapon' : RELICS[p] ? 'item' : 'passive', p, partDef(p).icon));
 				parts.appendChild(el('span', '', ` ${partDef(p).name}${WEAPONS[p] ? '' : ' (предмет)'}`));
 			});
 			cell.appendChild(parts);
@@ -808,7 +808,7 @@ export class UI {
 			const recipe = el('b');
 			A.roles.forEach((role, i) => {
 				if (i) recipe.appendChild(el('span', '', ' + '));
-				const icon = inlineIcon('role', role, ROLES[role].icon);
+				const icon = atlasIcon(el('span', 'px-inline', ROLES[role].icon), 'role', role);
 				icon.title = ROLES[role].name;
 				recipe.appendChild(icon);
 			});
@@ -1194,7 +1194,7 @@ export class UI {
 			if (c.kind === 'swap') {
 				const card = el('div', 'card card-evo');
 				// #247: the artifact offered at the Altar shows its pixel icon like the pick card and the HUD slot.
-				card.appendChild(atlasIcon(el('div', 'card-icon', c.icon || PASSIVES[c.id]?.icon || '?'), 'passive', c.id));
+				card.appendChild(decorativeAtlasIcon(el('div', 'card-icon', c.icon || PASSIVES[c.id]?.icon || '?'), 'passive', c.id));
 				card.appendChild(el('div', 'card-name', c.name));
 				card.appendChild(el('div', 'card-desc', c.desc));
 				const select = el('select', 'card-swap-select');
@@ -1227,7 +1227,7 @@ export class UI {
 				const donor = { sickle: 'Серпа', frost: 'Инея', flask: 'Зелья', lightning: 'Грозы' }[c.donor];
 				const slots = weaponSlots(sl, 2);
 				cardSummary(card, c, donor ? `${carrier} бьёт без ${donor}` : `${carrier} ← ${c.donorName}`, slots);
-				card.appendChild(atlasIcon(el('div', 'card-icon', c.icon), 'weapon', c.id)); // #121: the carrier's icon
+				card.appendChild(decorativeAtlasIcon(el('div', 'card-icon', c.icon), 'weapon', c.id)); // #121: the carrier's icon
 				// Issue #14: the card name is the property, `donorName` the weapon it comes from — never call the donor a property.
 				card.appendChild(el('div', 'card-level', `«${c.carrierName}» получает свойство от «${c.donorName}»`));
 				card.appendChild(el('div', 'card-desc', c.desc));
@@ -1270,7 +1270,7 @@ export class UI {
 			card.appendChild(label);
 			const def = c.kind === 'weapon' ? weaponDef(c.id) : c.kind === 'passive' ? PASSIVES[c.id] : null;
 			const icon = el('div', 'card-icon', c.icon || def?.icon || '?');
-			card.appendChild(atlasIcon(icon, c.kind === 'relic' ? 'item' : c.kind, c.id, def?.sprite));
+			card.appendChild(decorativeAtlasIcon(icon, c.kind === 'relic' ? 'item' : c.kind, c.id, def?.sprite));
 			card.appendChild(el('div', 'card-name', c.name || def?.name || c.id));
 			if (R) card.appendChild(el('div', 'card-rarity', R.name));
 			if (c.native && HEROES[c.native]) {
@@ -1383,7 +1383,7 @@ export class UI {
 		card.type = 'button';
 		card.appendChild(el('span', 'card-key', String(i + 1)));
 		card.appendChild(el('span', 'card-kind', 'разгон'));
-		card.appendChild(atlasIcon(el('div', 'card-icon', c.icon || WEAPONS[c.id]?.icon || '?'), 'weapon', c.id));
+		card.appendChild(decorativeAtlasIcon(el('div', 'card-icon', c.icon || WEAPONS[c.id]?.icon || '?'), 'weapon', c.id));
 		card.appendChild(el('div', 'card-name', c.name || OVERCLOCKS[c.id]?.[c.v - 1]?.name || 'Разгон'));
 		card.appendChild(el('div', 'card-level card-ovr-of', `Разгон: ${c.wName || WEAPONS[c.id]?.name || ''}`));
 		card.appendChild(el('div', 'card-desc', c.desc || ''));
@@ -1418,6 +1418,7 @@ export class UI {
 		card.appendChild(el('span', 'card-key', String(i + 1)));
 		card.appendChild(el('span', 'card-kind', 'связка'));
 		const icons = el('div', 'card-icon duo-icons');
+		icons.ariaHidden = 'true';
 		const [ia, ib] = c.partIcons || ['?', '?'];
 		icons.appendChild(atlasIcon(el('span', 'duo-part duo-a', ia), WEAPONS[c.parts?.[0]] ? 'weapon' : RELICS[c.parts?.[0]] ? 'item' : 'passive', c.parts?.[0]));
 		icons.appendChild(atlasIcon(el('span', 'duo-main', c.icon || '?'), 'duo', c.id));
@@ -1461,6 +1462,7 @@ export class UI {
 		card.appendChild(el('span', 'card-key', String(i + 1)));
 		card.appendChild(el('span', 'card-kind', c.item ? 'пробуждение предмета' : 'Эволюция'));
 		const icons = el('div', 'card-icon duo-icons');
+		icons.ariaHidden = 'true';
 		icons.appendChild(atlasIcon(el('span', 'duo-part duo-a', c.fromIcon || '?'), c.item ? 'item' : 'weapon', c.from));
 		icons.appendChild(atlasIcon(el('span', 'duo-main', c.icon || '?'), c.item ? 'item' : 'evo', c.id));
 		// #247: the artifact an evolution needs (Маяк needs Подкова) shows its pixel icon.
@@ -1603,7 +1605,7 @@ export class UI {
 			$('levelup-title-text').textContent = 'Легендарная перековка';
 			const def = r.kind === 'weapon' ? weaponDef(r.id) : PASSIVES[r.id];
 			// #247: a reforged artifact shows its pixel icon on the back of the card.
-			card.appendChild(atlasIcon(el('div', 'card-icon', def?.icon || '⚒'), r.kind === 'weapon' ? 'weapon' : 'passive', r.id));
+			card.appendChild(decorativeAtlasIcon(el('div', 'card-icon', def?.icon || '⚒'), r.kind === 'weapon' ? 'weapon' : 'passive', r.id));
 			card.appendChild(el('div', 'card-name', r.name || def?.name || r.id));
 			card.appendChild(el('div', 'card-rarity', R.name));
 			card.appendChild(el('div', 'card-level', `Ур. ${lvlText(r.id, r.from)} → ${lvlText(r.id, r.to)}`));
@@ -2044,7 +2046,7 @@ export class UI {
 			for (const [id, n] of parts) {
 				const [text, title] = emberText(id, n);
 				const s = el('span', 'hud-ember');
-				s.appendChild(inlineIcon('ember', id, EMBERS[id].icon));
+				s.appendChild(atlasIcon(el('span', 'px-inline', EMBERS[id].icon), 'ember', id));
 				s.appendChild(el('span', '', text));
 				s.title = title;
 				box.appendChild(s);
@@ -2676,8 +2678,14 @@ function spriteIcon(box, sprite) {
 	return box;
 }
 
+// Соседняя подпись уже называет картинку. Скрываем также запасной символ.
+function decorativeAtlasIcon(box, kind, id, sprite) {
+	box.ariaHidden = 'true';
+	return atlasIcon(box, kind, id, sprite);
+}
+
 export function inlineIcon(kind, id, symbol) {
-	return atlasIcon(el('span', 'px-inline', symbol), kind, id);
+	return decorativeAtlasIcon(el('span', 'px-inline', symbol), kind, id);
 }
 
 // #151 wave 2: «Против: …» on item cards — an enemy kind, or a situation.
