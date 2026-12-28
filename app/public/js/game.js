@@ -2,10 +2,10 @@ import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
+import { HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, GEM_PULL_SPEED, ST, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
 import { ROUTES } from '/shared/living-routes.js';
-import { HUNTS } from '/shared/living-encounters.js';
+import { HUNTS, WANDERER } from '/shared/living-encounters.js';
 import { LIVING_STATS } from '/shared/living-stats.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
@@ -40,6 +40,9 @@ const MAX_NUMBERS = 90;
 export const COAL_LIFE = 0.25; // flight of a «Уголёк» coal, s
 const HORDE_FX_KINDS = new Set(['venom', 'frost', 'storm', 'ember', 'reaper', 'arbalest', 'barrier', 'conductor', 'heal']);
 const MAX_HORDE_FX = 80;
+const FALL_LIMIT = { full: 24, lite: 8 };
+const GEM_REVEAL_DELAY = .150;
+export const GEM_EMERGE_TIME = .10;
 // Enemies are flat records of E_STRIDE: [id, type, x, y, hpPct, stateBits].
 export const E_STRIDE = 6;
 const LORD_TYPE = ENEMY_TYPES.indexOf('boss');
@@ -73,6 +76,64 @@ function atLord(snap, x, y) {
 		if (snap.e[i + 1] === LORD_TYPE && snap.e[i + 2] === x && snap.e[i + 3] === y) return true;
 	}
 	return false;
+}
+
+// В die есть координаты и вид, но нет id. Ищем только среди выбывших в соседнем
+// снимке: идущий рядом живой враг никогда не станет источником позы.
+function matchEnemyFalls(previous, snap) {
+	if (!previous || snap.tm <= previous.tm || snap.tm - previous.tm > .25 || !snap.fx.some(ev => ev?.[0] === 'die')) return;
+	const e = previous.e, gone = [];
+	for (let i = 0; i < e.length; i += E_STRIDE) {
+		if (!snap.eIdx.has(e[i])) gone.push(i);
+	}
+	const matches = new Map();
+	for (const ev of snap.fx) {
+		if (ev?.[0] !== 'die') continue;
+		const [, x, y, ty] = ev;
+		let best = -1, distance = 64 ** 2;
+		for (let j = 0; j < gone.length; j++) {
+			const i = gone[j];
+			if (e[i + 1] !== ty) continue;
+			const d2 = (e[i + 2] - x) ** 2 + (e[i + 3] - y) ** 2;
+			if (d2 < distance) { best = j; distance = d2; }
+		}
+		if (best < 0) continue;
+		const i = gone[best];
+		gone[best] = gone[gone.length - 1];
+		gone.pop();
+		const type = ENEMY_TYPES[ty], def = ENEMIES[type], st = e[i + 5];
+		if (!def || def.boss || def.special) continue;
+		matches.set(ev, { id: e[i], type, x, y, fromX: e[i + 2], fromY: e[i + 3], st,
+			special: !!(st & (WANDERER | ST.elite)), transformed: !!(st & (ST.glass | ST.gold | ST.statue)) });
+	}
+	return matches;
+}
+
+// В паре снимков уже виден будущий дроп. Переносим время его показа по id,
+// включая следующий интервал интерполяции и полёт притянутого кристалла.
+function gemRevealTimes(previous, snap) {
+	let times;
+	for (const [id, until] of previous?.gemReveal ?? EMPTY) {
+		if (until + GEM_EMERGE_TIME > previous.tm && snap.gIdx.has(id)) (times ??= new Map()).set(id, until);
+	}
+	if (!snap.g.length) return times;
+	const deaths = snap.fx.filter(ev => {
+		if (ev?.[0] !== 'die') return false;
+		const def = ENEMIES[ENEMY_TYPES[ev[3]]];
+		const body = snap.fallBodies?.get(ev);
+		return def && !def.special && !def.boss && !body?.special && !body?.transformed && !snap.shatteredDeaths?.has(ev);
+	});
+	if (!deaths.length) return times;
+	const reach = GEM_PULL_SPEED / SNAPSHOT_HZ + 2;
+	for (let i = 0; i < snap.g.length; i += 4) {
+		const id = snap.g[i];
+		if (previous?.gIdx.has(id)) continue;
+		// При движении к магниту новый кристалл уже мог сместиться от тела.
+		if (deaths.some(([, x, y]) => (snap.g[i + 1] - x) ** 2 + (snap.g[i + 2] - y) ** 2 <= reach ** 2)) {
+			(times ??= new Map()).set(id, snap.tm + GEM_REVEAL_DELAY);
+		}
+	}
+	return times;
 }
 
 function indexFlat(arr, stride) {
@@ -196,6 +257,7 @@ export class Game {
 		this.shots = new Map(); // projectile id -> locally simulated projectile
 		this.numbers = [];
 		this.particles = [];
+		this.enemyFalls = [];
 		// Damage numbers 'all' | 'crits' | 'off' and effects 'full' | 'lite' (Issue #11); main.js loads them from visual.js.
 		this.visual = { numbers: 'all', effects: 'full', bubbles: 'all' };
 		this.zaps = [];
@@ -316,6 +378,7 @@ export class Game {
 		this.shots.clear();
 		this.numbers.length = 0;
 		this.particles.length = 0;
+		this.enemyFalls.length = 0;
 		this.zaps.length = 0;
 		this.coals.length = 0;
 		this.arcs.length = 0;
@@ -768,6 +831,7 @@ export class Game {
 		if (last && tm < last.tm - 1) {
 			// Server time went backwards: a new run.
 			this.snaps.length = 0;
+			this.enemyFalls.length = 0;
 			this.livingFx.length = 0;
 			this.forgeFx.clear();
 			this.resetClock();
@@ -828,7 +892,25 @@ export class Game {
 		if (this.lordHitFrames.size || snap.lordHits) trackLordHealth(this.lordHitFrames, snap);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
-		for (const ev of snap.fx) if (Array.isArray(ev)) {
+		snap.eIdx = indexFlat(snap.e, E_STRIDE);
+		snap.fallBodies = matchEnemyFalls(last, snap);
+		let statues;
+		for (let i = 0; i < snap.fx.length; i++) {
+			const ev = snap.fx[i];
+			if (!Array.isArray(ev)) continue;
+			if (ev[0] === 'statue') (statues ??= new Set()).add(ev[1]);
+			if (ev[0] === 'icesh') {
+				// Раскол и гибель приходят с одними координатами. Если между ними
+				// есть другие удары, сверяем id статуи, чтобы сохранить падение соседа.
+				for (let j = i + 1; j < snap.fx.length; j++) {
+					const death = snap.fx[j];
+					if (death?.[0] !== 'die' || death[1] !== ev[1] || death[2] !== ev[2]) continue;
+					if (j === i + 1 || statues?.has(snap.fallBodies?.get(death)?.id)) {
+						(snap.shatteredDeaths ??= new Set()).add(death);
+						break;
+					}
+				}
+			}
 			if (ev[0] === 'buildring' && ev[5] === BLAST_RING && this.forgeLevels && snap.p.length > 4) snap.firecrackerVolley = true;
 			this.shotEvent(ev);
 			// The first segment can finish before the snapshot itself. Queue on
@@ -849,10 +931,10 @@ export class Game {
 		}
 		// Keys replay the run-scoped fusion retirement ledger after a missed cancel delta.
 		for (const [kind, id] of msg.consumedAttacks ?? []) this.shotEvent(['cancel', kind, id]);
-		snap.eIdx = indexFlat(snap.e, E_STRIDE);
 		this.syn = msg.syn | 0;
 		snap.bIdx = indexFlat(snap.b, 5);
 		snap.gIdx = indexFlat(snap.g, 4);
+		snap.gemReveal = gemRevealTimes(prevTm === null ? null : last, snap);
 		if (!this.coolSeen) {
 			for (let i = 3; i < snap.g.length; i += 4) if (snap.g[i] >= 4) {
 				this.coolSeen = true;
@@ -1994,7 +2076,19 @@ export class Game {
 				break;
 			}
 			case 'die': {
-				const def = ENEMIES[ENEMY_TYPES[ev[3]]] || ENEMIES.bat;
+				const type = ENEMY_TYPES[ev[3]], def = ENEMIES[type];
+				if (!def) break;
+				const body = snap?.fallBodies?.get(ev);
+				if (body?.transformed || snap?.shatteredDeaths?.has(ev)) break;
+				if (!def.boss && !def.special && !body?.special) {
+					const x = +ev[1], y = +ev[2];
+					// Старые снимки и удары без направления дают падение на месте.
+					const length = Math.hypot(ev[4], ev[5]);
+					const dx = length ? ev[4] / length : 0, dy = length ? ev[5] / length : 0;
+					const flip = body && x !== body.fromX ? x < body.fromX : dx > 0;
+					this.enemyFalls.push({ x, y, type, id: body?.id, dx, dy, flip, t: 0, life: type === 'brute' ? .33 : .30 });
+					break;
+				}
 				this.burst(+ev[1], +ev[2], def.color, def.boss ? 60 : def.r > 15 ? 14 : 8, def.r);
 				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.3, r0: def.r * 0.5, r1: def.r * 2, color: def.color });
 				break;
@@ -2422,6 +2516,8 @@ export class Game {
 		this.onEvent('dawn', this.lordDie ? 2 : 1);
 	}
 
+	get enemyFallLimit() { return FALL_LIMIT[this.visual.effects]; }
+
 	// New visual settings; numbers already on screen that the new mode hides go away at once.
 	setVisual(v) {
 		this.visual = v;
@@ -2449,6 +2545,7 @@ export class Game {
 		if (this.absorb && (this.absorb.t += dt) > 0.8) this.absorb = null;
 		if (this.lordDie) this.lordDie.t += dt;
 		compact(this.numbers, (n) => (n.t += dt) < 0.8);
+		compact(this.enemyFalls, f => (f.t += dt) < f.life);
 		compact(this.particles, (p) => {
 			p.t += dt;
 			p.x += p.vx * dt;
