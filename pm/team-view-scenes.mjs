@@ -36,7 +36,7 @@ export const scenes = {
 	spring2: { fight: true, at: 300, seed: 512, dasher: 2, falls: [[12, 3]],
 		cards: [['smithBlow', 'smithCrack'], ['knightSpringboard', 'outpost', 'knightDoor'], ['witchBroom', 'witchThief'], ['heraldAlarm', 'heraldStrikes'], ['alchemistGlass', 'alchemistShatter']] },
 	// Alone, under the blasts of one's own weapon.
-	soloSpear: { fight: true, at: 300, seed: 824, cast: [['Анна', 'spearmaiden']], falls: [], cards: [['ranks', 'spearmaidenMaypole', 'spearmaidenTransfer']] },
+	soloSpear: { fight: true, at: 300, seed: 824, cast: [['Анна', 'spearmaiden']], falls: [], cards: [['ranks', 'spearmaidenSweep', 'spearmaidenSecond']] },
 	soloSmith: { fight: true, at: 300, seed: 77, cast: [['Анна', 'smith']], falls: [], cards: [['smithAnvil', 'smithHeat']] },
 	fight3: { fight: true, at: 300, seed: 900, falls: [[9, 4], [13, 3]],
 		cards: [['whirl', 'smithTwin'], ['outpost', 'knightDoor'], ['sabbath', 'cackle'], ['heraldStreet', 'heraldSquare'], ['fuel', 'alchemistSalamander']] },
