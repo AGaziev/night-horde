@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import { Room } from './game.js';
 import { TICK_HZ } from '../public/shared/content.js';
 
@@ -145,11 +145,15 @@ for (const [id, a, b, catalyst] of [
 	assert.deepEqual(r.runLog.p.get(h.pid).duoGain.map(entry => entry.slice(1)), [[id, before, after]]);
 }
 
-// Client text: the real ui.js helper.
+// Текст отчёта из клиентского модуля с теми же справочниками, что и в игре.
 {
-	const src = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');
-	const body = src.slice(src.indexOf('const FREED_SLOT_MS'), src.indexOf('function fillIcons'));
-	const mod = await import('data:text/javascript;base64,' + Buffer.from(body).toString('base64'));
+	const hooks = registerHooks({
+		resolve(id, context, next) {
+			return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
+		},
+	});
+	const mod = await import('../public/js/ui.js');
+	hooks.deregister();
 	assert.equal(mod.duoReportText('Громовой разрез', 410, 640), 'Громовой разрез: 640 урона/с — было 410 (+56%)');
 	assert.equal(mod.duoReportText('Громовой разрез', 400, 300), 'Громовой разрез: 300 урона/с — было 400 (−25%)');
 	assert.equal(mod.duoReportText('Громовой разрез', undefined, 640), 'Громовой разрез: 640 урона/с');
