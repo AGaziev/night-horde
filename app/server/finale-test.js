@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v101');
-assert.equal(PROTO, 60); // #758 the flask of the alchemist
+assert.equal(PROTO, 61);
 
 // --- 1. schedule ---
 {
