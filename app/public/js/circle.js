@@ -45,7 +45,7 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 	const $ = (id) => doc.getElementById(id);
 	const root = $('lobby-circle');
 	const scene = $('bundle-scene');
-	const st = { c: { laid: [], phase: 'idle' }, lobby: null, sceneId: null };
+	const st = { c: { laid: [], phase: 'idle' }, lobby: null, onMeadow: false, sceneId: null };
 
 	const laidMine = () => st.c.laid.some((l) => l.pid === me());
 
@@ -99,7 +99,7 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 	function render() {
 		if (!root) return;
 		const lobby = st.lobby;
-		root.hidden = !lobby || lobby.ruleset === 'horde';
+		root.hidden = !lobby || st.onMeadow || lobby.ruleset === 'horde';
 		const mine = laidMine();
 		const count = st.c.laid.length;
 		const canPut = st.c.phase === 'idle' && (!!pending || shop.canReserve());
@@ -138,7 +138,7 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 	function showOpen() {
 		const c = st.c;
 		// #689: out of the lobby the player still reads the results; the scene waits for circle.lobby().
-		if (!scene || !st.lobby || c.phase !== 'open' || st.sceneId === c.id) return;
+		if (!scene || !st.lobby || st.onMeadow || c.phase !== 'open' || st.sceneId === c.id) return;
 		st.sceneId = c.id;
 		const pid = me();
 		renderScene(scene, {
@@ -189,13 +189,21 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 	function leave() {
 		cancelPending();
 		st.lobby = null;
+		st.onMeadow = false;
 		st.c = { laid: [], phase: 'idle' };
 		closeScene(scene);
 		reconcile(true);
 		render();
 	}
 
-	net.on('start', () => { if (st.lobby) leave(); });
+	net.on('start', msg => {
+		if (msg.sandbox) {
+			// Поляна остаётся частью лобби. Кошелёк участвует во вскрытии, окно остаётся у костра.
+			st.onMeadow = true;
+			if (scene?.open) closeScene(scene);
+			render();
+		} else if (st.lobby) leave();
+	});
 	// При возврате ждём снимок Круга, в том числе пустого.
 	net.on('welcome', () => {
 		cancelPending();
@@ -245,6 +253,8 @@ export function setupCircle({ net, shop, sound = null, me = () => null, getName 
 			if (st.lobby && st.lobby.code !== msg?.code) leave();
 			if (msg?.ruleset === 'horde') refused();
 			st.lobby = msg;
+			// При F5 снимок лобби приходит до состояния Круга и старта поляны.
+			st.onMeadow = !!msg?.players?.find(p => p.pid === me())?.sandbox;
 			render();
 			showOpen();
 		},

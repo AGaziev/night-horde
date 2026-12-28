@@ -4,6 +4,8 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { EventEmitter } from 'node:events';
 import { Hub } from './game.js';
+import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
+import { evolutionPairs } from '../public/shared/evolutions.js';
 import { Net } from '../public/js/net.js';
 
 const hooks = registerHooks({
@@ -173,7 +175,7 @@ test('portal waits for its own wallet, ignores the guest cache and retries a ref
 });
 
 // #612. Сокет передаёт команды в Hub, а очередь задаёт момент получения Web Lock.
-function guestAtFire(cases = 1) {
+function guestAtFire(cases = 1, roomOptions) {
 	const pages = new Map(), delivery = [], sent = [], queue = [];
 	const data = new Map([['nh.og', JSON.stringify({ cases })]]);
 	const store = { get: key => data.get(key), set: (key, value) => data.set(key, value) };
@@ -183,11 +185,11 @@ function guestAtFire(cases = 1) {
 		if (pid === other.pid && msg.t === 'circleCheck') {
 			hub.handle(pid, { t: 'circle', op: 'checked', id: msg.id, w: { cases: 1 } });
 		}
-	});
+	}, roomOptions);
 	function pageFor(pid) {
 		const { doc, nodes } = campDom();
 		const net = Object.assign(Object.create(Net.prototype), {
-			handlers: new Map(), outbox: [], failedAttempts: 0, transport: 'WS', connected: true,
+			handlers: new Map(), snapDec: new SnapshotDecoder(), outbox: [], failedAttempts: 0, transport: 'WS', connected: true,
 			ws: { readyState: 1, send(raw) {
 				const msg = JSON.parse(raw);
 				sent.push(msg);
@@ -236,12 +238,12 @@ function guestAtFire(cases = 1) {
 			for (const msg of delivery) f.net.dispatch(msg);
 			if (drain) unlock();
 		},
-		reload() {
+		reload(transport = 'SSE') {
 			// Браузер уничтожает документ без вызова обработчиков выхода или обрыва.
 			f.net.connected = false;
 			clearTimeout(f.net.reconnectTimer);
 			Object.assign(f, pageFor(me.pid));
-			f.net.transport = 'SSE';
+			f.net.transport = transport;
 			f.reconnect(false);
 		},
 	});
@@ -249,6 +251,68 @@ function guestAtFire(cases = 1) {
 	hub.handle(me.pid, { t: 'create' });
 	return f;
 }
+
+function guestOnMeadow() {
+	const f = guestAtFire(2, { smithy: true, forgeItems: true, forgeLevels: true });
+	f.hub.addPlayer(other.pid, 'Хост');
+	f.hub.handle(other.pid, { t: 'create', hero: 'witch' });
+	const room = f.hub.players.get(other.pid).room;
+	f.hub.handle(me.pid, { t: 'join', code: room.code, hero: 'knight' });
+	f.contribute();
+	const owner = f.shop.bag().reserve.owner;
+	const [[first], [second]] = evolutionPairs('knight');
+	f.hub.handle(me.pid, { t: 'sandbox', op: 'open', evo: first });
+	f.unlock();
+	assert.ok(room.sandboxes.has(me.pid));
+	assert.ok(room.circle.laid.has(me.pid));
+	assert.equal(f.shop.bag().reserve?.owner, owner, 'при входе на поляну свёрток остаётся в брони');
+	return { f, room, owner, second };
+}
+
+test('#708: смена приёма, F5 и возврат сохраняют вклад, вскрытие на поляне даёт одну награду', () => {
+	const { f, room, owner, second } = guestOnMeadow();
+	const box = room.sandboxes.get(me.pid);
+	box.changedAt = 0;
+	f.hub.handle(me.pid, { t: 'sandbox', op: 'set', evo: second });
+	assert.equal(box.evo, second);
+	f.unlock();
+	assert.equal(f.shop.bag().reserve?.owner, owner);
+	f.reload('WS');
+	f.unlock();
+	assert.equal(f.shop.bag().reserve?.owner, owner);
+	assert.ok(f.circle.inCircle());
+	f.hub.handle(me.pid, { t: 'sandbox', op: 'leave' });
+	assert.equal(f.put.textContent, 'Забрать');
+	assert.equal(f.shop.bag().reserve?.owner, owner);
+	f.hub.handle(me.pid, { t: 'sandbox', op: 'open', evo: second });
+	f.hub.handle(other.pid, { t: 'circle', op: 'open' });
+	f.unlock();
+	assert.equal(f.sent.find(m => m.op === 'checked')?.w?.cases, 2);
+	f.hub.finishCircles();
+	f.unlock();
+	assert.deepEqual(f.delivery.map(m => m.op), ['opened', 'got']);
+	assert.equal(f.shop.bag().cases, 1);
+	assert.deepEqual(f.shop.bag().jr.map(row => row.id), [f.delivery[0].content.id]);
+	assert.ok(room.sandboxes.has(me.pid));
+	f.hub.handle(me.pid, { t: 'sandbox', op: 'leave' });
+	const key = room.members.get(me.pid).putKey;
+	f.contribute();
+	assert.equal(f.sent.filter(m => m.op === 'put').at(-1).putKey, key);
+	assert.ok(room.circle.laid.has(me.pid));
+});
+
+test('#708: старт общим отрядом возвращает невскрытый свёрток гостя с поляны', () => {
+	const { f, room } = guestOnMeadow();
+	f.hub.handle(other.pid, { t: 'start' });
+	f.unlock();
+	assert.equal(room.state, 'play');
+	assert.equal(room.circle.laid.size, 0);
+	assert.equal(f.circle.inCircle(), false);
+	assert.equal(f.shop.bag().reserve, null);
+	assert.equal(f.shop.bag().cases, 2);
+	assert.deepEqual(f.delivery, []);
+	assert.deepEqual(f.shop.bag().jr, []);
+});
 
 function assertFree(f) {
 	assert.equal(f.shop.bag().cases, 1);
@@ -596,8 +660,7 @@ test('#612: F5, выход и вторая вкладка между событ�
 	assert.equal(checked, 2016 * 31);
 });
 
-// #689: the group is back in the lobby and opens the circle while this player still reads the results.
-test('an opening does not cover the results of a player who is not in the lobby yet', () => {
+function openingScene() {
 	const make = () => ({
 		children: [], style: { setProperty() {} }, dataset: {}, classList: { add() {}, remove() {}, toggle() {} }, hidden: false, open: false,
 		append(...nodes) { this.children.push(...nodes); }, appendChild(node) { this.children.push(node); return node; },
@@ -613,6 +676,12 @@ test('an opening does not cover the results of a player who is not in the lobby 
 	const shop = { canReserve: () => false, bag: () => ({ cases: 0 }), onWear() {}, release() {} };
 	const circle = setupCircle({ doc, win: { matchMedia: () => ({ matches: true }) }, shop, net, me: () => me.pid });
 	const opening = { phase: 'open', id: 7, left: 2200, laid: [other], bundles: [{ ...other, content: { r: 'soot', og: 3 } }] };
+	return { circle, scene, opening, net };
+}
+
+// #689: the group is back in the lobby and opens the circle while this player still reads the results.
+test('an opening does not cover the results of a player who is not in the lobby yet', () => {
+	const { circle, scene, opening, net } = openingScene();
 	circle.lobby(room);
 	net.emit('start', {});
 	net.emit('circle', opening);
@@ -622,4 +691,21 @@ test('an opening does not cover the results of a player who is not in the lobby 
 	scene.close();
 	circle.lobby(room);
 	assert.equal(scene.open, false, 'a lobby update does not repeat the scene');
+});
+
+test('#708: окно вскрытия оставляет управление поляне, в том числе при F5', () => {
+	const { circle, scene, opening, net } = openingScene();
+	circle.lobby(room);
+	net.emit('start', { sandbox: {} });
+	net.emit('circle', opening);
+	assert.equal(scene.open, false);
+
+	// При восстановлении вкладки снимок открытого Круга приходит перед start.
+	const restored = openingScene();
+	restored.circle.lobby({ ...room, players: [{ ...me, sandbox: true }] });
+	restored.net.emit('circle', opening);
+	assert.equal(restored.scene.open, false);
+	restored.net.emit('start', { sandbox: {} });
+	restored.circle.lobby(room);
+	assert.equal(restored.scene.open, true, 'после Esc текущее вскрытие видно у костра');
 });
