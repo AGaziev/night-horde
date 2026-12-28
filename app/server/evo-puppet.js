@@ -35,7 +35,7 @@ export function hold(room, h, e, key, seconds, opts = {}) {
 // Spitters and bloaters may be led too. A marked attack in progress is broken by the hold.
 export const loose = (e, now) => !e.dead && !e.boss && !e.bk && !e.elite && !e.champion && !e.chain && !e.outpost && !e.caravan &&
 	!e.def.body && !e.def.special && (!e.ai || e.ai === 'ranged' || e.ai === 'exploder') && !e.bs &&
-	!(e.statueUntil > now || e.goldUntil > now || e.immuneT > now);
+	!(e.statueUntil > now || e.goldUntil > now || e.glassUntil > now || e.immuneT > now);
 
 export const heldBy = (e, h, key) => e.hold && e.hold.h === h && (!key || e.hold.key === key) ? e.hold : null;
 
