@@ -1,4 +1,12 @@
 {
+  "forge_firecracker": {
+    "file": "forge_firecracker.png",
+    "cell": [96, 96],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [48, 48],
+    "bodyRadius": 0
+  },
   "knight": {
     "file": "knight.png",
     "cell": [
@@ -4136,6 +4144,20 @@
       64
     ],
     "bodyRadius": 0
+  },
+  "ember_ground": {
+    "file": "ember_ground.png",
+    "cell": [
+      112,
+      112
+    ],
+    "frames": 7,
+    "fps": 0,
+    "anchor": [
+      56,
+      56
+    ],
+    "bodyRadius": 54
   },
   "fall_ghoul": {
     "file": "fall_ghoul.png",

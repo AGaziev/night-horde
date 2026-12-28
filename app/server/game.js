@@ -104,6 +104,18 @@ const WORLD_LIMIT = 100000;
 const MAX_HIT_FX = 32;
 const KNIFE_AIM_RANGE = 550;
 const round3 = (v) => Math.round(v * 1000) / 1000;
+// Угли рождаются до updatePuddles того же такта. Последовательное вычитание
+// dt даёт другой край, чем округление life * TICK_HZ. Один расчёт на срок ранга.
+const emberDurations = new Map();
+function emberDuration(life) {
+	if (!emberDurations.has(life)) {
+		const dt = 1 / TICK_HZ;
+		let ticks = 0;
+		for (let left = life - dt; left > 0; left -= dt) ticks++;
+		emberDurations.set(life, ticks * dt);
+	}
+	return emberDurations.get(life);
+}
 const MAX_DIE_FX = 40;
 const SEPARATION_NEIGHBORS = 10;
 const PROJ_R = 6;
@@ -1212,6 +1224,7 @@ export class Room {
 		this.gems = [];
 		this.xpHot = this.xpCool = 0; // #156: xp collected hot / cooled
 		this.puddles = [];
+		this.emberTimes = null;
 		this.bosses = [];
 		this.bossIdx = 0;
 		// #199: the last regular boss sized by BOSS_POWER: { group, dealt, near (s with an alive hero close), nearMark }.
@@ -7440,10 +7453,18 @@ export class Room {
 		const z = { id: this.nextId++, owner: h, x, y, r, life, dmg, tick, t: 0, src: this.weaponSource(h, src), burn, tag, ...extra };
 		this.puddles.push(z);
 		const zk = extra?.zk ?? (extra?.mark ? 3 : 1);
+		if (tag === 'embers') {
+			z.emberBorn = round3(this.time);
+			z.emberUntil = round3(this.time + emberDuration(life));
+			(this.emberTimes ??= []).push(z.id, z.emberBorn, z.emberUntil);
+		}
 		if (zk) this.fx.push(['zk', z.id, zk]);
 		let mine = 0;
 		for (const p of this.puddles) if (p.owner === h && p.tag === tag) mine++;
-		if (mine > max) this.puddles.splice(this.puddles.findIndex((p) => p.owner === h && p.tag === tag), 1);
+		if (mine > max) {
+			const [oldest] = this.puddles.splice(this.puddles.findIndex((p) => p.owner === h && p.tag === tag), 1);
+			if (tag === 'embers') (this.emberTimes ??= []).push(oldest.id, oldest.emberBorn, round3(this.time));
+		}
 		return z;
 	}
 
@@ -8410,7 +8431,13 @@ export class Room {
 		let j = 0;
 		for (const z of this.puddles) {
 			z.life -= dt;
-			if (z.life <= 0) { z.onEmpty?.(); continue; }
+			if (z.life <= 0) {
+				if (z.tag === 'embers' && z.emberUntil !== round3(this.time)) {
+					(this.emberTimes ??= []).push(z.id, z.emberBorn, round3(this.time));
+				}
+				z.onEmpty?.();
+				continue;
+			}
 			if (z.slow > 0) this.slowInPuddle(z);
 			z.t -= dt;
 			if (z.t <= 0) {
@@ -8938,7 +8965,13 @@ export class Room {
 		}
 		const z = [];
 		let zLooks;
-		for (const pz of this.puddles) if (!pz.hidden && visible(pz.x, pz.y)) {
+		for (const pz of this.puddles) {
+			const seen = !pz.hidden && visible(pz.x, pz.y);
+			if (pz.tag === 'embers') {
+				if (seen && pz.outOfView) (this.emberTimes ??= []).push(pz.id, pz.emberBorn, pz.emberUntil);
+				pz.outOfView = !seen;
+			}
+			if (!seen) continue;
 			z.push(pz.id, Math.round(pz.x), Math.round(pz.y), Math.round(pz.r));
 			if (pz.zk >= 5 && pz.zk <= 7) (zLooks ??= []).push(pz.id, pz.zk);
 		}
@@ -8974,6 +9007,10 @@ export class Room {
 			this.enemyDrops = null;
 		}
 		if (zLooks) msg.zLooks = zLooks;
+		if (this.emberTimes) {
+			msg.emberTimes = this.emberTimes;
+			this.emberTimes = null;
+		}
 		// Active peak: [index into PEAKS, seconds left, duration]; drives the client's eclipse mask, dawn tint and HUD.
 		if (this.peak) msg.pk = [this.peak.i, Math.round((this.peak.at + this.peak.dur - this.time) * 10) / 10, this.peak.dur];
 		// v21 finale: [phase 1..4, seconds left (prelude: to the Lord, then to the end), ring centre x, y, radius now, final radius].
@@ -9046,7 +9083,13 @@ export class Room {
 				json = cache[format] ??= JSON.stringify(legacySnapshot(v?.msg ?? msg, shortTraps));
 			}
 			else if (out.isKey || this.needKey.has(pid)) {
-				const make = () => ({ ...out.key(), relicField: this.resumeRelicField(msg.fx), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] });
+				const make = () => {
+					const full = { ...out.key(), relicField: this.resumeRelicField(msg.fx), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] };
+					// Возврат в бой восстанавливает и возраст уже горящих углей.
+					const active = this.puddles.filter(z => z.tag === 'embers' && !z.outOfView);
+					if (active.length) full.emberTimes = [...(msg.emberTimes ?? []), ...active.flatMap(z => [z.id, z.emberBorn, z.emberUntil])];
+					return full;
+				};
 				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
 			} else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
 			this.needKey.delete(pid);
