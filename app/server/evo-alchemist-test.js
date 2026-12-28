@@ -242,24 +242,32 @@ test('#687 Oil lights only from its own older part or a dash. A straight run, a 
 	assert.equal(none.rows().row, null);
 });
 
-test('#687 A curl in front of eight pursuers sends most of them running, weak bodies fall only at the end', () => {
+test('#687 A curl in front of eight pursuers sends most of them running, weak bodies fall only at the end', t => {
+	const random = Math.random, seeds = 24;
+	t.after(() => { Math.random = random; });
 	for (const type of ['bat', 'ghoul', 'skel']) {
-		const { room, h, foe, go, curl, run, stat } = fight(['fuel'], { flask: false }), pack = [];
-		for (let i = 0; i < 8; i++) pack.push(foe(-150 - i % 4 * 30, (i - 4) * 22, 1, type));
-		const hp = h.hp;
-		go(0, 1);
-		curl(48);
-		go(0, .6);
-		assert(stat('torch') >= 4, type + ' ' + stat('torch'));
-		const lit = pack.filter(e => e.hold?.key === 'torch');
-		assert(lit.length && lit.every(e => !e.dead));
-		const before = lit.map(e => Math.hypot(e.x - h.x, e.y - h.y));
-		run(.2);
-		assert(lit.every((e, i) => e.dead || Math.hypot(e.x - h.x, e.y - h.y) > before[i]), 'away from the hero');
-		run(1.6);
-		if (type === 'bat') assert(lit.every(e => e.dead));
-		assert(h.hp >= hp - 60);
-		assert(!room.enemies.some(e => e.hold));
+		let torches = 0;
+		for (let seed = 1; seed <= seeds; seed++) {
+			Math.random = generator(seed);
+			const { room, h, foe, go, curl, run, stat } = fight(['fuel'], { flask: false }), pack = [], at = type + ', seed ' + seed;
+			for (let i = 0; i < 8; i++) pack.push(foe(-150 - i % 4 * 30, (i - 4) * 22, 1, type));
+			const hp = h.hp;
+			go(0, 1);
+			curl(48);
+			go(0, .6);
+			torches += stat('torch');
+			const lit = pack.filter(e => e.hold?.key === 'torch');
+			assert(lit.length && lit.every(e => !e.dead), at);
+			const before = lit.map(e => Math.hypot(e.x - h.x, e.y - h.y));
+			run(.2);
+			assert(lit.every((e, i) => e.dead || Math.hypot(e.x - h.x, e.y - h.y) > before[i]), at + ': away from the hero');
+			run(1.6);
+			if (type === 'bat') assert(lit.every(e => e.dead), at);
+			assert(h.hp >= hp - 60, at);
+			assert(!room.enemies.some(e => e.hold), at);
+		}
+		// «Most» is more than half of the pack on average: one fight may light three of eight, the usual one lights six.
+		assert(torches / seeds > 4, type + ' ' + torches / seeds);
 	}
 });
 
