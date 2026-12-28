@@ -4,39 +4,13 @@
 // issued to that item.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import zlib from 'node:zlib';
+import { decodePng } from './test-png.js';
 import { test } from 'node:test';
 import { PLAYER_COLORS } from '../public/shared/content.js';
 
 const DIR = new URL('../public/sprites/ogranka/', import.meta.url);
 const manifest = JSON.parse(fs.readFileSync(new URL('ogranka.json', DIR), 'utf8'));
 const OUTLINE = [0x15, 0x13, 0x20];
-
-// Minimal decoder for 8-bit RGBA, non-interlaced PNG (as in sprites-bugler-shield-test.js).
-function decodePng(buf) {
-	assert.equal(buf.toString('latin1', 1, 4), 'PNG');
-	let pos = 8, width = 0, height = 0;
-	const idat = [];
-	while (pos < buf.length) {
-		const len = buf.readUInt32BE(pos), kind = buf.toString('latin1', pos + 4, pos + 8), data = buf.subarray(pos + 8, pos + 8 + len);
-		if (kind === 'IHDR') {
-			width = data.readUInt32BE(0); height = data.readUInt32BE(4);
-			assert.deepEqual([data[8], data[9], data[12]], [8, 6, 0], 'RGBA 8 bit, not interlaced');
-		} else if (kind === 'IDAT') idat.push(data);
-		pos += 12 + len;
-	}
-	const raw = zlib.inflateSync(Buffer.concat(idat)), stride = width * 4, px = Buffer.alloc(stride * height);
-	for (let y = 0; y < height; y++) {
-		const f = raw[y * (stride + 1)], row = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)), o = y * stride;
-		for (let x = 0; x < stride; x++) {
-			const a = x >= 4 ? px[o + x - 4] : 0, b = y ? px[o - stride + x] : 0, c = x >= 4 && y ? px[o - stride + x - 4] : 0;
-			const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
-			const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
-			px[o + x] = (row[x] + pred) & 255;
-		}
-	}
-	return { width, height, px };
-}
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 function hsl([r, g, b]) {
