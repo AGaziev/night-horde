@@ -35,12 +35,12 @@ function canvas() {
 		scale(sx) { mirror *= sx; },
 		drawImage(img, u, v, cw, ch, left, top, width, height) {
 			const point = dx => [Math.round(x + Math.cos(angle) * dx * mirror), Math.round(y + Math.sin(angle) * dx * mirror)];
-			images.push({ layer, img, frame: u / cw, a: point(left), b: point(left + width), x, y, height, alpha: this.globalAlpha, blend: this.globalCompositeOperation });
+			images.push({ layer, img, frame: u / cw, a: point(left), b: point(left + width), x, y, top, height, alpha: this.globalAlpha, blend: this.globalCompositeOperation });
 		},
 	};
 	const sprites = { ready: true, get(id) {
 		const { cell: [cw, ch], frames } = sheets[id];
-		return { img: id, cw, ch, frames };
+		return { img: id, flip: id, cw, ch, frames, ax: cw / 2, ay: ch };
 	} };
 	return { images, ctx, sprites, setLayer(value) { layer = value; } };
 }
@@ -250,6 +250,140 @@ for (const me of [1, 8]) {
 }
 
 test('Удержание у края снимков оставляет разрыв на месте седьмой цели', t => firstStep(t, 1, { edge: true }));
+
+// Запись комнаты на часах сервера. Граница «Обрыва» ровно 50 с на обеих камерах.
+function lethalFrames(t, me, kills, key, { edge = false, allyKill = false } = {}) {
+	t.mock.method(Math, 'random', generator(845));
+	const net = Object.assign(Object.create(Net.prototype), { outbox: [], handlers: new Map(), snapDec: new SnapshotDecoder() });
+	net.resetSnapshots();
+	const game = new Game(net), ordinary = new Game(net);
+	game.me = ordinary.me = me;
+	// Обычный показ тех же смертей задаёт время появления чужого опыта, в том числе при анимации падения.
+	net.on('s', msg => ordinary.onSnapshot({ ...msg, fx: msg.fx.filter(e => e[0] !== 'forgefx' || e[2] !== 74) }));
+	net.on('s', msg => game.onSnapshot(msg));
+	let packet;
+	const room = new Room('TEST', (pid, msg, wire) => {
+		if (pid !== me || msg.t !== 's') return;
+		if (msg.tm === 50) packet = wire;
+		net.receive(wire);
+	}, { smithy: true, forgeItems: true, forgeLevels: true });
+	for (let pid = 1; pid <= me; pid++) room.addPlayer(pid, String(pid), 'stormcaller');
+	assert(room.start());
+	game.begin(room.startMsg());
+	ordinary.begin(room.startMsg());
+	room.time = 45;
+	room.spawn = room.addXp = () => {};
+	const hero = room.heroes.get(1);
+	for (const h of room.heroes.values()) {
+		h.x = h.y = 0;
+		if (h !== hero) h.weapons.clear();
+	}
+	hero.arsenal = gearOf(['teeth', 'special', 'stormcallerHold', 'stormcallerSnap']);
+	const positions = edge ? [[220,0],[366,0],[511,0],[656,0],[801,0],[946,0],[1030,0],[976,130]]
+		: enemies.map(([, y], i) => [100 + 48 * i, y]);
+	for (const xy of positions) {
+		const e = room.spawnEnemy('ghoul', [hero], 1, xy);
+		e.maxHp = 10000;
+		e.hp = 6000;
+		e.speed = 0;
+	}
+	const other = room.spawnEnemy('bat', [hero], 1, [-400, 100]);
+	other.speed = 0;
+	room.rebuildGrid();
+	let targets, otherDrop;
+	for (let tick = 1; tick <= 153; tick++) {
+		if (tick === 150) {
+			targets = [...hero.arsenalState.stormcallerHold.chain];
+			assert.equal(targets.length, 8);
+			for (const e of kills === 1 ? [targets[3]] : targets) e.hp = 1;
+			// Чужая гибель и новый чужой кристалл в точке четвёртой цели.
+			other.x = targets[3].x; other.y = targets[3].y;
+			room.killEnemy(other, hero);
+			otherDrop = room.gems.at(-1).id;
+			if (allyKill) room.killEnemy(targets[3], room.heroes.get(me));
+			if (key) room.needKey.add(me);
+		}
+		hero.weapons.get('lightning').t = 100;
+		room.onPos(1, { x: hero.x + (tick >= 150 ? 2 : 0), y: hero.y, fx: 1, fy: 0, epoch: hero.moveEpoch ?? 0 });
+		room.tick(1 / 30);
+	}
+	assert.equal(JSON.parse(packet).K === 1, key);
+	const impact = game.snaps.find(s => s.tm === 50), previous = game.snaps.find(s => s.tm === 49.9);
+	assert.equal(impact.fx.filter(e => e[0] === 'forgefx' && e[2] === 74).length, 1);
+	const visible = targets.filter(e => previous.eIdx.has(e.id));
+	assert.equal(visible.length, edge ? 7 : 8);
+	const dead = visible.filter(e => e.dead);
+	const deaths = [], effect = game.effect.bind(game);
+	t.mock.method(game, 'effect', (ev, snap) => {
+		if (ev[0] === 'die' && ENEMY_TYPES[ev[3]] === 'ghoul') deaths.push(ev.slice(1, 3));
+		effect(ev, snap);
+	});
+	const { ctx, images, sprites } = canvas();
+	const surface = new Proxy(ctx, { get: (obj, key) => obj[key] ?? (() => {}) });
+	const renderer = Object.assign(Object.create(Renderer.prototype), { tmp: {}, sprites, visible: () => true,
+		elites: [], ecount: new Int32Array(ENEMY_TYPES.length) });
+	for (const k of ['ex','ey','eh','eid','edx','est']) renderer[k] = ENEMY_TYPES.map(() => new Float64Array(16));
+	game.clockRef = ordinary.clockRef = 0;
+	const frames = [];
+	for (let ms = 49880; ms <= 50100; ms += 10) frames.push(ms);
+	frames.splice(frames.indexOf(50000), 0, 49999.5);
+	for (const ms of frames) {
+		const tm = ms / 1000, flashed = ms >= 50000;
+		game.renderTm = null; // Задаём точное время кадра, включая саму границу.
+		game.updateView(tm);
+		assert.equal(game.view.tm, tm);
+		game.applyEffects();
+		game.updateEffects(.01);
+		if (ms === 50060) net.receive(packet);
+		images.length = 0;
+		renderer.lightningLift?.clear();
+		drawWeapons(surface, renderer, game, tm, 'ground');
+		renderer.drawGems(surface, game.view, tm);
+		renderer.drawEnemies(surface, game.view, tm);
+		drawWeapons(surface, renderer, game, tm, 'front');
+		const spritesOf = id => images.filter(p => p.img === id);
+		const bodyCount = visible.length - (flashed ? dead.length : 0);
+		const contactCount = flashed && allyKill || !flashed && edge ? 7 : 8;
+		const actualGems = spritesOf('gems');
+		ordinary.renderTm = null;
+		ordinary.updateView(tm);
+		const reference = ordinary.view;
+		const g = reference.b.g;
+		const shown = flashed ? g : g.filter((_, i) => g[i - i % 4] === otherDrop);
+		const expectedImages = images.length;
+		renderer.drawGems(surface, { ...reference, b: { ...reference.b, g: shown } }, tm);
+		const gemCount = images.length - expectedImages;
+		assert.deepEqual(actualGems, images.splice(expectedImages), 'кристаллы тех же врагов в точках дропа');
+		assert.deepEqual([spritesOf('ghoul').length, of(images, 'contact').length, deaths.length, spritesOf('gems').length],
+			[bodyCount, contactCount, flashed ? kills : 0, gemCount], 'тела, контакты, die, кристаллы · ' + ms);
+		assert.equal(spritesOf('bat').length, Number(ms <= 49900), 'чужое тело · ' + ms);
+		const ty = ENEMY_TYPES.indexOf('ghoul'), n = renderer.ecount[ty];
+		const ids = [...renderer.eid[ty].subarray(0,n)];
+		assert.deepEqual(new Set(ids), new Set(visible.filter(e => !flashed || !e.dead).map(e => e.id)));
+		if (!flashed) for (const foe of dead) {
+			const i = ids.indexOf(foe.id), j = previous.eIdx.get(foe.id);
+			if (ms >= 49900) assert.equal(renderer.eh[ty][i], previous.e[j + 4], 'здоровье до гибели');
+			assert.equal(renderer.ex[ty][i], previous.e[j + 2]);
+			assert.equal(renderer.ey[ty][i], previous.e[j + 3] - (renderer.lightningLift?.get(foe.id) ?? 0));
+		}
+		if (ms === 50000) for (const foe of dead) {
+			const offset = previous.eIdx.get(foe.id);
+			assert(deaths.some(([x, y]) => x === previous.e[offset + 2] && y === previous.e[offset + 3]), 'начало падения на месте тела');
+		}
+		if (flashed) for (const xy of deaths) {
+			if (allyKill && xy[0] === Math.round(targets[3].x) && xy[1] === Math.round(targets[3].y)) continue;
+			assert(impact.fx.some(ev => ev[0] === 'forgefx' && ev[2] === 74 &&
+			ev.slice(6).some((x, i, coords) => i % 2 === 0 && x === xy[0] && coords[i + 1] === xy[1])));
+		}
+	}
+}
+
+for (const me of [1, 8]) for (const kills of [1, 8]) for (const key of [false, true]) {
+	test(`Тела и опыт каждые 10 мс, камера ${me}, добито ${kills}, ${key ? 'ключ' : 'дельта'}`,
+		t => lethalFrames(t, me, kills, key));
+}
+test('Добивание на краю обоих снимков сохраняет только видимые тела', t => lethalFrames(t, 1, 8, false, { edge: true }));
+test('Напарник добивает удержанную цель в том же пакете', t => lethalFrames(t, 8, 1, false, { allyKill: true }));
 
 test('Заряд от одной до трёх секунд меняет рисунок, жар и толщину независимо от числа целей', () => {
 	for (const lite of [false, true]) {

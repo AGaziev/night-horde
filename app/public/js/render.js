@@ -905,7 +905,7 @@ export class Renderer {
 
 	drawGems(ctx, view, now) {
 		const { a, b, t } = view;
-		const g = b.g;
+		const g = t < 1 && b.beforeBreakGems || b.g;
 		if (!g.length) return;
 		// #123: pixel gems from the Codex sheet; the soft tier glow under them stays an effect layer.
 		// #156: tier + 4 is a cooled gem («Хвост кометы»): its own sheet, an ember glow and, while it crawls, a spark tail.
@@ -1122,7 +1122,7 @@ export class Renderer {
 
 	drawEnemies(ctx, view, now) {
 		const b = view.b;
-		const e = b.e;
+		const e = view.t < 1 && b.beforeBreakEnemies || b.e;
 		const cnt = this.ecount;
 		cnt.fill(0);
 		const p = this.tmp;
@@ -1131,7 +1131,7 @@ export class Renderer {
 		for (let i = 0; i + E_STRIDE <= e.length; i += E_STRIDE) {
 			const type = e[i + 1] | 0;
 			if (type < 0 || type >= TYPE_COUNT) continue;
-			lerpEnemy(view, i, p);
+			lerpEnemy(view, i, p, e);
 			if (!this.visible(p.x, p.y) && !BOSS_SET.has(type)) continue;
 			const st = e[i + 5] | 0;
 			if (st & ST.elite) {
