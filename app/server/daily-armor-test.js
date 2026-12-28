@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
-import { dailyFor } from '../public/shared/daily.js';
+import { DAILY_VERSION, dailyFor } from '../public/shared/daily.js';
 
 let day = Date.UTC(2026, 10, 14);
 while (dailyFor(day).id !== 'armor') day += 86400000;
@@ -14,9 +14,9 @@ function scene(mode, players = 1, old = null) {
 }
 
 for (const mode of ['lunch', 'night']) for (let players = 1; players <= 8; players++) {
-	test(`Armor v5 ${mode}/${players}: locked terms and native hit retain fractional armor`, () => {
+	test(`Armor v${DAILY_VERSION} ${mode}/${players}: locked terms and native hit retain fractional armor`, () => {
 		const r = scene(mode, players), h = r.heroes.get(1), armor = mode === 'lunch' ? .5 : 1;
-		assert.equal(r.daily.version, 5); assert.equal(h.mods.armor, armor); assert.equal(h.mods.speedMul, .9);
+		assert.equal(r.daily.version, DAILY_VERSION); assert.equal(h.mods.armor, armor); assert.equal(h.mods.speedMul, .9);
 		const before = h.hp; r.hurtPlayer(h, 10);
 		assert.equal(before - h.hp, 10 * h.trait.dmgTaken - armor);
 		r.hurtPlayer(h, .1); assert.equal(before - h.hp, 10 * h.trait.dmgTaken - armor + 1);
@@ -24,8 +24,7 @@ for (const mode of ['lunch', 'night']) for (let players = 1; players <= 8; playe
 	});
 }
 
-for (const version of [1, 2, 3, 4]) test(`Armor v${version} keeps the actual locked bonus`, () => {
-	const armor = version <= 2 ? 2 : 1;
+for (const [version, armor] of [[1, 2], [2, 2], [3, 1], [4, 1], [5, .5]]) test(`Armor v${version} keeps the actual locked bonus`, () => {
 	const old = { ...dailyFor(day), version, mods: { armor, speed: .9 } };
 	const r = scene('lunch', 1, old), h = r.heroes.get(1);
 	assert.equal(h.mods.armor, armor); assert.deepEqual(r.daily.mods, old.mods);

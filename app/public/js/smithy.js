@@ -200,7 +200,7 @@ const ranked = (name, n) => n > 1 ? name + ' ×' + n : name;
 function vitalRules() {
 	const B = VITALS.bandage;
 	return [
-		el('p', '', 'В каждой пятой тройке одна карта «Стойкости» занимает место «Доработки». Если там эволюция, «Стойкость» придёт следом. Возьмёте её, и оружие на этом уровне не усилится.'),
+		el('p', '', 'В каждой пятой тройке может появиться одна карта «Стойкости». Если там эволюция, «Стойкость» придёт следом. Возьмёте её, и оружие на этом уровне не усилится.'),
 		el('p', '', 'Карта открывает линию целиком, оба ранга сразу. За забег можно взять ' + VITALS.lines + ' линии, вторая закроет остальные. Если отказаться от карты или сменить тройку, эта линия пропустит следующий показ.'),
 		el('p', '', '«Перевязка» не занимает линию. Она может прийти с ' + B.from + '-й тройки, если здоровья меньше половины. Лечит дважды, взять её можно один раз. Клавиша T её не вызывает. Если отказаться, она пропустит ' + B.pause + ' тройки.'),
 	];
@@ -403,8 +403,11 @@ export class SmithyUI {
 	}
 
 	lobby(smithy, hero, forgeItems = false, forgeLevels = false) {
-		const book = $('smithy-book');
-		$('classic-book').hidden = $('duo-book-count').hidden = smithy;
+		const book = $('smithy-book'), classic = $('classic-book');
+		if (smithy && classic.contains(document.activeElement)) {
+			$('camp-book-dialog').querySelector('form[method="dialog"] button').focus({ preventScroll: true });
+		}
+		classic.hidden = $('duo-book-count').hidden = smithy;
 		book.hidden = !smithy;
 		$('camp-open-book').textContent = $('camp-book-title').textContent = smithy ? 'Кузня' : 'Книга связок';
 		if (!smithy || !HEROES[hero] || (this.bookHero === hero && this.bookItems === forgeItems && this.bookLevels === forgeLevels)) return;

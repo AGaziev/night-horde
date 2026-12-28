@@ -9,12 +9,19 @@ import { Room } from './game.js';
 // Issue #39: a downed hero watches living allies with the real Room snapshots, client Game and HUD.
 class FakeNode {
 	constructor() { this.children = []; this.style = {}; this.hidden = false; this.textContent = ''; this.className = ''; }
-	appendChild(c) { this.children.push(c); return c; }
+	appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
 	append(...c) { this.children.push(...c); }
 	setAttribute() {}
 	removeAttribute() {}
 	addEventListener() {}
-	contains() { return false; }
+	contains(node) { return node === this || this.children.some(child => child.contains(node)); }
+	closest(selector) {
+		if (selector === '[hidden]') return this.hidden ? this : this.parentNode?.closest(selector);
+		return null;
+	}
+	getClientRects() { return this.closest('[hidden]') ? [] : [{}]; }
+	focus() { if (this.getClientRects().length) document.activeElement = this; }
+	blur() { if (document.activeElement === this) document.activeElement = document.body; }
 	querySelectorAll() { return []; }
 	querySelector() { return null; }
 	get classList() { return { add() {}, remove() {}, toggle() {}, contains: () => false }; }
@@ -358,5 +365,41 @@ test('HUD shows the spectate control only while downed with a living ally', () =
 		assert.equal(P.st, 8);
 	} finally { f.restore(); }
 });
+
+for (const [scenario, players, lifting, inOffer, target] of [
+	['живой союзник', 2, false, true, 'spectate-prev'],
+	['уже идёт подъём, пауза скрыта', 2, true, true, 'body'],
+	['в соло доступна пауза', 1, false, true, 'hud-pause'],
+	['фокус был вне карточек', 2, false, false, 'outside'],
+]) {
+	test(`#273: фокус при первом падении — ${scenario}`, () => {
+		const f = fixture(players);
+		try {
+			nodes.clear();
+			const byId = id => document.getElementById(id);
+			document.body = new FakeNode();
+			byId('hud-down').appendChild(byId('hud-spectate')).appendChild(byId('spectate-prev'));
+			const ui = Object.create(UI.prototype);
+			ui.cache = {};
+			ui.levelup = byId('levelup');
+			const card = ui.levelup.appendChild(new FakeNode());
+			ui.updateHud(f.game);
+			assert.equal(byId('hud-spectate').hidden, true);
+			(inOffer ? card : byId('outside')).focus();
+
+			f.room.downHero(f.hero(1), 'offline');
+			if (lifting) f.hero(1).rev = 6;
+			f.push();
+			ui.updateHud(f.game);
+			assert.equal(ui.offerDeferred(), true);
+			assert.equal(document.activeElement, target === 'body' ? document.body : byId(target), target);
+		} finally {
+			nodes.clear();
+			delete document.activeElement;
+			delete document.body;
+			f.restore();
+		}
+	});
+}
 
 process.on('exit', () => { if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument); else delete globalThis.document; });
