@@ -743,10 +743,13 @@ function bagMsg(rec, day) {
 	};
 }
 
+// Первая версия страницы, которая понимает h_cards и gain.
+const NEW_BUDNIKI_MIN_PROTO = 65;
+
 // До обновления страницы старая Лавка пропускает prog без числового баланса.
 // Остальной прогресс портала остаётся доступен и при отложенной перезагрузке.
 export function progressJson(msg, proto) {
-	if (proto < 68 && msg.bud?.slots.some(s => s.k === 'h_cards' || s.k === 'gain')) {
+	if (proto < NEW_BUDNIKI_MIN_PROTO && msg.bud?.slots.some(s => s.k === 'h_cards' || s.k === 'gain')) {
 		return JSON.stringify({ ...msg, og: undefined, bud: undefined });
 	}
 	return JSON.stringify(msg);
