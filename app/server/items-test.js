@@ -221,6 +221,78 @@ test('smoke: hostile shots die inside the cloud, enemies there are slowed, the h
 	assert.equal(r.smokes.length, 0);
 });
 
+test('дым гасит выстрел Плевуна на входе в облако до попадания в героя', () => {
+	for (const smoke of [false, true]) {
+		const r = room();
+		const h = r.heroes.get(1);
+		if (smoke) r.useSmoke(h);
+		h.x = 116;
+		const e = foe(r, 143, 0, 'spitter');
+		r.fireHostile(e, h);
+		const shot = r.hostile[0];
+		const hp = h.hp;
+		r.tick(dt);
+		assert.equal(r.hostile.length, 0);
+		const end = r.fx.find(f => f[0] === 'epend' && f[1] === shot.id);
+		if (smoke) {
+			assert.equal(h.hp, hp);
+			assert.deepEqual(end.slice(3), [140, 0, 0]);
+		} else {
+			assert.ok(h.hp < hp);
+			assert.deepEqual(end.slice(3), [137, 0, 1]);
+		}
+	}
+});
+
+for (const [name, heroX, endX, hit] of [
+	['герой снаружи', 170, 191, true],
+	['центр героя на границе', 140, 161, true],
+	['край попадания на границе', 119, 140, true],
+	['герой за облаком', -190, 140, false],
+]) {
+	test('быстрый выстрел за один такт — ' + name, () => {
+		const r = room();
+		const h = r.heroes.get(1);
+		r.useSmoke(h);
+		h.x = heroX;
+		const hp = h.hp;
+		r.hostile.push({ id: 901, x: 200, y: 0, vx: -12000, vy: 0, life: 1, dmg: 10, from: 'spitter:shot' });
+		r.tick(dt);
+		assert.equal(h.hp < hp, hit);
+		assert.equal(r.hostile.length, 0);
+		const end = r.fx.find(f => f[0] === 'epend' && f[1] === 901);
+		assert.deepEqual(end.slice(3), [endX, 0, Number(hit)]);
+	});
+}
+
+test('из двух облаков отряда выстрел гасит первое по ходу движения', () => {
+	const r = room(['ranger', 'witch']);
+	const [a, b] = r.heroes.values();
+	r.useSmoke(a);
+	b.x = 100;
+	r.useSmoke(b);
+	const hp = [a.hp, b.hp];
+	r.hostile.push({ id: 901, x: 260, y: 0, vx: -12000, vy: 0, life: 1, dmg: 10, from: 'spitter:shot' });
+	r.tick(dt);
+	assert.deepEqual([a.hp, b.hp], hp);
+	assert.equal(r.hostile.length, 0);
+	const end = r.fx.find(f => f[0] === 'epend' && f[1] === 901);
+	assert.deepEqual(end.slice(3), [240, 0, 0]);
+});
+
+test('касание границы не гасит вражеский выстрел, нож героя проходит через облако', () => {
+	const r = room();
+	r.time = 0;
+	const h = r.heroes.get(1);
+	r.useSmoke(h);
+	r.hostile.push({ id: 901, x: -200, y: 140, vx: 12000, vy: 0, life: 1, dmg: 10, from: 'spitter:shot' });
+	const knife = r.addProjectile(h, 'knife', 0, 12000, 10, 1, 1, null, 0, { x: -200, y: 0 });
+	r.tick(dt);
+	assert.equal(r.hostile[0]?.x, 200);
+	assert.ok(r.projectiles.includes(knife));
+	assert.equal(knife.x, 200);
+});
+
 test('horn: allies in range deal more damage for a while and get healed; far allies do not', () => {
 	const r = room(['ranger', 'witch', 'knight']);
 	const [a, b, c] = [1, 2, 3].map((pid) => r.heroes.get(pid));

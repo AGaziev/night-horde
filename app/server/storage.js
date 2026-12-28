@@ -8,7 +8,7 @@ import { sanitizeCosmetic, cosmeticOwned } from '../public/shared/cosmetics.js';
 import { sanitizeHat, hatOwned, signNotice } from '../public/shared/hats.js';
 import { collection, emptyWear, sanitizeWear, wearItem, utcDay, payDay, sanitizeOgDay } from '../public/shared/shop.js';
 import { changeVow, vowFields, sanitizePity, sanitizeJournal, openBundle, buyBundle, receive, CASES_MAX } from '../public/shared/bundles.js';
-import { applyRun, ensureBoard, swapSlot, sanitizeBudState, emptyBud } from '../public/shared/budniki.js';
+import { applyRun, boardForDay, ensureBoard, swapToday, sanitizeBudState, emptyBud } from '../public/shared/budniki.js';
 import { veteranGift } from './wallet.js';
 
 // Player objects. 2 (#138): hat counters and the chosen hat. 3 (#139/#432): the wallet and the Candler's bundles. A server
@@ -413,11 +413,12 @@ export class ProgressStore {
 		else if (msg.t === 'wear') r = wearItem(rec, msg.slot, msg.id, msg.facet, msg.equip, msg.expectedId);
 		else if (msg.t === 'open') r = rec.pendingBundle ? { code: 'circle' } : openBundle(rec, day);
 		else if (msg.t === 'buyCase') r = buyBundle(rec);
-		else if (msg.t === 'swap') {
-			ensureBoard(rec, day, budSeed(uid));
-			r = swapSlot(rec, msg.i, day, budSeed(uid));
-		} else r = { code: 'item' };
-		if (r.ok) this.touch(rec, playerKey(uid));
+		else if (msg.t === 'swap') r = swapToday(rec, msg.i, day, budSeed(uid));
+		else r = { code: 'item' };
+		if (r.ok) {
+			if (rec.bud?.day === day) ensureBoard(rec, day, budSeed(uid));
+			this.touch(rec, playerKey(uid));
+		}
 		return r;
 	}
 
@@ -733,13 +734,25 @@ export function hatMsg(store, uid, msg) {
 
 // `prog` to a client: whether the weekly board is on and, for a portal user whose object is read, the server totals.
 // #139: the wallet goes with it: balance, bought, worn, goal, today's deal; `gift` once, right after the veteran gift.
-// #432: the bundles and today's board of a portal user for the client (the board of a weekday is made on first look).
+// #432: при отправке прогресса показываем доску, даже если игрок только вошёл.
 function bagMsg(rec, day) {
-	ensureBoard(rec, day, budSeed(rec.uid));
+	const { bud } = boardForDay(rec, day, budSeed(rec.uid));
 	return {
 		vow: rec.vow, vowRev: rec.vowRev, cases: rec.cases ?? 0, seals: rec.seals ?? 0, pity: rec.pity, jr: rec.jr ?? [], ogDay: rec.ogDay ?? null,
-		bud: rec.bud?.day === day ? rec.bud : null, rest: rec.rest ?? 0, last: rec.last ?? null, hist: rec.hist ?? [],
+		bud, rest: rec.rest ?? 0, last: rec.last ?? null, hist: rec.hist ?? [],
 	};
+}
+
+// Первая версия страницы, которая понимает h_cards и gain.
+const NEW_BUDNIKI_MIN_PROTO = 65;
+
+// До обновления страницы старая Лавка пропускает prog без числового баланса.
+// Остальной прогресс портала остаётся доступен и при отложенной перезагрузке.
+export function progressJson(msg, proto) {
+	if (proto < NEW_BUDNIKI_MIN_PROTO && msg.bud?.slots.some(s => s.k === 'h_cards' || s.k === 'gain')) {
+		return JSON.stringify({ ...msg, og: undefined, bud: undefined });
+	}
+	return JSON.stringify(msg);
 }
 
 export function progressMsg(store, rec, now = Date.now()) {
