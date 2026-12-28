@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #687: a body led by a weapon move, a ride and the delayed blows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +16,8 @@ function fight(ally = false) {
 	if (ally) room.addPlayer(2, 'B', 'witch');
 	assert(room.start());
 	room.spawn = () => {};
-	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	disableEvents(room);
+	room.nextEliteT = room.nextInvasionT = Infinity;
 	room.peaks = [];
 	room.bossAt = [];
 	room.enemies.length = 0;

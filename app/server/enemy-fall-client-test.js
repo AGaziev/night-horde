@@ -383,7 +383,7 @@ test('одиночный взрыв на краю громилы сохраня�
 	assert.equal(brute.dead, true);
 	const packet = room.snapshot();
 	const wire = packFx(packet.fx, 1100);
-	assert.equal(PROTO, 74);
+	assert.equal(PROTO, 69);
 	const fx = unpackFx(wire.f, wire.fv, wire.fn, 1100);
 	assert.deepEqual(fx, packet.fx);
 	g.onSnapshot({...packet, fx});

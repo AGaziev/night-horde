@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // v20 checks: weapon overclocks, banishing a card, embers as the fallback, the boss chest flag, run log fields.
 // node server/v20-test.js
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ function room(heroes = ['knight'], mode = 'night') {
 	r.start();
 	r.enemies.length = 0;
 	r.time = 400;
-	r.events.next = Infinity;
+	disableEvents(r);
 	return r;
 }
 const lastOffer = (pid = 1) => sent.filter(([p, m]) => p === pid && m.t === 'lvl').at(-1)[1];
@@ -46,8 +47,8 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 // v24: six weapons with no duo pair (Капканы and Бомба carry an imprint, see setBuild); orbit is the weapon under test, bomb the last slot.
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
-assert.equal(GAME_VERSION, 'v105');
-assert.equal(PROTO, 74); // Текущая версия формата снимков.
+assert.equal(GAME_VERSION, 'v106');
+assert.equal(PROTO, 69); // Находки поля.
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

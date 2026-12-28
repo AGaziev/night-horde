@@ -2,10 +2,11 @@ import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
 // Client-side game state: own hero prediction, snapshot buffer with interpolation, effect events.
-import { HERO_VERBS, HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, GEM_PULL_SPEED, ST, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, freeRingDashTime, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
+import { HERO_VERBS, HEROES, WEAPONS, PASSIVES, PLAYER_COLORS, POS_HZ, TICK_HZ, SNAPSHOT_HZ, GEM_PULL_SPEED, ST, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, ITEM_TYPES, ITEM_LIFE, DUOS, EVOS, REACTION_IDS, REACT, PEAKS, EVENTS, FINALE, clampToRing, PLAYER_RADIUS, DASH, clipDash, dashBounds, freeRingDashTime, RELICS, RELIC_IDS, RELIC_SMOKE, RELIC_HORN, RELIC_LANTERN } from '/shared/content.js';
 import { mapSpeedAt } from '/shared/maps.js';
+import { SHORT_ROUTES, SLOT_HUNTS, SLOT_NOTICE } from '/shared/event-slots.js';
 import { ROUTES } from '/shared/living-routes.js';
-import { HUNTS, WANDERER } from '/shared/living-encounters.js';
+import { HUNTS, WANDERER, HUNT_BY_BODY } from '/shared/living-encounters.js';
 import { LIVING_STATS } from '/shared/living-stats.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
@@ -159,6 +160,52 @@ function matchEnemyFalls(previous, snap) {
 			special: !!(st & (WANDERER | ST.elite)), transformed: !!(st & (ST.glass | ST.gold | ST.statue)) });
 	}
 	return matches;
+}
+
+// В PROTO 68 взятые точки исчезают из route, а время касания остаётся во flashes.
+// История принадлежит снимку, чтобы следующий пакет не менял уже показываемый кадр.
+function prepareRouteArt(snap, last) {
+	const end = snap.fx.find(ev => ev?.[0] === 'slotEnd' && Object.hasOwn(SHORT_ROUTES, ev[1]));
+	const id = snap.route?.id ?? end?.[1];
+	if (id) {
+		const previous = last?.route?.id === id ? last : null;
+		const lit = [...(previous?.routeArt?.lit ?? [])];
+		const samePoint = (a, b) => Math.round(a.x) === Math.round(b.x) && Math.round(a.y) === Math.round(b.y);
+		for (const point of snap.slotFlashes) {
+			if (!lit.some(p => samePoint(p, point))) lit.push(point);
+		}
+		// После потери дельты прежняя статичная точка и новый счётчик
+		// подтверждают касание даже когда короткая вспышка уже ушла из ключа.
+		if (id !== 'wisp' && snap.route?.done > previous?.route.done) {
+			for (const point of previous.route.points) {
+				if (!snap.route.points.some(p => samePoint(p, point)) && !lit.some(p => samePoint(p, point)))
+					lit.push({...point, at: snap.route.changed});
+			}
+		}
+		const at = end && (end[2] ? lit.at(-1)?.at ?? snap.tm : snap.tm);
+		snap.routeArt = {id, lit, at: at ?? null, won: !!end?.[2]};
+	} else if (last?.routeArt?.won && snap.tm < last.routeArt.at + 1.2) snap.routeArt = last.routeArt;
+}
+
+// Победа кладёт сундук на землю. Полёт начинается с подтверждённого открытия.
+function trackHuntChest(snap, previous) {
+	let chest = previous?.huntChest;
+	if (chest && snap.tm >= chest.end) chest = null;
+	const win = snap.fx.findIndex(ev => ev?.[0] === 'slotEnd' && ev[2] && SLOT_HUNTS.some(h => h.id === ev[1]));
+	if (win > 0) {
+		// Ткач снимает свои стрелы между гибелью и завершением охоты.
+		let i = win-1;
+		while (snap.fx[i]?.[0] === 'epend') i--;
+		const die = snap.fx[i];
+		const hunt = HUNT_BY_BODY[ENEMY_TYPES[die?.[3]]];
+		if (die?.[0] === 'die' && hunt?.id === snap.fx[win][1]) chest = {x:die[1], y:die[2], end:snap.tm+2*ITEM_LIFE};
+	}
+	if (chest && snap.fx.some(ev => ev?.[0] === 'open' && ev[2] === chest.x && ev[3] === chest.y)) {
+		snap.huntGift = {...chest, at:snap.tm};
+	} else {
+		if (chest && !snap.fin) snap.huntChest = chest;
+		if (previous?.huntGift && snap.tm < previous.huntGift.at+1.2) snap.huntGift = previous.huntGift;
+	}
 }
 
 // В паре снимков уже виден будущий дроп. Переносим время его показа по id,
@@ -927,6 +974,7 @@ export class Game {
 		}
 		const snap = {
 			tm,
+			flights: msg.flights ?? EMPTY,
 			mob: Array.isArray(msg.mob) ? msg.mob : EMPTY,
 			at: now,
 			fin: Array.isArray(msg.fin) && msg.fin.length >= 6 ? msg.fin : null,
@@ -934,7 +982,12 @@ export class Game {
 			trap: Array.isArray(msg.trap) ? msg.trap : null,
 			dawn: Array.isArray(msg.dawn) ? msg.dawn : null,
 			k: msg.k | 0,
-			route: this.ruleset==='living' && ROUTES[msg.route?.id] && Array.isArray(msg.route.points) ? msg.route : null,
+			slotFlashes: this.ruleset === 'pve' && Array.isArray(msg.slotFlashes) ? msg.slotFlashes : EMPTY,
+			slotSmall: this.ruleset === 'pve' && msg.slotSmall === true,
+			slotHunt: this.ruleset === 'pve' && SLOT_HUNTS.some(h => h.id === msg.slotHunt?.id) ? msg.slotHunt : null,
+			sealLink: this.ruleset === 'pve' && msg.sealLink?.points?.length === 2 ? msg.sealLink : null,
+			route: this.ruleset === 'pve' && Object.hasOwn(SHORT_ROUTES,msg.slotRoute?.id) && Array.isArray(msg.slotRoute.points)
+				? msg.slotRoute : this.ruleset==='living' && ROUTES[msg.route?.id] && Array.isArray(msg.route.points) ? msg.route : null,
 			op: msg.op && Array.isArray(msg.op.posts) ? msg.op : null,
 			cv: msg.cv && Number.isFinite(msg.cv.x) && Number.isFinite(msg.cv.y) ? msg.cv : null,
 			trophy: Array.isArray(msg.trophy) ? msg.trophy : EMPTY,
@@ -977,6 +1030,14 @@ export class Game {
 			}
 			snap.findWheelBirth = new Map(snap.findEvents.filter(ev => ev[0] === 'findTake' && ev[2][3] === 'wheel').map(ev => [ev[2][0], ev[1]]));
 			snap.fx = snap.fx.filter(ev => !snap.findEvents.includes(ev));
+		}
+		if (msg.landingPushes?.length) {
+			snap.landingPaths = new Map();
+			for (const jump of msg.landingPushes) {
+				const path = snap.landingPaths.get(jump[0]) ?? [];
+				path.push(jump);
+				snap.landingPaths.set(jump[0], path);
+			}
 		}
 		this.trackSpearRams(snap, prevTm === null ? null : last);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
@@ -1068,6 +1129,13 @@ export class Game {
 		}
 		if (this.forgeLevels && prevTm !== null) prepareStormBreak(last, snap, msg.stormDrops);
 		if (prevTm === null && snap.fin) this.resumeLordPose(snap);
+		if (this.ruleset === 'pve') {
+			const previous = prevTm === null ? null : last;
+			if (previous?.slotHunt || previous?.huntChest || previous?.huntGift || snap.fx.some(ev => ev?.[0] === 'slotEnd')) trackHuntChest(snap, previous);
+			if (snap.slotHunt) snap.slotHunt = {...snap.slotHunt, at: previous?.slotHunt?.id === snap.slotHunt.id
+				? previous.slotHunt.at : snap.slotHunt.end - SLOT_HUNTS.find(h => h.id === snap.slotHunt.id).dur};
+			if (snap.route || snap.slotFlashes.length || previous?.routeArt) prepareRouteArt(snap, previous);
+		}
 		this.snaps.push(snap);
 		this.trackMarks(snap);
 		this.syncSpectate(snap);
@@ -1127,7 +1195,7 @@ export class Game {
 			}
 			// Snapshots describe an earlier authored position. Comparing them with the current
 			// predicted hero made a healthy, delayed connection repeatedly pull the hero backwards.
-			if (reanchor) {
+			if (reanchor || snap.flights.some(f => f[0] === this.me && f[2] === null)) {
 				this.discardPrediction(mine);
 			} else if (mine[P.st] === 1) {
 				this.local.x = sx; this.local.y = sy; this.pendingPositions.clear();
@@ -1406,7 +1474,7 @@ export class Game {
 	}
 
 	requestDash(input) {
-		if (this.myTrap()) return false; // #208: no dash out of «Капкан»
+		if (this.myTrap() || this.smithy?.flight) return false; // #208: no dash out of «Капкан»
 		// #398: an open offer does not block the dash — in solo it pauses the run (frozen), in a group the run goes on.
 		if (!this.running || !this.mobilityRun || this.frozen || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
 		const v = input.vector(this.ruleset === 'living'), len = Math.hypot(v.x, v.y);
@@ -1516,7 +1584,7 @@ export class Game {
 		// Frozen by the server, or about to be (own offer open in solo): stand still.
 		const stale = now - (this.latest()?.at ?? this.predictionAt) > MAX_PREDICTION_AGE;
 		const unacknowledged = now - this.ackAt > this.ackDelay + MAX_PREDICTION_AGE;
-		const still = this.frozen || this.awaitingSnapshot || stale || (this.offer && this.solo());
+		const still = this.smithy?.flight || this.frozen || this.awaitingSnapshot || stale || (this.offer && this.solo());
 		if (this.running && !still && !this.isDirector()) {
 			const row = this.myRow();
 			const alive = !row || row[P.st] !== 1;
@@ -2217,7 +2285,7 @@ export class Game {
 	}
 
 	effect(ev, snap) {
-		this.sound?.fx(ev, this);
+		this.sound?.fx(ev[0] === 'slotStart' ? ['evt', EVENTS.findIndex(def => def.id === ev[1])] : ev, this);
 		this.lordPoseEvent(ev, snap);
 		switch (ev[0]) {
 			case 'forgefx': {
@@ -2600,6 +2668,17 @@ export class Game {
 			case 'peakw':
 				if (PEAKS[ev[1]]) this.onEvent('peakw', PEAKS[ev[1]]);
 				break;
+			case 'slotStart':
+			case 'slotEnd': {
+				if (this.ruleset !== 'pve') break;
+				const id = ev[1], route = SHORT_ROUTES[id], hunt = SLOT_HUNTS.find(h => h.id === id);
+				if (ev[0] === 'slotStart') {
+					// Маршрут и охота занимают плашку под часами. Центр остаётся для босса.
+					if (SLOT_NOTICE[id]) this.onEvent('slotStart', SLOT_NOTICE[id], undefined, !!ev[2]);
+				} else if (route) this.onEvent('routeEnd', route, ev[2]);
+				else if (hunt) this.onEvent('evte', hunt, ev[2]);
+				break;
+			}
 			case 'routeStart':
 			case 'routeEnd':
 				if (this.ruleset==='living' && ROUTES[ev[1]]) this.onEvent(ev[0],ROUTES[ev[1]],ev[2]);
@@ -2819,6 +2898,15 @@ export function lerpEnemy(view, i, out, rows = view.b.e) {
 	const j = a.eIdx.get(rows[i]);
 	const ax = j === undefined ? bx : a.e[j + 2];
 	const ay = j === undefined ? by : a.e[j + 3];
+	const path = b.landingPaths?.get(rows[i]);
+	if (path && a !== b && j !== undefined) {
+		let x = ax, y = ay, at = a.tm;
+		for (const [, hit, oldX, oldY, newX, newY] of path) {
+			if (view.tm < hit) return positionBetween(out, x, y, oldX, oldY, at, hit, view.tm);
+			x = newX; y = newY; at = hit;
+		}
+		return positionBetween(out, x, y, bx, by, at, b.tm, view.tm);
+	}
 	if (Math.abs(bx - ax) + Math.abs(by - ay) > Math.max(TELEPORT_DIST, TELEPORT_SPEED * (b.tm - a.tm))) {
 		// Respawned on a new ring or reappeared after leaving the view: no slide across the map.
 		out.x = bx;
@@ -2891,4 +2979,12 @@ function jagged(x1, y1, x2, y2) {
 	}
 	pts.push(x2, y2);
 	return pts;
+}
+
+function positionBetween(out, x, y, bx, by, start, end, now) {
+	const t = end > start ? Math.min(1, Math.max(0, (now - start) / (end - start))) : 1;
+	out.x = x + (bx - x) * t;
+	out.y = y + (by - y) * t;
+	out.dx = bx - x;
+	return out;
 }

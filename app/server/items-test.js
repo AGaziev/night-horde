@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #151 items, wave 1: item slots (3, one active), Камертон and Теневой якорь moved out of the weapon pool, new items
 // (Дымовая шашка, Боевой рог, Каменная накидка), catalyst duos, the `use` message, run logs.
 import assert from 'node:assert/strict';
@@ -22,7 +23,7 @@ function room(heroes = ['ranger'], seed = 151, mode = null) {
 	r.start();
 	r.enemies.length = 0;
 	r.time = 400;
-	r.events.next = Infinity;
+	disableEvents(r);
 	r.spawn = () => {};
 	for (const h of r.heroes.values()) { h.x = h.y = 0; h.iframes = 0; }
 	return r;

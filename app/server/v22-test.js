@@ -52,8 +52,8 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v105');
-assert.equal(PROTO, 74); // Текущая версия формата снимков.
+assert.equal(GAME_VERSION, 'v106');
+assert.equal(PROTO, 69); // Находки поля.
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');

@@ -39,7 +39,8 @@ import {
 import { OUTPOST, updateOutposts, guardKilled, openOutpostChest, closeOutposts, confineGuard as confineOutpostGuard, outpostSnapshot, boundGuardShot } from './outposts.js';
 import { CARAVAN, updateCaravan, caravanGuardKilled, confineCaravanGuard, caravanSnapshot, boundCaravanShot } from './caravans.js';
 import { Events, STREAK_MUL, FOG_DEF } from './events.js';
-import { newRoutes, tickRoute, routeSnapshot } from './living-routes.js';
+import { EventSlots } from './event-slots.js';
+import { newRoutes, tickRoute, routeSnapshot, touches } from './living-routes.js';
 import { LivingEncounters, wandererCast } from './living-encounters.js';
 import { WANDERERS, WANDERER } from '../public/shared/living-encounters.js';
 import { castConfluence } from './confluences.js';
@@ -51,6 +52,7 @@ import { RunLog, runStore, enemyKey } from './runlog.js';
 import { castSmithy } from './smithy-combat.js';
 import { blow } from './evo-alchemist-glass.js';
 import { arsenalIncoming, arsenalPackHp, arsenalRow, arsenalRadius, arsenalReady, castArsenal, tickArsenal, arsenalDash, afterVerbDash, arsenalGem, blockWithLine, sweepGems, shotImpacts } from './arsenal-combat.js';
+import { AIRBORNE, land } from './evolution-moment.js';
 import { overhead } from './evo-common.js';
 import { deferred, drive, harmless, mountSpeed, owe } from './evo-puppet.js';
 import { readyLures, steer as steerToDouble } from './evo-witch.js';
@@ -61,7 +63,7 @@ import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyRe
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
-import { SnapshotEncoder, PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
+import { SnapshotEncoder, PROTO, EVENT_RESUME_PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
@@ -784,6 +786,11 @@ export class Room {
 		if (off && this.fin?.hold?.pid === pid) this.fin.hold = null;
 		this.runLog?.offline(this, h, off);
 		const online = [...this.heroes.values()].some((o) => !o.offline);
+		if (online) for (const other of this.heroes.values()) {
+			if (!other.offline || !other.flight) continue;
+			land(this, other);
+			if (other !== h) this.downHero(other, 'offline');
+		}
 		if (off && (online || this.isHorde) && h.st === 0) this.downHero(h, 'offline');
 		if (this.isHorde) this.checkAllDown();
 		this.updateFrozen();
@@ -1095,6 +1102,9 @@ export class Room {
 				else if (this.setMap(msg.map)) this.sendLobby();
 				break;
 			case 'smithy':
+			case 'evolution-ready':
+			case 'evolution-focus':
+			case 'evolution-pick':
 			case 'smithy-open':
 				smithyAction(this, pid, msg);
 				break;
@@ -1291,6 +1301,8 @@ export class Room {
 		this.specialT = Object.fromEntries(SPECIAL_IDS.map((id) => [id, 0]));
 		this.routes = newRoutes(this);
 		this.events = this.isLiving ? new LivingEncounters(this) : new Events(this);
+		this.eventSlots = [...this.members.keys()].every(isCompatible) && !this.daily && !this.isHorde && !this.isLiving && this.runLength === MODES[this.mode].seconds
+			? new EventSlots(this) : null;
 		this.horde = this.isHorde ? new HordeMode(this) : null;
 		this.resultReason = null;
 	}
@@ -1359,6 +1371,7 @@ export class Room {
 		const members = [...this.members.values()];
 		this.runDirectorName = this.isHorde ? this.members.get(this.directorPid)?.name ?? '' : null;
 		const list = members.filter((m) => !this.isHorde || m.role === 'hero');
+		this.landingPushes = null;
 		this.nextAuthor = 1;
 		this.runUids = members.map((m) => m.uid).filter(Boolean);
 		list.forEach((m, i) => {
@@ -2950,11 +2963,13 @@ export class Room {
 
 	// --- #9: joining a running co-op run ---
 
-	// Старый формат совместим для уже занятого места в обычном забеге.
-	resumeFindProtocol(pid, proto) {
-		return proto === 65 && this.state === 'play' && !this.daily && !this.isHorde && !this.isLiving && this.heroes.has(pid);
+	// Вкладка предыдущего выпуска уже умеет читать все боевые строки этой комнаты.
+	canResumeEvents(pid, version) {
+		return version >= EVENT_RESUME_PROTO && version < PROTO && clientProto.get(pid) === version
+			&& this.ruleset === 'pve' && !this.daily && this.state === 'play' && this.heroes.has(pid);
 	}
 
+	// A solo return is safe unless a partner left during an announced strike.
 	// Count members, including late arrivals still choosing their upgrades.
 	requiresGuardProtocol() {
 		return this.state === 'play' && !this.daily && !!this.finPlan && (this.members.size >= 2 || !!this.fin?.guards);
@@ -3190,6 +3205,7 @@ export class Room {
 		if (this.tickNo % SNAPSHOT_EVERY === 1 % SNAPSHOT_EVERY) this.reactFx = 0;
 		const alive = [];
 		for (const h of this.heroes.values()) if (h.st === 0) alive.push(h);
+		const anchors = alive.length ? alive : [...this.heroes.values()].filter(h => h.flight);
 		stepMobility(this, dt);
 
 		if (this.isHorde) this.horde.tick(dt, alive);
@@ -3197,12 +3213,13 @@ export class Room {
 			this.updatePeaks(alive);
 			this.updateFinale(dt, alive);
 			updateCaravan(this, alive, dt);
-			this.events.tick(alive);
+			if (this.eventSlots) this.eventSlots.tick(alive, dt);
+			else this.events.tick(alive);
 			if (this.routes) tickRoute(this,alive);
-			if (alive.length) this.spawn(dt, alive);
+			if (anchors.length) this.spawn(dt, anchors, alive);
 		}
 		this.mapFinds?.tick(this, dt);
-		const chalkPaths = alive.length ? this.moveEnemies(dt, alive) : null;
+		const chalkPaths = anchors.length ? this.moveEnemies(dt, alive) : null;
 		this.updateSalts(); // #151 wave 2: after the enemies moved, before the grid sees them
 		if (this.fin) this.finaleWall();
 		this.rebuildGrid();
@@ -3292,7 +3309,7 @@ export class Room {
 	}
 
 	spawnEnemy(type, alive, hpMul, position = null, { guard = false, hpNt = this.nt } = {}) {
-		const E = (this.isLiving ? WANDERERS[type] : null) ?? ENEMIES[type];
+		const E = WANDERERS[type] ?? ENEMIES[type];
 		const speed = this.isLiving || this.isHorde ? E.speed : PURSUIT_SPEED[type] ?? E.speed;
 		const [x, y] = position ?? this.randomRingPos(alive);
 		// #206: CROWD multipliers press the ordinary horde only, never a boss (regular ones or the Lord).
@@ -3365,7 +3382,7 @@ export class Room {
 		// Discount at most one downed hero, and only their current share.
 		let down = 0;
 		for (const h of this.heroes.values()) {
-			if (h.st === 0) continue;
+			if (h.st !== 1) continue;
 			const slot = this.arrivals.find(a => a.pid === h.pid);
 			down = Math.max(down, slot ? (this.time - slot.at) / ENTRY_SECONDS : 1);
 		}
@@ -3390,10 +3407,10 @@ export class Room {
 		};
 	}
 
-	spawn(dt, alive) {
+	spawn(dt, alive, grounded = alive) {
 		if (this.arrivals.length) this.updateEntry(this.heroes.size);
-		this.trackBossNear(dt, alive);
-		this.updateOutposts(alive);
+		this.trackBossNear(dt, grounded);
+		if (grounded.length) this.updateOutposts(grounded);
 		const n = this.heroes.size;
 		// v19: downed (and dropped) players do not thin the spawn for the rest, but one lying ally cuts it by one at most.
 		const spawnN = this.spawnGroupSize(alive);
@@ -3835,6 +3852,16 @@ export class Room {
 				if (((e.outpost || e.caravan) && e.guardReadyAt > now) || e.hordeReadyAt > now) continue;
 				resolveControl(e, 'slow', now);
 				resolveControl(e, 'drag', now);
+				if (!alive.length) {
+					// Уже показанные атаки завершаются по старому направлению.
+					if (e.slotHunt) e.windT = 0; // После посадки мини-босс начинает новый замах по наземной цели.
+					else if (e.bk && e.bs) this.bossTick(e, null, Infinity, 0, 0, 0, dt);
+					else if (e.ai === 'shield' && e.bs) this.dashTick(e, null, Infinity, dt, false);
+					else if (e.ai === 'sniper' && e.windT > 0) this.sniperTick(e, null, Infinity, dt);
+					else if (e.ai === 'ranged' && e.windT > 0) this.rangedTick(e, e.spitAim, Infinity, dt);
+					else if (e.ai === 'exploder' && e.fuseT > 0 && (e.fuseT -= dt) <= 0) this.killEnemy(e, e.fuseBy, SRC_BLAST);
+					continue;
+				}
 				let best = null, bd = Infinity;
 				for (const p of alive) {
 					if (e.outpost && dist2(p.x, p.y, e.outpost.x, e.outpost.y) > OUTPOST.pursuit ** 2) continue;
@@ -4901,7 +4928,8 @@ export class Room {
 	}
 
 	summon(e, call, x, y) {
-		const alive = [...this.heroes.values()].filter((h) => h.st === 0);
+		// Появление свиты уже предупреждено в этой точке, даже если цели взлетели.
+		const alive = [...this.heroes.values()].filter(h => h.st === 0 || h.flight);
 		if (!alive.length) return;
 		const count = Math.round(call.count * (1 + 0.25 * (this.heroes.size - 1)));
 		const hpMul = enemyHpScale(this.nt, this.heroes.size);
@@ -4931,7 +4959,7 @@ export class Room {
 			const a = a0 + (i / n) * Math.PI * 2;
 			const s = { id: this.nextId++, x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, dmg: dmg * e.dmgMul, from };
 			s.bornAt = this.time;
-			if (this.isLiving) s.shooter = e;
+			if (this.isLiving || e.slotHunt) s.shooter = e;
 			this.hostile.push(s);
 			this.fx.push(['eshot', s.id, Math.round(s.x), Math.round(s.y), Math.round(s.vx), Math.round(s.vy), round3(s.life), round3(this.time)]);
 		}
@@ -4965,12 +4993,13 @@ export class Room {
 			e.windT -= dt;
 			if (e.windT <= 0) {
 				e.windT = 0;
-				this.fireHostile(e, target);
+				if (target) this.fireHostile(e, target);
 			}
 			return true;
 		}
 		e.shotT -= dt;
 		if (e.shotT <= 0 && d < E.keep[1] + 80) {
+			e.spitAim = { x: target.x, y: target.y };
 			e.windT = E.windup;
 			e.shotT = E.shotCd;
 			return true;
@@ -5755,6 +5784,7 @@ export class Room {
 		this.dropGem(e.x, e.y, gold ? xp * GOLD_GEM_MUL : xp, gold, e.id);
 		if (inFog) this.runLog?.fog(this, gold ? xp * GOLD_GEM_MUL : xp);
 		this.events.onKill(e, h);
+		if (e.slotHunt) this.eventSlots.huntKilled(e);
 		if (e.def.special && e.ai !== 'flee') this.runLog?.special(this, e, 'killed');
 		if (e.burnT > this.time && e.burnOwner?.weapons.has('firepath')) this.spreadFire(e);
 		if (e.markT > this.time && e.lightBy) this.lightDeath(e);
@@ -5969,13 +5999,14 @@ export class Room {
 
 	updateItems(dt, alive) {
 		if (!this.items.length) return;
+		const squadInFlight = !alive.length && this.heroes.values().some(h => h.flight);
 		let j = 0;
 		for (const it of this.items) {
-			it.life -= dt;
+			if (!(squadInFlight && (it.slotReward || it.starfall))) it.life -= dt;
 			if (it.life <= 0) continue;
 			let taker = null;
 			for (const h of alive) {
-				if (h.st === 0 && dist2(h.x, h.y, it.x, it.y) < ITEM_PICK_R * ITEM_PICK_R) {
+				if (h.st === 0 && (dist2(h.x, h.y, it.x, it.y) < ITEM_PICK_R * ITEM_PICK_R || ((it.starfall || it.slotReward) && touches(h,it,ITEM_PICK_R)))) {
 					taker = h;
 					break;
 				}
@@ -6034,7 +6065,8 @@ export class Room {
 				for (const o of this.heroes.values()) this.grantOffer(o, o === h, CHEST_FLOOR.elite, false, o === h || !this.bigParty());
 				break;
 			case 'star':
-				this.events.starShard();
+				if (it.starfall) this.eventSlots.collectShard(it);
+				else this.events.starShard();
 				break;
 		}
 	}
@@ -6161,6 +6193,7 @@ export class Room {
 
 
 	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h, fanDodgers) {
+		if (h.st === AIRBORNE) return;
 		// Swept contacts use their entry time; ordinary/early AI hazards use this.time.
 		// Only gift eligibility uses contactAt: do not rewind the room or other perks.
 		if (h.arsenal) dmg *= arsenalIncoming(h.hero, from, this.heroes.size);
@@ -8739,7 +8772,7 @@ export class Room {
 	checkAllDown() {
 		if (this.state !== 'play' || this.heroes.size === 0) return false;
 		if (this.horde?.bossKilled) { this.finish(true, 2, 'boss'); return true; }
-		for (const h of this.heroes.values()) if (h.st === 0) return false;
+		for (const h of this.heroes.values()) if (h.st !== 1) return false;
 		this.finish(false, 0, this.isHorde ? 'wipe' : null);
 		return true;
 	}
@@ -8751,7 +8784,7 @@ export class Room {
 		return {
 			wins: win ? 1 : 0,
 			// v19: a Knight lying at the end counts up to his last down; lifted ones go on counting.
-			knightBest: h.hero === 'knight' ? Math.floor(h.st === 0 ? this.time : h.downT) : 0,
+			knightBest: h.hero === 'knight' ? Math.floor(h.st === 1 ? h.downT : this.time) : 0,
 			revives: h.revives,
 			// Keep one unlock counter across rollout and rollback. Weekday facts keep the two sources separate.
 			knifeKills: h.knifeKills + (h.smithyKills ?? 0),
@@ -8957,7 +8990,7 @@ export class Room {
 		};
 		const p = ps.map((h) => [
 			h.pid, Math.round(h.x), Math.round(h.y), Math.ceil(h.hp), Math.round(h.maxHp), h.level,
-			Math.floor(h.xp), this.xpNeed(h), h.st, Math.round(h.rev), r2(h.fx), r2(h.fy),
+			Math.floor(h.xp), this.xpNeed(h), h.st === AIRBORNE ? 0 : h.st, Math.round(h.rev), r2(h.fx), r2(h.fy),
 			// Orbit gets a 3rd field with extra blades (Echo) so clients draw what the server hits with.
 			// v20: an overclocked weapon gets a 4th field with the variant (1 or 2).
 			[...h.weapons].map(([id, w]) => (DUOS[id] ? [id, w.lvl, h.mods.amount, id === 'orrery' ? this.orreryMask(h, w) : 0, 0, (w.parts ?? DUOS[id].parts.map((part) => ({ id: part, lvl: duoPartLevel(w.lvl) }))).map((part) => [part.id, part.lvl])]
@@ -9020,6 +9053,12 @@ export class Room {
 			wardGift: ps.flatMap(h => { const gift=activeWardGift(h,this.time);return gift?[[h.pid,gift.until]]:[]; }),
 		};
 		if (this.mapFinds) msg.findLive = this.mapFinds.live(this, visible);
+		const flights = ps.filter(h => h.flightPose && (h.flight || this.time - h.flightPose[2] <= .8));
+		if (this.landingPushes?.length) {
+			msg.landingPushes = this.landingPushes;
+			this.landingPushes = null;
+		}
+		if (flights.length) msg.flights = flights.map(h => h.flightPose);
 		if (this.enemyDrops) {
 			// Удержанную цель мог добить напарник в том же пакете. Клиент выберет ID своей видимой цепи.
 			if (this.fx.some(ev => ev[0] === 'forgefx' && ev[2] === 74)) msg.stormDrops = this.enemyDrops;
@@ -9057,6 +9096,7 @@ export class Room {
 		}
 		const ev = this.events?.snap();
 		if (ev) msg.ev = ev;
+		this.eventSlots?.snapshot(msg);
 		if (this.routes?.active) msg.route = routeSnapshot(this);
 		// #22 team marks: [pid, kind, x, y, until, ready] while the mark or its cooldown lasts; room members only.
 		const mk = [];
@@ -9181,7 +9221,8 @@ export class Hub {
 		const log = p.room?.runLog;
 		const at = log?.clock() ?? performance.now();
 		log?.reconnect(pid, at);
-		const v = p.room?.resumeFindProtocol(pid, clientProto.get(pid)) ? 65 : PROTO;
+		const previous = clientProto.get(pid);
+		const v = p.room?.canResumeEvents(pid, previous) ? previous : PROTO;
 		this.send(pid, { t: 'welcome', at, v, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}), ...(this.forgeItems ? { forgeItems: true } : {}), ...(this.forgeLevels ? { forgeLevels: true } : {}) });
 		if (p.room) p.room.resync(pid);
 	}

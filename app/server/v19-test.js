@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // v19 checks (audit of v18.1): dropped connections, a player leaving mid-run, the cursed chest wave, warning times,
 // the Knight's time, spawn with a downed ally. node server/v19-test.js
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ function room(heroes = ['knight', 'witch'], mode = 'night') {
 	r.start();
 	r.enemies.length = 0;
 	r.time = 400;
-	r.events.next = Infinity;
+	disableEvents(r);
 	return r;
 }
 const hero = (r, pid) => r.heroes.get(pid);

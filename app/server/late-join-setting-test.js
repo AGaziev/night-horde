@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #134: the host allows or forbids joining the running game. Forbidden — a refusal with the reason, the lobby is
 // not touched; allowed (the default) — the #9 rules exactly as before.
 // node server/late-join-setting-test.js
@@ -19,7 +20,7 @@ function setup() {
 const run = (room, time = 60) => {
 	room.start();
 	room.enemies.length = 0;
-	room.events.next = Infinity;
+	disableEvents(room);
 	room.spawn = () => {};
 	room.time = time;
 	for (const h of room.heroes.values()) h.level = 10; // a latecomer then drafts catch-up levels (#9)

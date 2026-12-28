@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #151 items, wave 2 «Ночной дозор»: Оберег (passive) and Фонарь (active) left the weapon pool, new items Соляной круг
 // and Костёр привала, the stun of Каменная накидка, swap cards and the dropped item, awakenings, «Против» / «Вас валил».
 import assert from 'node:assert/strict';
@@ -20,7 +21,7 @@ function room(heroes = ['ranger'], seed = 151) {
 	r.start();
 	r.enemies.length = 0;
 	r.time = 400;
-	r.events.next = Infinity;
+	disableEvents(r);
 	r.spawn = () => {};
 	for (const h of r.heroes.values()) { h.x = h.y = 0; h.iframes = 0; h.weapons = new Map(); }
 	return r;
