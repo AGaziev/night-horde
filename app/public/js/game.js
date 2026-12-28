@@ -10,7 +10,7 @@ import { LIVING_STATS } from '/shared/living-stats.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
 import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
-import { gearOf, specs } from '/shared/arsenal.js';
+import { BLAST_RING, gearOf, specs } from '/shared/arsenal.js';
 import { rideHeading } from '/shared/evo-mount.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
@@ -2006,7 +2006,7 @@ export class Game {
 				const r = +ev[3] || 60, color = ['#d1a6ff', '#ffd47e', '#9ee8ff', '#ff9d55', '#a5f0c6'][ev[4]] || '#d1a6ff';
 				const returning = ev[5] === 1;
 				const x = +ev[1], y = +ev[2];
-				const blast = this.forgeLevels && ev[4] === 3 && !returning;
+				const blast = this.forgeLevels && ev[5] === BLAST_RING;
 				// В большом отряде одна свежая вспышка показывает соседние подрывы меток.
 				// Угасающая вспышка пропускает следующий удар. Заметно больший круг виден сразу.
 				if (blast && (snap?.p ?? this.view.b?.p)?.length > 4 && this.rings.some(q =>
