@@ -947,6 +947,7 @@ export class Game {
 				break;
 			}
 		}
+		if (this.forgeLevels && prevTm !== null) prepareStormBreak(last, snap, msg.stormDrops);
 		if (prevTm === null && snap.fin) this.resumeLordPose(snap);
 		this.snaps.push(snap);
 		this.trackMarks(snap);
@@ -1754,6 +1755,7 @@ export class Game {
 			if (s.applied) continue;
 			// A contact right at the packet boundary must wait for the same
 			// clock as the crest, even within the usual 1 ms FX tolerance.
+			if ((s.beforeBreakEnemies || s.beforeBreakGems) && rt < s.tm) continue;
 			const wait = s.tm > rt + (s.lordHits ? 0 : .001) && i >= n - 2;
 			if (s.lordHits) for (const hit of s.lordHits.values()) {
 				if (hit.played || (wait && (this.teleTm === null || this.teleTm < hit.at))) continue;
@@ -2624,12 +2626,12 @@ export class Game {
 	}
 }
 
-// Enemy at flat index i of view.b, interpolated (or briefly extrapolated) from view.a.
+// Enemy at flat index i of the displayed rows, interpolated (or briefly extrapolated) from view.a.
 // out.dx is the movement between the two snapshots (for facing).
-export function lerpEnemy(view, i, out) {
+export function lerpEnemy(view, i, out, rows = view.b.e) {
 	const { a, b, et } = view;
-	const bx = b.e[i + 2], by = b.e[i + 3];
-	const j = a.eIdx.get(b.e[i]);
+	const bx = rows[i + 2], by = rows[i + 3];
+	const j = a.eIdx.get(rows[i]);
 	const ax = j === undefined ? bx : a.e[j + 2];
 	const ay = j === undefined ? by : a.e[j + 3];
 	if (Math.abs(bx - ax) + Math.abs(by - ay) > Math.max(TELEPORT_DIST, TELEPORT_SPEED * (b.tm - a.tm))) {
@@ -2643,6 +2645,35 @@ export function lerpEnemy(view, i, out) {
 	out.y = ay + (by - ay) * et;
 	out.dx = bx - ax;
 	return out;
+}
+
+// До кадра «Обрыва» на месте исчезнувших целей ещё видны тела предыдущего снимка.
+// Исходные строки и индексы остаются у обработчиков die и следующей дельты.
+function prepareStormBreak(previous, snap, drops) {
+	let missing;
+	for (const ev of snap.fx) {
+		if (ev?.[0] !== 'forgefx' || ev[2] !== 74) continue;
+		const hold = previous.pMap.get(ev[1])?.[P.arsenal]?.[9]?.[1];
+		if (!hold) continue;
+		for (let i = 1; i < hold.length; i++) {
+			if (!snap.eIdx.has(hold[i])) (missing ??= new Set()).add(hold[i]);
+		}
+	}
+	if (!missing) return;
+	for (const id of missing) {
+		const i = previous.eIdx.get(id);
+		if (i !== undefined) (snap.beforeBreakEnemies ??= snap.e.slice()).push(...previous.e.slice(i, i + E_STRIDE));
+	}
+	if (!Array.isArray(drops)) return;
+	const hidden = new Set();
+	for (let i = 0; i + 1 < drops.length; i += 2) {
+		if (missing.has(drops[i])) hidden.add(drops[i + 1]);
+	}
+	if (!hidden.size) return;
+	snap.beforeBreakGems = [];
+	for (let i = 0; i < snap.g.length; i += 4) {
+		if (!hidden.has(snap.g[i])) snap.beforeBreakGems.push(...snap.g.slice(i, i + 4));
+	}
 }
 
 function pushWindow(arr, v) {
