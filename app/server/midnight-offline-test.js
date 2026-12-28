@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #221: the last player to disconnect can still be standing when the others return.
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
@@ -18,7 +19,8 @@ for (const mode of ['night', 'lunch']) for (const reconnect of [false, true]) {
 	}
 	r.time = r.finPlan.lord;
 	r.bossIdx = r.bossAt.length;
-	r.events.next = r.nextEliteT = r.nextInvasionT = Infinity;
+	disableEvents(r);
+	r.nextEliteT = r.nextInvasionT = Infinity;
 	r.startFinale(heroes);
 	const f = r.fin, lord = r.finaleLord(heroes, r.bossIdx - 1);
 	f.phase = 2;

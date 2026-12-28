@@ -61,7 +61,7 @@ import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyRe
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
-import { SnapshotEncoder, PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
+import { SnapshotEncoder, PROTO, EVENT_RESUME_PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
@@ -2962,14 +2962,14 @@ export class Room {
 
 	// --- #9: joining a running co-op run ---
 
-	// A solo return is safe unless a partner left during an announced strike.
-	// Count members, including late arrivals still choosing their upgrades.
 	// Вкладка предыдущего выпуска уже умеет читать все боевые строки этой комнаты.
 	canResumeEvents(pid, version) {
-		return version >= 65 && version < 73 && clientProto.get(pid) === version
+		return version === EVENT_RESUME_PROTO && clientProto.get(pid) === version
 			&& this.ruleset === 'pve' && !this.daily && this.state === 'play' && this.heroes.has(pid);
 	}
 
+	// A solo return is safe unless a partner left during an announced strike.
+	// Count members, including late arrivals still choosing their upgrades.
 	requiresGuardProtocol() {
 		return this.state === 'play' && !this.daily && !!this.finPlan && (this.members.size >= 2 || !!this.fin?.guards);
 	}
@@ -3850,7 +3850,8 @@ export class Room {
 				resolveControl(e, 'drag', now);
 				if (!alive.length) {
 					// Уже показанные атаки завершаются по старому направлению.
-					if (e.bk && e.bs) this.bossTick(e, null, Infinity, 0, 0, 0, dt);
+					if (e.slotHunt) e.windT = 0; // После посадки мини-босс начинает новый замах по наземной цели.
+					else if (e.bk && e.bs) this.bossTick(e, null, Infinity, 0, 0, 0, dt);
 					else if (e.ai === 'shield' && e.bs) this.dashTick(e, null, Infinity, dt, false);
 					else if (e.ai === 'sniper' && e.windT > 0) this.sniperTick(e, null, Infinity, dt);
 					else if (e.ai === 'ranged' && e.windT > 0) this.rangedTick(e, e.spitAim, Infinity, dt);
@@ -5992,9 +5993,10 @@ export class Room {
 
 	updateItems(dt, alive) {
 		if (!this.items.length) return;
+		const squadInFlight = !alive.length && this.heroes.values().some(h => h.flight);
 		let j = 0;
 		for (const it of this.items) {
-			it.life -= dt;
+			if (!(squadInFlight && (it.slotReward || it.starfall))) it.life -= dt;
 			if (it.life <= 0) continue;
 			let taker = null;
 			for (const h of alive) {

@@ -297,7 +297,7 @@ public/shared/content.js
        // star: phase 0 — метка (r — круг удара, left — до удара), 1 — осколок лежит в (x, y);
        // gold: (x, y) — Золотая тень; fog: круг тумана; altar: a — индекс в ALTAR_DEALS;
        // cursed: phase 0 — сундук ждёт, 1 — волна (r — кольцо, left — сколько держаться); streak: a/b — убито/цель
-  slotRoute: {id, end, changed, done, points} // PROTO 73, активные точки малого маршрута, игровое время
+  slotRoute: {id, end, changed, done, points} // PROTO 68, активные точки малого маршрута, игровое время
   slotHunt: {id, end, x, y}                   // независимое большое событие, цель с WANDERER и elite
   slotSmall: true                             // ev относится к расписанию обычного забега
   sealLink: {points, at, end}                 // две взятые печати, ещё шесть секунд

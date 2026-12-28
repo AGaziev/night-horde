@@ -136,7 +136,7 @@ function matchEnemyFalls(previous, snap) {
 	return matches;
 }
 
-// В PROTO 73 взятые точки исчезают из route, а время касания остаётся во flashes.
+// В PROTO 68 взятые точки исчезают из route, а время касания остаётся во flashes.
 // История принадлежит снимку, чтобы следующий пакет не менял уже показываемый кадр.
 function prepareRouteArt(snap, last) {
 	const end = snap.fx.find(ev => ev?.[0] === 'slotEnd' && Object.hasOwn(SHORT_ROUTES, ev[1]));

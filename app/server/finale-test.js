@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // v21 finale «Последний рубеж»: schedule, the wall, the prelude, absorbing the horde, the Lord's hp, the arena without packs,
 // the duel (#42: phases, attacks, windows) and the ray of dawn, the three endings, pause / resync, load.
 // node server/finale-test.js
@@ -19,7 +20,7 @@ function room(n = 1, mode = 'night', weapons = false) {
 	r.setMode(mode);
 	for (let i = 0; i < n; i++) r.addPlayer(i + 1, 'P' + (i + 1), HEROES8[i]);
 	r.start();
-	r.events.next = Infinity;
+	disableEvents(r);
 	for (const h of r.heroes.values()) if (!weapons) h.weapons = new Map();
 	r.msgs = msgs;
 	return r;
@@ -79,7 +80,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v106');
-assert.equal(PROTO, 73); // Слоты событий.
+assert.equal(PROTO, 68); // Слоты событий.
 
 // --- 1. schedule ---
 {

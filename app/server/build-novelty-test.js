@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #18: soft novelty — a new-weapon card repeating the player's last two runs may give way to another new weapon.
 // The favourite stays available: it is only swapped with NOVELTY.swap probability and only for an unseen alternative.
 // node server/build-novelty-test.js
@@ -28,7 +29,7 @@ function room({ uid = '7', hero = 'ranger', daily = false } = {}) {
 	if (daily) r.handle(1, { t: 'daily', enabled: true });
 	r.start();
 	r.enemies.length = 0;
-	r.events.next = Infinity;
+	disableEvents(r);
 	return { r, h: r.heroes.get(1) };
 }
 

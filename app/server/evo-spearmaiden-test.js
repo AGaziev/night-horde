@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #687, #760: run, dash and turn of the spearmaiden through a real room and real position packets.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +18,8 @@ function fight(cards, { ally = false, levels = true, time = 100, throws = false 
 	if (ally) room.addPlayer(2, 'B', 'knight');
 	assert(room.start());
 	room.spawn = () => {};
-	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	disableEvents(room);
+	room.nextEliteT = room.nextInvasionT = Infinity;
 	room.peaks = [];
 	room.bossAt = [];
 	room.enemies.length = 0;

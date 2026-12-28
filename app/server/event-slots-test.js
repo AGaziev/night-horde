@@ -210,17 +210,22 @@ test('Эволюция и пауза, отсечение до финала',()=>
 	assert(!r.eventSlots.route);
 });
 
-test('Версия 65 продолжает обычный забег, день и Орда 2.0 остаются отдельными',()=>{
+test('Версия 67 продолжает обычный забег, день и Орда 2.0 остаются отдельными',()=>{
 	const r=room(),hub=new Hub(()=>{}),sent=[];
 	hub.players.set(1,{pid:1,name:'',room:r});
 	hub.send=(pid,m)=>sent.push(m);
-	clientProto.set(1,65);
+	clientProto.set(1,67);
 	try {
 		r.send=(pid,m)=>sent.push(m);
 		hub.welcome(1);
-		assert(sent.some(m=>m.t==='welcome' && m.v===65));
+		assert(sent.some(m=>m.t==='welcome' && m.v===67));
 		assert(sent.some(m=>m.t==='start'));
-		assert(!r.canResumeEvents(2,65) && !r.canResumeEvents(1,64) && !r.canResumeEvents(1,72));
+		assert(!r.canResumeEvents(2,67));
+		for (const v of [65, 66, 68, 69]) {
+			clientProto.set(1, v);
+			assert(!r.canResumeEvents(1, v));
+		}
+		clientProto.set(1, 67);
 		r.time=r.runLength-dt;
 		r.tick(dt);
 		assert(sent.some(m=>m.t==='over' && m.win));

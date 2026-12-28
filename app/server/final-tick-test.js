@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #665: 27,000 additions of 1/30 s stop 1.6e-10 short of 900 s. Every ruleset must still end on its own last tick:
 // one more tick lets a hit after the deadline turn a win by time into a wipe.
 import assert from 'node:assert/strict';
@@ -47,7 +48,8 @@ function start({ ruleset = 'pve', daily = false, flags = FORGE, forge = false, m
 	};
 	r.nextEliteT = r.nextInvasionT = Infinity;
 	r.bossIdx = r.bossAt.length - 1;
-	r.events.tick = r.moveEnemies = () => {};
+	disableEvents(r);
+	r.moveEnemies = () => {};
 	r.spawn = (dt, alive) => { if (r.fin && !r.fin.lord) Room.prototype.spawn.call(r, dt, alive); };
 	if (r.horde) r.horde.ambient = () => {};
 	for (const h of r.heroes.values()) h.iframes = seconds + 10;

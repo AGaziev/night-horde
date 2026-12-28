@@ -270,21 +270,30 @@ test('#729: после обрыва SSE вкладка принимает ком
 });
 
 for (const transport of ['WS', 'SSE']) {
-	test('#868: вкладка 65 продолжает обычный забег по ' + transport, {timeout: 20000}, async t => {
-		const {url, connection, events} = await openServer(t);
-		const {sid} = await (await fetch(url + '/api/session')).json();
-		const old = await connection(sid, 65);
-		await old.until(m => m.t === 'welcome');
-		old.send({t: 'create', hero: 'witch', mode: 'lunch'});
-		await old.until(m => m.t === 'lobby');
-		old.send({t: 'start'});
-		const first = await old.until(m => m.t === 'start');
-		old.ws.close();
-		await old.closed;
-		const back = transport === 'WS' ? await connection(sid, 65) : await events(sid, 0, 1, 65);
-		assert.equal((await back.until(m => m.t === 'welcome')).v, 65);
-		assert.equal((await back.until(m => m.t === 'start')).mobilityRun, first.mobilityRun);
-		await back.send({t: 'ping', c: 868});
-		await back.until(m => m.t === 'pong' && m.c === 868);
-	});
+	for (const version of [66, 67]) {
+		test(`#868: возврат вкладки ${version} в обычный забег по ${transport}`, {timeout: 20000}, async t => {
+			const {url, connection, events} = await openServer(t);
+			const {sid} = await (await fetch(url + '/api/session')).json();
+			const old = await connection(sid, version);
+			await old.until(m => m.t === 'welcome');
+			old.send({t: 'create', hero: 'witch', mode: 'lunch'});
+			await old.until(m => m.t === 'lobby');
+			old.send({t: 'start'});
+			const first = await old.until(m => m.t === 'start');
+			old.ws.close();
+			await old.closed;
+			const back = transport === 'WS' ? await connection(sid, version) : await events(sid, 0, 1, version);
+			const welcome = await back.until(m => m.t === 'welcome');
+			if (version === 66) {
+				assert.equal(welcome.v, PROTO);
+				await back.until(m => m.t === 'err');
+				assert(!back.messages.some(m => m.t === 'start' || m.t === 's'));
+				return;
+			}
+			assert.equal(welcome.v, 67);
+			assert.equal((await back.until(m => m.t === 'start')).mobilityRun, first.mobilityRun);
+			await back.send({t: 'ping', c: 868});
+			await back.until(m => m.t === 'pong' && m.c === 868);
+		});
+	}
 }

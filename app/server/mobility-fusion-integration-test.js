@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
@@ -20,7 +21,7 @@ for (const horde of [false, true]) test(`fusion retirement and dash epoch recove
  r.addPlayer(1, horde ? 'Director' : 'Hero', 'witch');
  if (horde) r.setRuleset('horde');
  r.addPlayer(2, horde ? 'Hero' : 'Ally', 'witch'); r.start(); r.time = 100;
- r.spawn = () => {}; r.breakAround = () => {}; r.events.next = Infinity;
+ r.spawn = () => {}; r.breakAround = () => {}; disableEvents(r);
  const h = r.heroes.get(pid); h.verb.off = true; h.x = h.y = 0;
  h.weapons = new Map([['bolt', {lvl: 3, t: 0}], ['lightning', {lvl: 3, t: 0}], ['knives', {lvl: 3, t: 0}]]);
  r.addProjectile(h, 'bolt', 0, 100, 10, 1, 3, null);

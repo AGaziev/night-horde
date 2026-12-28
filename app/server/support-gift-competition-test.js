@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Room} from './game.js';
@@ -16,7 +17,7 @@ export function competitionScene({mode='night',star=true,shot=true,entry=107.990
  try {
   const r=new Room('GIFT-RACE',()=>{});r.setMode(mode);
   for(const [pid,name] of [[1,'A'],[2,'B'],[3,'C'],[4,'D']])r.addPlayer(pid,name,'ranger');
-  r.start();r.time=100;r.enemies=[];r.events.next=Infinity;r.spawn=()=>{};
+  r.start();r.time=100;r.enemies=[];disableEvents(r);r.spawn=()=>{};
   const [a,b,c,d]=r.heroes.values();
   for(const h of [a,b,c,d]){h.hp=h.maxHp=100;h.weapons.clear();h.verb.off=true;h.iframes=0;}
   Object.assign(a,{x:0,y:0});Object.assign(b,{x:200,y:0});Object.assign(c,{x:100,y:60});Object.assign(d,{x:100,y:-60});

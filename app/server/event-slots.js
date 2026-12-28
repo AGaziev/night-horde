@@ -86,15 +86,17 @@ export class EventSlots {
 			const bosses = new Set(room.bosses.filter(e => !e.dead).map(e => e.group || e.id)).size;
 			if (size === 'big' && bosses >= 2 && now < at + 20) break;
 			this.index++;
-			if (!alive.length || now > at + (size === 'big' ? 20 : dt) + 1e-8) continue;
+			if (now > at + (size === 'big' ? 20 : dt) + 1e-8) continue;
 			if (size === 'big' ? this.hunt || bosses >= 2 : this.route || minor.cur) continue;
+			const anchors = alive.length ? alive : [...room.heroes.values()].filter(h => h.flight);
+			if (!anchors.length) continue;
 			let id = options[0];
 			if (options.length > 1) {
 				const choices = room.eventChoices ??= new Map();
 				if (!choices.has(options)) choices.set(options, rotation(options));
 				id = choices.get(options)();
 			}
-			this.start(id, alive, bosses > 0);
+			this.start(id, anchors, bosses > 0);
 		}
 	}
 

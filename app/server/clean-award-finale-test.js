@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #215: «Ни царапины» never goes to a hero who fell in the run, the finale included, and its text has no gender
 // («без падений, принято всего N урона»). Real Room: a lunch run jumps to the finale, the fight with the Lord starts,
 // hero 1 takes real hits (hurtPlayer) until he is down. node server/clean-award-finale-test.js
@@ -15,7 +16,7 @@ function finaleDown(n) {
 	r.start();
 	// #244: random kills and damage can fill both of P2's award slots before «Ни царапины».
 	if (n === 2) r.heroes.get(2).weapons.clear();
-	r.events.next = Infinity;
+	disableEvents(r);
 	const step = (keep) => {
 		for (const h of r.heroes.values()) {
 			if (keep(h) && h.st === 0) { h.hp = h.maxHp; h.iframes = 9; }

@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // Headless simulation test: node server/sim-test.js
 import assert from 'node:assert/strict';
 import { Hub, Room } from './game.js';
@@ -70,11 +71,11 @@ function checkSnapshot(s) {
 	assert.ok(Array.isArray(s.fx));
 	const known = ['hit', 'die', 'zap', 'slash', 'hurt', 'down', 'up', 'lvl', 'boss', 'chest', 'shot', 'ptgt', 'pend', 'slowz',
 		'eshot', 'epend', 'lob', 'boom', 'warn', 'frost', 'snap', 'brk', 'item', 'open', 'elite', 'blink', 'inv',
-		'tslash', 'tfan', 'orb', 'orbm', 'zk', 'shard', 'duo', 'evo', 'cone', 'crescent', 'bell', 'ward', 'bline', 'react', 'banner', 'peakw', 'peak', 'pring', 'dawn', 'evt', 'evte', 'eorb', 'altar', 'apulse', 'ovr', 'buildring', 'buildbeam', 'outposts', 'coldwave', 'cancel', 'relic', 'save', 'wire', 'thread', 'arc', 'trophy', 'use', 'smoke', 'horn', 'coal',
+		'tslash', 'tfan', 'orb', 'orbm', 'zk', 'shard', 'duo', 'evo', 'cone', 'crescent', 'bell', 'ward', 'bline', 'react', 'banner', 'peakw', 'peak', 'pring', 'dawn', 'evt', 'evte', 'slotStart', 'slotEnd', 'eorb', 'altar', 'apulse', 'ovr', 'buildring', 'buildbeam', 'outposts', 'coldwave', 'cancel', 'relic', 'save', 'wire', 'thread', 'arc', 'trophy', 'use', 'smoke', 'horn', 'coal',
 		'rodin', 'rodnet', 'statue', 'hook', 'icesh', 'dashcut', // #231 wave-1 duos (#341)
 		'salt', 'saltTouch', 'camp', 'ilight', 'rdrop', 'rgone']; // #151 items, #150 coal, #151 wave 2
 	const arity = {
-		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, thread: 4, coal: 5, arc: 8, trophy: 2, use: 3, smoke: 5, horn: 7, rodin: 3, rodnet: 2, statue: 2, hook: 5, icesh: 4, dashcut: 6, salt: 6, saltTouch: 5, camp: 5, ilight: 4, rdrop: 6, rgone: 3,
+		ptgt: 4, pend: 5, inv: 3, eshot: 8, epend: 6, lob: 9, tslash: 5, tfan: 3, orb: 10, orbm: 10, zk: 3, shard: 3, duo: 3, evo: 3, cone: 5, crescent: 3, bell: 3, ward: 3, bline: 7, boom: 5, warn: 5, snap: 3, brk: 3, item: 5, open: 4, elite: 3, blink: 3, react: 5, banner: 6, peakw: 2, peak: 2, pring: 4, dawn: 2, evt: 3, evte: 3, slotStart: 3, slotEnd: 3, eorb: 9, altar: 3, apulse: 3, ovr: 4, buildring: 5, coldwave: 8, cancel: 3, relic: 3, save: 2, wire: 6, thread: 4, coal: 5, arc: 8, trophy: 2, use: 3, smoke: 5, horn: 7, rodin: 3, rodnet: 2, statue: 2, hook: 5, icesh: 4, dashcut: 6, salt: 6, saltTouch: 5, camp: 5, ilight: 4, rdrop: 6, rgone: 3,
 	};
 	for (const f of s.fx) {
 		assert.ok(known.includes(f[0]), `fx ${f[0]}`);
@@ -302,6 +303,7 @@ assert.equal(hub.rooms.size, 0);
 console.log('over/again/leave: ok');
 
 // --- stress: 8 players, 350 enemies ---
+let stressTickMs;
 {
 	let snapBytes = 0, snaps = 0;
 	const r = new Room('TEST', (pid, msg, json) => {
@@ -356,13 +358,7 @@ console.log('over/again/leave: ok');
 	const kept = tickTimes.slice(0, Math.ceil(tickTimes.length * 0.99));
 	const trimmed = kept.reduce((a, b) => a + b, 0) / kept.length;
 	console.log('tick wall avg %s ms, worst %s ms; CPU avg without worst 1%%: %s ms; snapshot avg %d B', (ms / n).toFixed(3), worst.toFixed(2), trimmed.toFixed(3), Math.round(snapBytes / snaps));
-	if (process.env.GITHUB_ACTIONS === 'true') {
-		const budget = 1000 / TICK_HZ;
-		console.log('GitHub Actions tick budget: %s ms', budget.toFixed(3));
-		assert.ok(trimmed < budget, `tick under ${budget.toFixed(3)} ms on GitHub Actions`);
-	} else {
-		assert.ok(trimmed < 3, 'tick under 3 ms');
-	}
+	stressTickMs = trimmed;
 }
 
 // --- hero traits ---
@@ -614,14 +610,14 @@ console.log('over/again/leave: ok');
 	{
 		const duo = mkRoom(['knight', 'witch']);
 		duo.time = 209;
-		duo.events.next = Infinity;
+		disableEvents(duo);
 		for (let i = 0; i < 2 * TICK_HZ && !duo.enemies.length; i++) duo.tick(dtt);
 		assert.ok(duo.enemies.length >= 2 * 8, `invasion ring for both players: ${duo.enemies.length}`);
 		const ring = duo.enemies.filter((e) => Math.abs(Math.hypot(e.x, e.y) - 430) < 40);
 		assert.ok(ring.length >= 8, 'enemies stand on the ring');
 		const solo = mkRoom();
 		solo.time = 209;
-		solo.events.next = Infinity; // v18: a Wave 4 event (the golden shade) would add an enemy here
+		disableEvents(solo); // v18: a Wave 4 event (the golden shade) would add an enemy here
 		for (let i = 0; i < 2 * TICK_HZ; i++) solo.tick(dtt);
 		assert.equal(solo.enemies.length, 0, 'no invasions solo');
 		const e0 = solo.spawnEnemy('skel', [solo.heroes.get(1)], 1);
@@ -873,7 +869,7 @@ console.log('over/again/leave: ok');
 		pick('magnet');
 		assert.equal(r.gems[0].pull, h, 'magnet pulls every gem');
 		r.enemies.length = 0;
-		r.events.next = Infinity;
+		disableEvents(r);
 		h.hp = h.maxHp;
 		const e2 = put(r, 'skel', 200, 0);
 		pick('slowtime');
@@ -892,7 +888,7 @@ console.log('over/again/leave: ok');
 		h.hp = h.maxHp;
 		h2.x = 100;
 		r.enemies.length = 0;
-		r.events.next = Infinity;
+		disableEvents(r);
 		const skel = put(r, 'skel', 200, 0, 30);
 		const boss = put(r, 'boss', 300, 0, 1000);
 		boss.boss = true;
@@ -2286,6 +2282,15 @@ console.log('over/again/leave: ok');
 		assert.ok(ram[0][1] - 60 > (plain[0][1] - 60) * 1.8, 'ram: knockback ×2');
 		console.log('hero unlocks: ok');
 	}
+}
+
+// Проверяем тот же бюджет после игровых сценариев, чтобы медленная машина проверила их все.
+if (process.env.GITHUB_ACTIONS === 'true') {
+	const budget = 1000 / TICK_HZ;
+	console.log('GitHub Actions tick budget: %s ms', budget.toFixed(3));
+	assert.ok(stressTickMs < budget, `tick under ${budget.toFixed(3)} ms on GitHub Actions`);
+} else {
+	assert.ok(stressTickMs < 3, 'tick under 3 ms');
 }
 
 console.log('OK');
