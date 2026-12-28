@@ -10,7 +10,7 @@ import { LIVING_STATS } from '/shared/living-stats.js';
 import { HORDE_RULESET, HORDE_ARENA, HORDE_COMBAT, HORDE_BOSS_AT, HORDE_BOSS_TYPE, hordeDownText } from '/shared/horde-content.js';
 import { MARKS } from '/shared/marks.js';
 import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
-import { gearOf, specs } from '/shared/arsenal.js';
+import { BLAST_RING, gearOf, specs } from '/shared/arsenal.js';
 import { rideHeading } from '/shared/evo-mount.js';
 
 // Cards that «Изгнать» accepts: plain weapons, artifacts and overclock variants (the server checks the same).
@@ -296,6 +296,7 @@ export class Game {
 		this.itemFx = []; // #181: stationary smoke and horn strips, timed like snapshot warnings
 		// #151 wave 2: salt rings and campfires {x, y, r, end} (server time), lights pid -> {end, beacon}, awakened pid -> id.
 		this.salts = [];
+		this.saltSparks = [];
 		this.camps = [];
 		this.lights = new Map();
 		this.awakened = new Map();
@@ -387,6 +388,7 @@ export class Game {
 		this.pvals = {};
 		this.relics = []; // #40: the relic slot (message `rel`), shown in the HUD
 		this.salts.length = 0;
+		this.saltSparks.length = 0;
 		this.resumedRelics = null;
 		this.camps.length = 0;
 		this.lights.clear();
@@ -930,6 +932,15 @@ export class Game {
 		if (this.lordHitFrames.size || snap.lordHits) trackLordHealth(this.lordHitFrames, snap);
 		this.setGuards(msg.gd);
 		snap.rs = rescueRow(msg.rs, snap.pMap);
+		const priorFire = prevTm !== null ? last.fireGround : null;
+		let emberTimes;
+		if (msg.emberTimes) for (let i = 0; i + 2 < msg.emberTimes.length; i += 3) {
+			const id = msg.emberTimes[i], born = msg.emberTimes[i + 1], end = msg.emberTimes[i + 2];
+			const heat = priorFire?.get(id) ?? { born, end };
+			heat.end = end;
+			this.zk.set(id, ZK_FIRE);
+			(emberTimes ??= new Map()).set(id, heat);
+		}
 		snap.eIdx = indexFlat(snap.e, E_STRIDE);
 		snap.fallBodies = matchEnemyFalls(last, snap);
 		let statues;
@@ -949,7 +960,15 @@ export class Game {
 					}
 				}
 			}
+			if (ev[0] === 'buildring' && ev[5] === BLAST_RING && this.forgeLevels && snap.p.length > 4) snap.firecrackerVolley = true;
 			this.shotEvent(ev);
+			// Круг и касание могут начаться между снимками. Рисуем по часам поля.
+			if (ev[0] === 'salt') {
+				const born = ev[5] ?? tm;
+				this.salts.push({ x: ev[1], y: ev[2], r: ev[3], born, end: born + ev[4] });
+			} else if (ev[0] === 'saltTouch') {
+				this.saltSparks.push({ x: ev[1], y: ev[2], born: ev[3], end: Math.min(ev[4], ev[3] + 0.24) });
+			}
 			// The first segment can finish before the snapshot itself. Queue on
 			// receipt, then interpolate on the same display clock as the enemies.
 			if (ev[0] === 'living' && this.ruleset === 'living' && Number.isFinite(ev[10])) {
@@ -965,6 +984,17 @@ export class Game {
 		// Restore still active flasks without replaying impacts or sounds.
 		if (msg.zLooks) {
 			for (let i = 0; i + 1 < msg.zLooks.length; i += 2) this.zk.set(msg.zLooks[i], msg.zLooks[i + 1]);
+		}
+		// Старые записи и другие огненные зоны используют границы снимков.
+		for (let i = 0; i + 4 <= snap.z.length; i += 4) {
+			const id = snap.z[i];
+			const heat = emberTimes?.get(id) ?? priorFire?.get(id);
+			if (!heat && this.zk.get(id) !== ZK_FIRE) continue;
+			if (heat && prevTm !== null && heat.born > prevTm && heat.born < tm) snap.earlyFire = true;
+			(snap.fireGround ??= new Map()).set(id, heat ?? { born: tm, end: Infinity });
+		}
+		if (priorFire) for (const [id, heat] of priorFire) {
+			if (!snap.fireGround?.has(id)) heat.end = Math.min(heat.end, tm);
 		}
 		// Keys replay the run-scoped fusion retirement ledger after a missed cancel delta.
 		for (const [kind, id] of msg.consumedAttacks ?? []) this.shotEvent(['cancel', kind, id]);
@@ -1818,6 +1848,8 @@ export class Game {
 			});
 			// Effects play when the render clock reaches their snapshot; never lag more than two snapshots.
 			if (s.applied || rt < s.ramStart) continue;
+			// Числа урона и сердцевины одного залпа появляются на одном кадре.
+			if (s.firecrackerVolley && s.tm > rt) break;
 			// A contact right at the packet boundary must wait for the same
 			// clock as the crest, even within the usual 1 ms FX tolerance.
 			if ((s.beforeBreakEnemies || s.beforeBreakGems) && rt < s.tm) continue;
@@ -2188,7 +2220,24 @@ export class Game {
 			case 'buildring': {
 				const r = +ev[3] || 60, color = ['#d1a6ff', '#ffd47e', '#9ee8ff', '#ff9d55', '#a5f0c6'][ev[4]] || '#d1a6ff';
 				const returning = ev[5] === 1;
-				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.33, r0: returning ? r : r * 0.25, r1: returning ? r * 0.12 : r, color, fill: true });
+				const x = +ev[1], y = +ev[2];
+				const blast = this.forgeLevels && ev[5] === BLAST_RING;
+				let born, blastCount, age = 0;
+				if (blast && (snap?.p ?? this.view.b?.p)?.length > 4) {
+					born = this.fxTm ?? snap?.tm;
+					age = born === undefined ? 0 : Math.max(0, this.view.tm - born);
+					if (age >= .33) break;
+					const near = this.rings.find(q => q.blastCount && q.r1 >= r * .8 &&
+						(born !== undefined && q.born !== undefined ? born - q.born : q.t) < .22 &&
+						(q.x - x) ** 2 + (q.y - y) ** 2 < (.75 * Math.min(q.r1, r)) ** 2);
+					if (near) {
+						near.blastCount = Math.min(4, near.blastCount + 1);
+						break;
+					}
+					blastCount = 1;
+				}
+				this.rings.push({ x, y, t: age, life: .33, r0: returning ? r : r * .25, r1: returning ? r * .12 : r,
+					color, fill: true, blast, born, blastCount });
 				break;
 			}
 			case 'zap':
@@ -2234,12 +2283,11 @@ export class Game {
 				this.addTelegraph(this.itemFx, { sheet: 'item_smoke', x: +ev[1], y: +ev[2], r: +ev[3] || RELIC_SMOKE.radius,
 					t: 0, life: +ev[4] || RELIC_SMOKE.dur });
 				break;
-			case 'salt': // #151 wave 2: a salt ring [x, y, r, seconds] — salt piles from the atlas (render.js)
-			case 'camp': { // a campfire [x, y, r, seconds] — the campfire strip and the thin outline of its warmth
+			case 'camp': {
 				const z = { x: +ev[1], y: +ev[2], r: +ev[3] || 120, end: this.view.tm + (+ev[4] || 4) };
-				(ev[0] === 'salt' ? this.salts : this.camps).push(z);
-				this.rings.push({ x: z.x, y: z.y, t: 0, life: 0.33, r0: z.r * 0.25, r1: z.r, color: ev[0] === 'salt' ? '#eceff1' : '#ffb74d', fill: true });
-				if (ev[0] === 'camp') this.rings.push({ x: z.x, y: z.y, t: 0, life: +ev[4] || 8, r0: z.r, r1: z.r, color: '#ffb74d' });
+				this.camps.push(z);
+				this.rings.push({ x: z.x, y: z.y, t: 0, life: 0.33, r0: z.r * 0.25, r1: z.r, color: '#ffb74d', fill: true });
+				this.rings.push({ x: z.x, y: z.y, t: 0, life: +ev[4] || 8, r0: z.r, r1: z.r, color: '#ffb74d' });
 				break;
 			}
 			case 'rdrop': // #151 wave 2: a swapped-out item on the ground [id, relic index, x, y, owner pid] (drawn from `it`)
@@ -2603,6 +2651,7 @@ export class Game {
 	}
 
 	updateEffects(dt) {
+		compact(this.saltSparks, spark => spark.end > this.view.tm);
 		compact(this.hordeFx, (fx) => (fx.t += dt) < fx.life);
 		for (const [pid, events] of this.forgeFx) {
 			compact(events, fx => (fx.age = Math.max(0, this.view.tm - fx.start)) < 1);

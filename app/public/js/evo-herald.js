@@ -1,4 +1,5 @@
 import { stamp as frame } from './evo-sprites.js';
+import { P } from './game.js';
 import { ENEMIES, ENEMY_TYPES, ST } from '/shared/content.js';
 
 // #685. Artwork is sampled on the moving collision front. Stable angles
@@ -133,99 +134,170 @@ function arc({ ctx, own, renderer }, f) {
 
 // --- the heavy stroke ---
 
-// One thick rim, not a ripple: nothing else of the bell is drawn as loud as this.
-function swell({ ctx, renderer, tm, own }, [x, y, start, radius, kind]) {
-	const age = tm - start / 100, long = radius / TOLL_SPEED;
-	if (age < 0 || age > long + .16) return;
-	const r = Math.min(radius, age * TOLL_SPEED), n = Math.max(10, Math.round(r * TAU / 36)), w = r * TAU / n * 1.12;
-	const alpha = (own ? 1 : .5) * clamp(1 - (age - long) / .16), sheet = renderer.sprites.get('evo_herald_swell'), thick = 30 + 5 * (kind - TOLL);
-	if (r < 14) return;
-	ctx.save();
-	ctx.translate(x, y);
-	for (let i = 0; i < n; i++) {
-		ctx.save();
-		ctx.rotate(i * TAU / n);
-		ctx.translate(r - thick * .4, 0);
-		ctx.rotate(RIGHT);
-		frame(ctx, sheet, 0, 0, 0, w, thick, alpha);
-		ctx.restore();
-	}
-	ctx.restore();
+function tollFront([x, y, start, radius, kind], tm) {
+	const age = tm - start / 100, travel = radius / TOLL_SPEED;
+	if (kind < TOLL || age < 0 || age >= travel + .16) return null;
+	return { x, y, r: Math.min(radius, age * TOLL_SPEED), beat: kind - TOLL, fade: clamp((age - travel) / .16) };
+}
+
+function swell(view, q) {
+	const f = tollFront(q, view.tm);
+	if (!f) return;
+	const { ctx, own, renderer } = view, d = 2 * f.r, sheet = renderer.sprites.get('evo_herald_swell');
+	const light = (own ? 1 : .55), hot = (1 - f.fade) ** 2;
+	frame(ctx, sheet, f.beat, f.x, f.y, d, d, light * hot);
+	// Гребень сжимается к той же внешней кромке, пока золото сменяется медью.
+	frame(ctx, sheet, 3, f.x, f.y, d, d, light * (1 - hot) * Math.max(1 / 48, 1 - f.fade));
 }
 
 // --- the street ---
 
 const wallAt = ([, , , , , , was, target, beat], tm) => Math.min(target, was + 260 * Math.max(0, tm - beat / 100));
-function street(view, q) {
-	const { ctx, renderer, tm, own, layer, x: hx, y: hy } = view, [x, y, a, start, until, long, , , beat, rung] = q;
+
+function currentStreet(lane, before, tm) {
+	return lane && before && before[3] === lane[3] && tm < lane[8] / 100 ? before : lane;
+}
+
+function streetFront(q, tm) {
+	const [x, y, angle, start, until, long, , , beat, rung] = q;
 	const age = tm - start / 100, left = until / 100 - tm;
-	if (age < 0 || left <= 0) return;
-	const wide = wallAt(q, tm), far = Math.min(long, 46 + age * 1500), alpha = (own ? 1 : .7) * clamp(left / .5);
-	const nx = Math.cos(a / 1000), ny = Math.sin(a / 1000), at = (u, w) => [x + nx * u - ny * w, y + ny * u + nx * w];
-	if (layer === 'ground') {
-		// The grass between the walls is trodden down.
-		const sheet = renderer.sprites.get('evo_herald_lane');
-		// Every tuft keeps its place on the grass while the walls move apart.
-		for (let i = 0; i < 48; i++) {
-			const u = 24 + (i * 157 + i * i * 31) % 380, w = ((i * 83 + i * i * 17) % 331 - 165);
-			if (u < far && Math.abs(w) < wide - 14) frame(ctx, sheet, i % 3, ...at(u, w), 66, 34, .5 * alpha);
+	if (age < 0 || left <= 0) return null;
+	const far = Math.min(long, 46 + age * 1500), since = tm - beat / 100;
+	// Рывок открывает улицу. Каждый новый звон посылает по бокам следующий гребень.
+	const opened = (long - 46) / 1500;
+	const drift = rung ? since * 860 : long + (age - opened) * 640;
+	const head = far < long ? far : drift % (long + 200);
+	return { x, y, a: angle / 1000, age, left, wide: wallAt(q, tm), far, long, head };
+}
+
+function walls(ctx, sheet, f, alpha) {
+	if (!sheet) return;
+	const { cw, ch, img } = sheet, { far, long, wide, head, left } = f, cap = 36, turn = 32;
+	const width = cw * far / long, join = turn * long / cw;
+	ctx.save();
+	ctx.imageSmoothingEnabled = false;
+	ctx.globalAlpha *= alpha;
+	// Удлиняется только середина ближней дуги. Толщина гребня на обоих стыках сохраняется.
+	ctx.drawImage(img, 0, 0, width, cap, 0, -wide, far, cap);
+	ctx.drawImage(img, 0, cap, turn, ch - 2 * cap, 0, cap - wide, join, 2 * (wide - cap));
+	ctx.drawImage(img, 0, ch - cap, width, cap, 0, wide - cap, far, cap);
+	const from = Math.max(join, head - 200), length = Math.min(head, far) - from;
+	if (length > 0) {
+		ctx.globalAlpha *= clamp(left / .5) ** 2 * clamp(length / 64);
+		ctx.drawImage(img, cw, 0, cw, cap, from, -wide, length, cap);
+		ctx.drawImage(img, cw, ch - cap, cw, cap, from, wide - cap, length, cap);
+	}
+	ctx.restore();
+}
+
+// Та же трава, чуть сдвинутая от колокола наружу. Следующий кадр восстанавливает
+// поляну позади фронта. Этот слой идёт до декора, фигур и предупреждений.
+const grassPatterns = new WeakMap();
+function shiftedGrass(ctx, grass, scale, dx, dy, alpha) {
+	let pattern = grassPatterns.get(grass);
+	if (!pattern) {
+		pattern = ctx.createPattern(grass, 'repeat');
+		if (!pattern) return;
+		grassPatterns.set(grass, pattern);
+	}
+	ctx.save();
+	ctx.translate(dx, dy);
+	ctx.scale(scale, scale);
+	ctx.fillStyle = pattern;
+	ctx.globalAlpha *= alpha;
+	ctx.fill('evenodd');
+	ctx.restore();
+}
+
+export function bendBellGrass(ctx, game, grass, scale) {
+	const { b, tm } = game.view;
+	for (const row of b.p) {
+		const gear = row[P.arsenal];
+		if ((!gear?.[8] && !gear?.[9]) || row[P.st] || game.meta(row[P.pid]).hero !== 'herald') continue;
+		for (const q of gear[8]?.[1] ?? []) {
+			const f = tollFront(q, tm);
+			if (!f || f.r < 8) continue;
+			const width = f.r * (.12 + .025 * f.beat);
+			const stretch = 1 + (2 + f.beat) * (1 - f.fade) / f.r;
+			ctx.beginPath();
+			ctx.arc(f.x, f.y, f.r, 0, TAU);
+			ctx.moveTo(f.x + f.r - width, f.y);
+			ctx.arc(f.x, f.y, f.r - width, 0, TAU, true);
+			shiftedGrass(ctx, grass, scale * stretch, f.x * (1 - stretch), f.y * (1 - stretch), 1 - f.fade);
 		}
-		return;
-	}
-	// The ring of the dash rushes ahead of the ringer and leaves the walls behind it: they are his.
-	if (age < .5) for (let k = 2; k >= 0; k--) {
-		const u = 70 + age * 820 - 46 * k, size = 190 - 24 * k;
-		if (u < 46) continue;
-		ctx.save();
-		ctx.translate(...at(u, 0));
-		ctx.rotate(a / 1000);
-		frame(ctx, renderer.sprites.get('evo_herald_arc'), 1, 0, 0, size * .44, size, alpha * [1, .6, .35][k] * clamp((.5 - age) / .12));
-		ctx.restore();
-	}
-	// Another one slams the way behind him.
-	if (age < .3) {
-		ctx.save();
-		ctx.translate(...at(-age * 330, 0));
-		ctx.rotate(a / 1000 + Math.PI);
-		frame(ctx, renderer.sprites.get('evo_herald_arc'), 1, 0, 0, 62, 150, alpha * clamp((.3 - age) / .12));
-		ctx.restore();
-	}
-	// The walls are the same sound as the heavy stroke, only it stands: a bright rim, and quiet echoes that leave it outwards.
-	const sheet = renderer.sprites.get('evo_herald_swell');
-	const wall = (from, to, out) => {
-		const dx = to[0] - from[0], dy = to[1] - from[1], d = Math.hypot(dx, dy), n = Math.max(1, Math.round(d / 32)), w = d / n + 1;
-		for (let i = 0; i < n; i++) {
-			const px = from[0] + dx * (i + .5) / n, py = from[1] + dy * (i + .5) / n;
-			// Every stroke runs along the walls away from the ringer.
-			const since = rung ? tm - beat / 100 - Math.hypot(px - hx, py - hy) / 900 : 9, hit = since > 0 ? clamp(1 - since / .4) : 0;
+		const lane = gear[9]?.[2];
+		if (!lane) continue;
+		const before = game.view.a?.pMap?.get(row[P.pid])?.[P.arsenal]?.[9]?.[2];
+		const f = streetFront(currentStreet(lane, before, tm), tm);
+		if (!f) continue;
+		const from = Math.max(32, f.head - 200), length = Math.min(f.head, f.far) - from;
+		if (length <= 0) continue;
+		for (const side of [-1, 1]) {
 			ctx.save();
-			ctx.translate(px, py);
-			ctx.rotate(out);
-			ctx.rotate(RIGHT);
-			for (let k = 0; k < 2; k++) {
-				const go = (view.now * .8 + k / 2) % 1;
-				frame(ctx, sheet, 0, 0, -4 - 30 * go, w, 12, alpha * .34 * Math.sin(Math.PI * go));
-			}
-			frame(ctx, sheet, 0, 0, 0, w, 20 + 14 * hit, alpha * (.62 + .38 * hit));
+			ctx.translate(f.x, f.y);
+			ctx.rotate(f.a);
+			ctx.beginPath();
+			ctx.rect(from, side * f.wide - (side > 0 ? 14 : 0), length, 14);
 			ctx.restore();
+			const bend = side * 3 * clamp(length / 64) * clamp(f.left / .5);
+			shiftedGrass(ctx, grass, scale, -bend * Math.sin(f.a), bend * Math.cos(f.a), .8);
 		}
-	};
-	const face = a / 1000;
-	for (const side of [-1, 1]) wall(at(0, side * wide), at(far, side * wide), face + side * RIGHT);
-	wall(at(-4, -wide), at(-4, wide), face + Math.PI);
+	}
+}
+
+function street(view, q) {
+	const f = streetFront(q, view.tm);
+	if (!f) return;
+	const { ctx, renderer, own } = view, { x, y, a, age, left, wide, far } = f;
+	const alpha = (own ? 1 : .7) * Math.max(1 / 32, clamp(left / .5));
+	const lane = renderer.sprites.get('evo_herald_lane'), sheet = renderer.sprites.get('evo_herald_walls');
+	ctx.save();
+	ctx.translate(x, y);
+	ctx.rotate(a);
+	for (let i = 0; i < (renderer.lite ? 8 : 16); i++) {
+		const u = 24 + (i * 157 + i * i * 31) % 380, w = (i * 83 + i * i * 17) % 331 - 165;
+		if (u < far && Math.abs(w) < wide - 14) frame(ctx, lane, i % 3, u, w, 58, 26, .46 * alpha, -a);
+	}
+	walls(ctx, sheet, f, alpha);
+	if (age < .3) {
+		const light = alpha * clamp((.3 - age) / .12);
+		frame(ctx, renderer.sprites.get('evo_herald_arc'), 1, -age * 230, 0, 44, 96, light, Math.PI);
+	}
+	ctx.restore();
 }
 
 // --- the bell in his hand ---
 
-function handBell(view, hero) {
-	const { renderer, extra, events, tm, now, own, row } = view, swing = extra?.[1] ?? 0, q = extra?.[2];
-	const stroke = events.find(e => e.data[0] === 52 && e.age < .42), answer = events.find(e => e.data[0] === 51 && e.age < .3);
-	const raised = q && tm - q[3] / 100 < .45;
+// Удар руки и гребень идут по времени одной серверной волны. Координаты
+// события 52 отличают ручной колокол от запоздалого ответа большого.
+function handStrikeStart({ game, row, tm }) {
+	for (let i = game.snaps.length - 1; i >= 0; i--) {
+		const snap = game.snaps[i];
+		if (tm - snap.tm >= .42) break;
+		if (snap.tm > game.view.b.tm) continue;
+		const waves = snap.pMap.get(row[P.pid])?.[P.arsenal]?.[8]?.[1];
+		if (!waves?.length) continue;
+		for (const ev of snap.fx) {
+			if (ev?.[0] !== 'forgefx' || ev[1] !== row[P.pid] || ev[2] !== 52) continue;
+			const hit = waves.find(q => q[4] === TOLL + ev[5] && q[0] === ev[3] && q[1] === ev[4]);
+			if (hit && tm - hit[2] / 100 < .42) return hit[2] / 100;
+		}
+	}
+	return null;
+}
+
+function handBell(view, hero, start) {
+	const { renderer, extra, events, tm, now, own, row } = view, q = extra?.[2];
+	const pending = start !== null && tm < start;
+	const swing = (pending ? view.prevExtra?.[1] : extra?.[1]) ?? 0;
+	const stroke = start !== null && !pending;
+	const answer = events.find(e => e.data[0] === 51 && e.age < .3);
+	const raised = q && tm >= q[3] / 100 && tm - q[3] / 100 < .45;
 	const wide = [.1, .45, .85, 1.35][swing], beat = [2, 6, 7.5, 9][swing], size = stroke ? 92 : raised ? 64 : answer ? 58 : [30, 38, 48, 60][swing];
 	hero(row[0], { over(ctx, x, y, dir) {
 		const side = (dir?.fx ?? 1) < 0 ? -1 : 1, sheet = renderer.sprites.get('evo_herald_hand');
 		let rot = wide * Math.sin(now * beat), dx = 20 * side, dy = -4;
-		if (stroke) { rot = side * 1.5 * (1 - stroke.age / .42); dx = 27 * side; dy = 2; }
+		if (stroke) { rot = -side * 1.5 * (1 - (tm - start) / .42); dx = 18 * side; dy = -4; }
 		else if (raised) { rot = .7 * Math.sin(now * 30); dx = 9 * side; dy = -48; }
 		else if (answer) rot = 1.1 * Math.sin(answer.age * 34) * (1 - answer.age / .3);
 		ctx.save();
@@ -238,7 +310,9 @@ function handBell(view, hero) {
 
 export function skins(view, enemy, hero) {
 	const { game, extra, state } = view;
-	if (extra || state?.[0]?.[6]) handBell(view, hero);
+	const start = state?.[1]?.some(q => q[4] >= TOLL) || view.events.some(e => e.data[0] === 52)
+		? handStrikeStart(view) : null;
+	if (extra || state?.[0]?.[6] || start !== null) handBell(view, hero, start);
 	if (!extra) return;
 	// Everybody the arc has just passed flinches: that is how one sees whom it struck.
 	const f = front(view);
@@ -282,7 +356,7 @@ export function draw(view) {
 		if (ground && held?.[6]) bellRope(view, held);
 		if (held) bell(ctx, sprites, held, tm, own, x, y, ground);
 		for (const q of state[1]) {
-			if (q[4] >= TOLL) { if (!ground) part(() => swell(view, q)); }
+			if (q[4] >= TOLL) { if (ground) swell(view, q); }
 			else if (ground) wave(ctx, sprites, q, tm, own, !!extra);
 			else if (q[5]) {
 				for (const [hx, hy, hit] of q[5]) {
@@ -293,7 +367,9 @@ export function draw(view) {
 			}
 		}
 	}
-	if (extra?.[2]) part(() => street(view, extra[2]));
+	if (ground && extra?.[2]) {
+		street(view, currentStreet(extra?.[2], view.prevExtra?.[2], view.tm));
+	}
 	if (!ground) {
 		const f = front(view);
 		if (f) part(() => arc(view, f));
