@@ -224,12 +224,14 @@ export class Sprites {
 		// #181: pre-checked clear margins, radial strips never face left. Avoid a 26 MiB mirror pair.
 		const radial = id === 'evolution_earth' || id.startsWith('blade_') || id.startsWith('evo_smith_ring') || id === 'item_smoke' || id === 'item_horn' || id === 'salt_ring' || id === 'ember_ground';
 		const clean = !radial && frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
-		const box = mask ? opaqueBox(clean, cw, ch, frames - 1) : null;
+		// У одиночной позы с маской весь рисунок помещается в единственном кадре.
+		const poses = mask ? Math.max(1, frames - 1) : frames;
+		const box = mask ? opaqueBox(clean, cw, ch, poses) : null;
 		const img = await bitmap(clean);
 		const flip = !radial && frames > 1 ? await bitmap(mirror(img, cw, ch, frames)) : img;
 		return {
 			id, img, mask, cw, ch, frames, box,
-			fallenBox: mask ? opaqueBox(clean, cw, ch, 1, frames - 1) : null,
+			fallenBox: mask && frames > 1 ? opaqueBox(clean, cw, ch, 1, frames - 1) : box,
 			fps: m.fps || 0,
 			ax: m.anchor[0], ay: m.anchor[1],
 			body: m.bodyRadius || 0,
@@ -237,7 +239,7 @@ export class Sprites {
 			hat: Array.isArray(m.hat) ? m.hat : null, // #138: hero sheets — where a hat sits, per frame (cell px)
 			hatHalo: Array.isArray(m.hatHalo) ? m.hatHalo : null, // #138: the halo floats above the head, its own points
 			// Heroes keep the fallen pose in the last frame; bosses keep attack frames at the end.
-			walk: m.attackFrames ? Math.min(...m.attackFrames) : m.mask ? frames - 1 : frames,
+			walk: m.attackFrames ? Math.min(...m.attackFrames) : poses,
 			flip,
 		};
 	}

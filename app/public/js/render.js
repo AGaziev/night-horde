@@ -4866,7 +4866,8 @@ export class Renderer {
 			const look = down ? null : this.heroSkins?.get(pid); // #687 above a grown or flying hero
 			let ny = sprite && !down ? y - 40 - (look?.name ?? 53 * Math.max(0, (look?.scale ?? 1) - 1)) : y - (down && this.sprites.get('down_sign') ? NAME_FALLEN : 34);
 			ny -= lift;
-			if (!down && fallen.length) {
+			if (look?.nameBelow && !flight) ny = y + (me && this.signs?.cap ? 58 : 44); // Под полосами и ячейками Пружины.
+			else if (!down && fallen.length) {
 				for (const other of fallen) {
 					const p = game.playerPos(other[P.pid], this.tmp);
 					if (p && sameCenter(x, y, p)) {
