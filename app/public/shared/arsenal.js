@@ -1,6 +1,7 @@
 // #672. A hero always attacks with the same weapon. Level and time deliberately
 // never enter this calculation. A hand stays valid while further levels accumulate.
-import { BASE_MAGNET, DASH, HEROES, WEAPONS } from './content.js';
+import { spurCooldown } from './mobility.js';
+import { BASE_MAGNET, HEROES, WEAPONS } from './content.js';
 import { lineOpen, pretty, vitalCards, vitalInfo } from './forge-vitals.js';
 import { EVOLUTION, EVOLUTION_HANDS, FOLLOWUP, RETIRED, evolutionCards, evolutionChoices, retiredCards } from './evolutions.js';
 // 1 шаг, 2 шага, 5 шагов.
@@ -193,7 +194,7 @@ const common = {
 		3,
 		2,
 		'Острога',
-		n => 'В начале рывка остаётся удар оружия на ' + (65 + 25 * n) + '% силы.',
+		n => 'В начале рывка остаётся удар оружия на ' + (20 + 15 * n) + '% силы.',
 		'Рывок пробивает брешь.',
 		'spur',
 	],
@@ -443,7 +444,7 @@ function specs(hero, b) {
 		range: range * far,
 		reach: BASE_MAGNET + (b.reach || 0) * 22,
 		speed: HEROES[hero].speed * (1 + 0.08 * (b.boots || 0)),
-		dash: DASH.cooldown - 0.24 * (b.dash || 0),
+		dash: spurCooldown(b.dash || 0),
 		cap: b.spring ? b.spring + 1 : 0,
 		wind: 64 - 8 * (b.pawl || 0),
 		link: 72 - 9 * (b.silk || 0),

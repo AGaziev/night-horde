@@ -1,4 +1,15 @@
-export const DASH = Object.freeze({ distance: 180, duration: 0.15, cooldown: 12 });
+export const DASH = Object.freeze({ distance: 180, duration: 0.15, cooldown: 2.8 });
+
+export const spurCooldown = rank => DASH.cooldown - 0.24 * rank;
+
+// У каждого героя один приём с отдельным запасом. Движение остаётся доступным, пока он заряжается.
+export const DASH_MOVES = Object.freeze({
+	witch: { card: 'sabbath', cooldown: 12 },
+	ranger: { card: 'rangerHeads', cooldown: 8 },
+	herald: { card: 'heraldStreet', cooldown: 10 },
+	knight: { card: 'knightSpringboard', cooldown: 9 },
+	spearmaiden: { card: 'spearmaidenFence', cooldown: 10 },
+});
 
 export const dashBounds = (arena, radius) => arena ? {
  minX: arena.minX + radius, maxX: arena.maxX - radius,

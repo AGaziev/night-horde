@@ -203,7 +203,7 @@ function rangerDash(room, h) {
 	const w = h.weapons.get('traps');
 	const L = w ? room.levelOf(h, 'traps', w) : WEAPONS.traps.levels[0];
 	room.layTrap(h, { x: h.x, y: h.y, r: L.radius * h.mods.areaMul, dmg: L.dmg * h.mods.dmgMul, root: L.root * h.mods.ctrlMul,
-		splash: L.splash * h.mods.areaMul, uses: 2, rearm: 1.8, rootTargets: 2, src: VERB_SRC.ranger, life: 8 });
+		splash: L.splash * h.mods.areaMul, uses: 1, rearm: 1.8, rootTargets: 2, src: VERB_SRC.ranger, life: 8 });
 	stat(h, 'dashTraps');
 }
 
@@ -487,7 +487,13 @@ export function heroVerbTick(room, h, dt) {
 export function verbDash(room, h) {
 	if (!h.dash) return;
 	switch (h.hero) {
-		case 'witch': h.verb.hold = { x: h.x, y: h.y, until: room.time + V.witch.dashHold }; stat(h, 'holds'); break;
+		case 'witch': {
+			if (h.arsenal?.sabbath && room.time < (h.dashMoveReadyAt ?? 0)) break;
+			const hold = h.arsenal?.sabbath ? V.witch.sabbathHold : V.witch.dashHold;
+			h.verb.hold = { x: h.x, y: h.y, until: room.time + hold };
+			stat(h, 'holds');
+			break;
+		}
 		case 'ranger': rangerDash(room, h); break;
 		case 'spearmaiden': spearDash(room, h); break;
 		case 'stormcaller': stormDash(room, h); break;

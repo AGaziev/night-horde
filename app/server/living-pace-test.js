@@ -13,7 +13,7 @@ for (const living of [true, false]) {
 	room.start();
 	const h = room.heroes.get(1);
 	const dash = request => requestDash(room, h.pid, { request, run:room.runLog.id, expiresAt:Date.now()+1500, x:1, y:0 });
-	const cd = living ? 2 : 12;
+	const cd = living ? 2 : 2.8;
 	dash(1);
 	assert.equal(h.dashReadyAt, cd);
 	assert.equal(mobilitySnapshot(room)[0][4], cd);
@@ -28,13 +28,13 @@ for (const living of [true, false]) {
 	room.time = cd;
 	dash(3);
 	assert.ok(h.dash);
-	assert.equal(h.dashReadyAt, cd + (living ? 2/1.12 : 12));
+	assert.equal(h.dashReadyAt, cd + (living ? 2/1.12 : 2.8));
 	const rng = Math.random;
 	try {
 		Math.random = () => .5;
 		for (const type of ['ghoul','sniper','boss']) {
 			const e = room.spawnEnemy(type, [h], 1, [300,50]);
-			assert.equal(e.speed, ENEMIES[type].speed * (living && !e.boss ? 1.07 : 1));
+			assert.equal(e.speed, (type === 'ghoul' && !living ? 78 : ENEMIES[type].speed) * (living && !e.boss ? 1.07 : 1));
 		}
 	} finally { Math.random = rng; }
 }

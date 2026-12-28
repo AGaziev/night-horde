@@ -1349,7 +1349,7 @@ export class Game {
 		const ring = fin ? { cx: fin.cx, cy: fin.cy, r: Math.max(0, fin.r - PLAYER_RADIUS) } : null;
 		const travel = clipDash(msg.x, msg.y, msg.dx, msg.dy, elapsed, ring, dashBounds(this.arena, PLAYER_RADIUS));
 		const start = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown());
-		if (this.ruleset !== 'living' && this.players.get(this.me)?.hero === 'spearmaiden') {
+		if (msg.cooldown !== 0 && this.ruleset !== 'living' && this.players.get(this.me)?.hero === 'spearmaiden') {
 			this.spearRamEpochs.set(this.me, msg.epoch);
 			this.spearRams.set(this.me, { epoch: msg.epoch, start,
 				x: msg.x, y: msg.y, ux: msg.dx, uy: msg.dy });
@@ -1367,7 +1367,7 @@ export class Game {
 	trackSpearRams(snap, previous) {
 		if (this.ruleset === 'living' || !snap.fx.length) return;
 		for (const [pid, epoch, readyAt, left, cooldown] of snap.mob) {
-			if (!epoch || this.players.get(pid)?.hero !== 'spearmaiden') continue;
+			if (!epoch || cooldown === 0 || this.players.get(pid)?.hero !== 'spearmaiden') continue;
 			if (previous?.mob.some(m => m[0] === pid && m[1] === epoch)) continue;
 			const start = readyAt - cooldown;
 			if (!Number.isFinite(start)) continue;

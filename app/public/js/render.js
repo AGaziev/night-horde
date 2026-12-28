@@ -351,7 +351,7 @@ export class Renderer {
 		const inGame = game.running && view.b;
 		if (this.guard && (!game.guard || !inGame)) this.guardButtons?.forEach(b => b.classList.remove('over-guard'));
 		this.guard = inGame ? game.guard : null;
-		this.signs = inGame && game.forgeLevels ? signals(game, now) : null; // #676: the own hero only
+		this.signs = inGame ? signals(game, now) : null; // #676: the own hero only
 		this.game = game;
 		// Simplified effects (Issue #11): no shake, flashes, glow blur, trails or lightning halos, fewer particles.
 		// Warnings, enemy shots and everything else needed to dodge stay as they are.
