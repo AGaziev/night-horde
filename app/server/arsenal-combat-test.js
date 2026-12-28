@@ -4,7 +4,7 @@ import { Room } from './game.js';
 import { HEROES, TICK_HZ } from '../public/shared/content.js';
 import { GUARD, gearOf, specs, options } from '../public/shared/arsenal.js';
 import { arsenalIncoming, arsenalRow, tickArsenal } from './arsenal-combat.js';
-import { heroVerbTick } from './hero-verbs.js';
+import { colourLabs, heroVerbTick } from './hero-verbs.js';
 
 const dt = 1 / TICK_HZ;
 function arena(hero, ids = [], party = false) {
@@ -193,6 +193,23 @@ test('#672 embers are never laboratories and cannot evict a real mixture', () =>
 	assert.ok(h.verb.labs[0].life > 0);
 });
 
+test('#842: сервер выдаёт отдельные вспышки огненной лужи и «Кипения»', () => {
+	const { room, h, foe, cast, advance } = arena('alchemist', ['special'], 5);
+	const target = foe(120);
+	cast();
+	advance(15, null, true);
+	const [pool] = h.verb.labs;
+	assert.ok(pool.life > 0);
+	const expected = ['buildring', Math.round(pool.x), Math.round(pool.y), Math.round(pool.r), 3];
+	colourLabs(room, target, { tags: ['fire'] });
+	assert.equal(pool.elem, 'fire');
+	assert.deepEqual(room.fx.at(-1), expected);
+	room.fx.length = 0;
+	advance(Math.ceil(pool.life * TICK_HZ) + 1);
+	assert.ok(h.arsenalStats.special > 0);
+	assert.deepEqual(room.fx.filter(ev => ev[0] === 'buildring'), [expected]);
+});
+
 test('#672 the same level-two powder supports three different movement decisions', () => {
 	for (const first of [0, 1, 2]) {
 		const ids = [];
@@ -228,10 +245,11 @@ test('#672 the same level-two powder supports three different movement decisions
 			advance(16);
 			assert.equal(h.arsenalStats.flag, 1);
 		}
-		const blasts = room.fx.filter(f => f[0] === 'buildring' && f[3] === 55 && f[4] === 3);
+		const blasts = room.fx.filter(f => f[0] === 'buildring' && f[5] === 2);
 		assert.ok(blasts.length > 0, ids[0]);
+		assert.equal(blasts.length, h.arsenalStats.blast);
 		assert.ok(
-			blasts.every(f => f[1] === 185 && f[2] === 0),
+			blasts.every(f => f[1] === 185 && f[2] === 0 && f[3] === 55 && f[4] === 3),
 			ids[0]
 		);
 		assert.deepEqual([e.x, e.y], [185, 0]);

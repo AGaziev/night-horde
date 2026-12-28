@@ -1,7 +1,8 @@
 // #672. Owners never share powder, previous-hit timestamps, hot ash or barbs.
 // Only a successful weapon contact can advance a mark. Splash and damage over time
 // are terminal damage sources and cannot emit another strike.
-import { distance, position, ring } from './smithy-native.js';
+import { BLAST_RING } from '../public/shared/arsenal.js';
+import { distance, position, round } from './smithy-native.js';
 
 export function usable(room, h) {
 	return room.state === 'play' && h.st === 0 && !h.offline && room.heroes.get(h.pid) === h;
@@ -54,7 +55,7 @@ function ignite(room, h, e, hit, src) {
 		r = (55 + 13 * (b.stake || 0)) * area;
 	const burst = effectSource(src, 'blast');
 	count(h, 'blast');
-	ring({ room }, at, r, 3);
+	room.fx.push(['buildring', round(at.x), round(at.y), round(r), 3, BLAST_RING]);
 	const damage = power * (0.65 + 0.25 * (b.blast - 1));
 	// The grid can be in use by a different weapon pass. Never reuse its scratch arrays.
 	const bodies = neighbours(room, at, r);

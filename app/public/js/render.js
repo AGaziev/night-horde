@@ -80,6 +80,9 @@ const BAR_TYPES = new Set(['ghoul', 'wisp', 'skel', 'brute', 'spitter', 'sniper'
 const GROUND = ['#13171b', '#141a1d', '#12161a', '#151a1b'];
 const TYPE_COUNT = ENEMY_TYPES.length;
 const CAP = MAX_ENEMIES + 64;
+const MAX_FIRECRACKER_CORES = 10;
+const MAX_FIRECRACKER_TAILS = 38;
+const FIRECRACKER_CORE_TIME = .09;
 const TAU = Math.PI * 2;
 // Sheets are drawn at 2x game units: 0.5 gives one art pixel per device pixel at DPR 2.
 const ART = 0.5;
@@ -424,6 +427,7 @@ export class Renderer {
 			if (game.forgeLevels) {
 				this.drawPlacedWeapons(ctx, game, now);
 				drawWeapons(ctx, this, game, now, 'ground');
+				this.drawFirecrackers(ctx, game.rings, tm, false);
 			}
 			this.drawEventGround(ctx, game, now);
 			if (view.b?.route) drawRoute(ctx, view.b.route, now);
@@ -437,6 +441,7 @@ export class Renderer {
 			else this.drawAuras(ctx, game, now);
 			this.entranceBoss = null;
 			this.drawEnemies(ctx, view, now);
+			if (game.forgeLevels) this.drawFirecrackers(ctx, game.rings, tm, true);
 			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.threads?.draw(ctx, this, game);
@@ -5024,8 +5029,54 @@ export class Renderer {
 		}
 	}
 
-	drawRings(ctx, game, rings) {
+	// До 90 мс «Корона» бьёт поверх тел. Обрывки рисуются в проходе земли.
+	drawFirecrackers(ctx, rings, tm, front) {
+		if (!rings.length) return;
+		const art = this.sprites.get('forge_firecracker');
+		if (!art) {
+			// Кольцо группы рисуется над толпой, до красной кромки предупреждения.
+			if (front) this.drawRings(ctx, this.game, rings, true);
+			return;
+		}
+		const cores = this.firecrackerCores ??= [];
+		if (front) cores.length = 0;
+		const limit = front ? MAX_FIRECRACKER_CORES : MAX_FIRECRACKER_TAILS;
+		let draws = 0;
+		for (let i = rings.length - 1; i >= 0 && draws < limit; i--) {
+			const r = rings[i];
+			if (!r.blastCount || r.born > tm || r.t >= .26 || (r.t + 1e-9 < FIRECRACKER_CORE_TIME) !== front) continue;
+			const reach = r.r1;
+			if (r.x + reach < this.vx0 || r.x - reach > this.vx1 || r.y + reach < this.vy0 || r.y - reach > this.vy1) continue;
+			const seed = hash2(Math.round(r.x) + Math.round((r.born ?? 0) * 1000), Math.round(r.y));
+			const phase = (seed & 255) / 255;
+			let frame, size;
+			if (front) {
+				// Сначала разнести яркие центры. Кончики пламени могут пересекаться.
+				if (cores.some(q => (q.x - r.x) ** 2 + (q.y - r.y) ** 2 < (.70 * (q.r1 + r.r1)) ** 2)) continue;
+				cores.push(r);
+				const peak = .022 + .05 * phase;
+				const growth = r.t < peak ? .64 + .36 * r.t / peak : 1 - .26 * (r.t - peak) / (FIRECRACKER_CORE_TIME - peak);
+				frame = 0;
+				// Пламя занимает около 4/5 ширины ячейки; на пике его радиус близок к серверному.
+				size = reach * (2.32 + .06 * (r.blastCount - 1)) * growth;
+				ctx.globalAlpha = 1;
+			} else {
+				frame = r.t < .126 + .035 * phase ? 1 : 2;
+				size = reach * (1.90 + 1.5 * (r.t - FIRECRACKER_CORE_TIME));
+				ctx.globalAlpha = Math.min(1, (.26 - r.t) / .060);
+			}
+			this.rotBlit(ctx, art, frame, r.x, r.y, (seed >>> 8) / 0x1000000 * TAU, size / art.cw);
+			draws++;
+		}
+		if (draws) {
+			this.endRot(ctx);
+			ctx.globalAlpha = 1;
+		}
+	}
+
+	drawRings(ctx, game, rings, blastGroups = false) {
 		for (const r of rings) {
+			if (!!r.blastCount !== blastGroups || (blastGroups && r.born > game.view.tm)) continue;
 			const k = r.t / r.life;
 			let x = r.x, y = r.y;
 			if (r.pid !== undefined) {

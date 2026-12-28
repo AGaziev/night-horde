@@ -1,4 +1,12 @@
 {
+  "forge_firecracker": {
+    "file": "forge_firecracker.png",
+    "cell": [96, 96],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [48, 48],
+    "bodyRadius": 0
+  },
   "knight": {
     "file": "knight.png",
     "cell": [
