@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
+import { EVO_IDS, MAX_WEAPONS, weaponMaxLevel } from '../public/shared/content.js';
 import { guardKilled } from './outposts.js';
 
 function fixed(value, action) { const old = Math.random; Math.random = () => value; try { return action(); } finally { Math.random = old; } }
@@ -77,6 +78,39 @@ test('#464: a reward that maxes a weapon replaces only its upgrade card', () => 
 	assert.ok(!(h.offer[1].kind === 'weapon' && h.offer[1].id === 'frost'), 'the maxed upgrade card is gone');
 	assert.ok(!old.choices.some(c => c.kind === h.offer[1].kind && c.id === h.offer[1].id), 'its place takes a card not yet offered');
 	assert.notEqual(h.offerEpoch, old.offerEpoch, 'the changed offer gets a new epoch');
+});
+
+test('#472: при исчерпанной выдаче лечение сдвигается влево и требует новую эпоху', () => {
+	const offers = [];
+	const room = new Room('EXHAUSTED', (pid, msg) => {
+		if (pid === 1 && msg.t === 'lvl') offers.push(structuredClone(msg));
+	});
+	room.addPlayer(1, 'P1', 'knight');
+	room.start();
+	const h = room.heroes.get(1);
+	// Все слоты заняты. Улучшить можно только Силу и Остроту.
+	h.weapons = new Map(EVO_IDS.slice(0, MAX_WEAPONS).map(id => [id, { lvl: weaponMaxLevel(id), t: 0 }]));
+	h.passives = new Map([['might', 3], ['crit', 4], ['mail', 5], ['area', 5], ['regen', 5], ['magnet', 5]]);
+	room.recalcMods(h);
+	h.hp = 1;
+	h.offer = fixed(0.99, () => room.makeChoices(h));
+	room.sendOffer(h);
+	const before = offers.at(-1);
+	assert.deepEqual(before.choices.map(c => c.id), ['might', 'crit', 'heal']);
+
+	fixed(0.75, () => room.legendaryReforge(h, 'outposts'));
+	assert.equal(h.passives.get('crit'), 5);
+	const after = offers.at(-1);
+	assert.deepEqual(after.choices, [before.choices[0], before.choices[2]]);
+	assert.notEqual(after.offerEpoch, before.offerEpoch);
+
+	// На месте Остроты теперь Лечение. Старый клик не должен вылечить героя.
+	room.handle(h.pid, { t: 'pick', i: 1, offerEpoch: before.offerEpoch });
+	assert.equal(h.hp, 1);
+	assert.deepEqual(offers.at(-1), after);
+	room.handle(h.pid, { t: 'pick', i: 1, offerEpoch: after.offerEpoch });
+	assert.ok(h.hp > 1);
+	assert.equal(h.offer, null);
 });
 
 test('#24: a repeated outpost reward and a reconnect do not duplicate the reforge', () => {

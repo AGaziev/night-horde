@@ -138,6 +138,44 @@ test('#672 fractional cooldowns survive 30 Hz ticks and the double casts on the 
 	assert.equal(h.arsenalStats.echo, 53);
 });
 
+for (const [start, end] of [[4, 5], [5, 4]]) {
+	test(`#675 Раскат и Угли после перехода ${start} → ${end} сохраняют урон исходного состава`, () => {
+		function strike(finalSize) {
+			const { room, h, foe, cast, advance } = arena('stormcaller', ['special', 'ash'], start);
+			h.mods.critChance = 0;
+			foe(40);
+			foe(120);
+			const weak = foe(200, 0, 110), neighbour = foe(225, 0, 1000);
+			cast();
+			assert.ok(weak.hp > 0 && weak.hp < weak.maxHp);
+			assert.equal(neighbour.hp, neighbour.maxHp);
+			const bolt = weak.maxHp - weak.hp;
+			if (finalSize > start) assert.equal(room.beginLateJoin(5, 'Ally5', 'knight'), null);
+			if (finalSize < start) room.removePlayer(5);
+			assert.equal(room.heroes.size, finalSize);
+
+			const beforeThunder = neighbour.hp;
+			advance(12); // 0,4 с до Раската
+			assert.ok(weak.dead);
+			const thunder = beforeThunder - neighbour.hp;
+			assert.ok(Math.abs(thunder - bolt * 0.74) < 1e-8);
+			const beforeAsh = neighbour.hp;
+			advance(4);
+			assert.equal(h.arsenalStats.ash, 1);
+			const ash = beforeAsh - neighbour.hp;
+			if (finalSize === start) assert.ok(Math.abs(ash - bolt * 0.24) < 1e-8);
+			neighbour.hp = 1;
+			advance(16); // второй тик убивает соседа, затем исполняются отложенные эффекты
+			assert.ok(neighbour.dead);
+			assert.equal(h.arsenalStats.ash, 1);
+			return ash;
+		}
+		const control = strike(start);
+		const changed = strike(end);
+		assert.ok(Math.abs(changed - control) < 1e-8, `первый тик: ${changed}, при постоянном составе: ${control}`);
+	});
+}
+
 test('#672 embers are never laboratories and cannot evict a real mixture', () => {
 	const { h, room, foe, cast, advance } = arena('alchemist', ['ash', 'special']);
 	for (let i = 0; i < 8; i++) foe(180 + 5 * i, 0, 1);

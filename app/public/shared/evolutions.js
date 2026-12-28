@@ -26,11 +26,11 @@ const lines = [
 		['quicksilver', 'Живая ртуть', 'Из лужи за тобой катится капля. Веди её сквозь врагов.', 'Поймай каплю для волны из следующей колбы.'],
 		['gild', 'Золото', 'Волна ртути превращает рядовых врагов в статуи на 1,5 с.', 'Сквозь статуи может пройти весь отряд.']],
 	['alchemist', 'teeth',
-		['fuel', 'Горючий след', 'За тобой тянется масло. Наступи на свой след, и по нему побежит огонь.', 'Сделай петлю и наступи, где искрит. Рывок поджигает сам.'],
+		['fuel', 'Горючий след', 'За тобой тянется масло. Наступи на свой след, и по нему побежит огонь.', 'Годится любая петля: пересеки свой след. Рывок поджигает сам.'],
 		['alchemistSalamander', 'Саламандра', 'По твоей горящей петле носится саламандра. Враги прыгают прочь.', 'Оставь петлю между собой и погоней.']],
 	['alchemist', 'flag',
-		['alchemistTiny', 'Мелюзга', 'Розовая колба делает врагов крошечными. Беги прямо по ним и дави!', 'От босса и крупных отскакивает малыш. Дави и его.'],
-		['alchemistGiant', 'Великан', 'Раздавил малыша и сам стал великаном. Топчи и обычных врагов!', 'Сворачивай на толпу, пока большой. Выстрелы всё ещё ранят.']],
+		['alchemistGlass', 'Стекло', 'Постой, и склянка дозреет. Побеги, и она остеклит погоню.', 'Стой дольше: накроет больше. Любой удар разобьёт стекляшку на осколки.'],
+		['alchemistShatter', 'Вдребезги', 'Осколки стеклят тех, в кого попали. Звон идёт дальше по толпе.', 'Бросай в самую гущу.']],
 	['spearmaiden', 'teeth',
 		['ranks', 'Прорыв', 'Беги на толпу. Копьё раздвинет рядовых и повернёт вслед за тобой.', 'Крупных обходи. Берегись выстрелов.'],
 		['spearmaidenSkewer', 'Вертел', 'Встречные виснут на копье. Сверни круто, и связка улетит в толпу.', 'Беги на толпу и отверни в последний миг.']],
@@ -115,10 +115,13 @@ const retired = [
 	['smith', 'smithTurnip', 'smithTurnip', 'Репка', 'Враги вытягивали вбитых и валились на спину.'],
 	['smith', 'smithAccordion', 'smithAccordion', 'Гармошка', 'После рывка наковальня скакала следом и плющила врагов.'],
 	['smith', 'smithDance', 'smithDance', 'Плясовая', 'Сплющенные враги играли, остальные плясали.'],
+	['alchemist', 'alchemistTiny', 'alchemistTiny', 'Мелюзга', 'Розовая колба уменьшала врагов, и их давили ногами.'],
+	['alchemist', 'alchemistGiant', 'alchemistGiant', 'Великан', 'Раздавив малыша, Алхимик сам становился великаном.'],
 ];
 // Frames of evo_cards.png in order: every card, then the pictures of retired moves that live on here.
 const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows',
-	'smithTop', 'smithNails', 'smithTurnip', 'smithAccordion', 'smithDance'];
+	'smithTop', 'smithNails', 'smithTurnip', 'smithAccordion', 'smithDance',
+	'alchemistTiny', 'alchemistGiant'];
 export const retiredCards = Object.create(null);
 for (const [hero, id, art, title, action] of retired) {
 	retiredCards[id] = [1, RETIRED, title, action, 'Больше не выдаётся.', 'special', null, hero, lines.length * 2 + oldArt.indexOf(art)];

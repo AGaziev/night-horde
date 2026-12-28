@@ -48,7 +48,7 @@ try {
 			p.setDefaultTimeout(slow === 1 ? 15000 : 60000);
 			p.on('pageerror', e => errors.push(e.stack.slice(0, 600)));
 			await p.route('**/*', r => (r.request().url().startsWith(base + '/') ? r.continue() : r.abort()));
-			await p.addInitScript(id => { for (const [k, v] of Object.entries({ name: 'Проверка', mode: 'lunch', hero: id, unlockall: '1' })) localStorage.setItem('nh.' + k, v); }, hero);
+			await p.addInitScript(id => { for (const [k, v] of Object.entries({ name: 'Проверка', mode: 'lunch', hero: id, unlockall: '1' })) localStorage.setItem('nh.' + k, v); }, scene.hero ?? hero);
 			if (slow !== 1) await p.addInitScript(k => {
 				const now = performance.now.bind(performance), date = Date.now.bind(Date), d0 = date(), raf = window.requestAnimationFrame.bind(window);
 				performance.now = () => now() / k;

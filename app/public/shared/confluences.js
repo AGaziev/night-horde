@@ -18,7 +18,7 @@ export const CONFLUENCES = {
     'Разветвлённый лазер прожигает центральную цель и пересылает молнии из поражённых целей',
     levels({dmg:52,focusMul:4,castCd:2.2,range:330,radius:90,width:24,chain:1}, {dmg:72,range:370,chain:2}, {dmg:96,castCd:1.7,range:420,width:34,chain:3})),
   resonantshield: duo('Звонкий бастион', '⛉', ['tuning','ward'], ['phys','aoe'], 'sonicShield',
-    'Щит выпускает резонансные волны, сильнее всего по ближайшей крупной цели; каждый блок отвечает усиленной волной',
+    'Резонансная волна сильнее бьёт одного босса в кольце, а без босса — ближайшую цель. Каждый блок щита выпускает усиленную волну.',
     levels({dmg:30,focusMul:2.8,castCd:2.6,radius:135,dur:3,charges:2,cd:10,burstDmg:25,burstR:130,kb:65}, {dmg:42,focusMul:2.5,radius:155,cd:8}, {dmg:58,focusMul:2.2,castCd:2,radius:180,charges:3,cd:7,burstDmg:40})),
   crystalchoir: duo('Хрустальный хор', '❄', ['tuning','frost'], ['cold','phys','aoe'], 'choirWave',
     'Широкая ледяная волна замораживает и оставляет резонанс; главную цель бьёт сильнее',

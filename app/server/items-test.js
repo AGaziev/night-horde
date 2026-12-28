@@ -6,7 +6,7 @@ import { Room } from './game.js';
 import {
 	TICK_HZ, CHEST_FLOOR, RELICS, RELIC_IDS, MAX_RELICS, MAX_ACTIVE_RELICS, WEAPONS, WEAPON_IDS, ITEM_ATTACKS, ITEM_LEVEL,
 	RELIC_ANCHOR, RELIC_SMOKE, RELIC_HORN, RELIC_CLOAK, DUO_BY_PAIR, duoKey, MAX_WEAPONS, partDef, PLAYER_IFRAMES,
-	RELIC_PARTY,
+	RELIC_PARTY, PASSIVES,
 } from '../public/shared/content.js';
 
 const dt = 1 / TICK_HZ;
@@ -163,6 +163,34 @@ test('anchor: the solo pause blocks the use', () => {
 	r.handle(1, { t: 'pause', v: false });
 	r.handle(1, { t: 'use' });
 	assert.equal(h.relicUses.anchor, 1);
+});
+
+for (const [levels, seconds] of [[0, 3], [1, 3.27], [5, 4.35]]) {
+	test(`Дымовая шашка в «Обеде»: обычных Песочных часов — ${levels}, дым действует ${seconds} с`, () => {
+		const r = room(['ranger'], 558, 'lunch');
+		const h = r.heroes.get(1);
+		for (let level = 1; level <= levels; level++) {
+			const card = { kind: 'passive', id: 'hourglass', level };
+			r.setRarity(h, card, 0);
+			h.offer = [card];
+			r.handle(1, { t: 'pick', i: 0 });
+		}
+		const smoke = r.relicCard(h, 'smoke');
+		h.offer = [smoke];
+		r.handle(1, { t: 'pick', i: 0 });
+		r.handle(1, { t: 'use' });
+		assert.equal(r.smokes[0].t, r.time + seconds);
+		assert.equal(r.fx.find(([kind]) => kind === 'smoke')[4], seconds);
+		assert.match(smoke.desc, /без Песочных часов.*3 с.*дольше/i);
+	});
+}
+
+test('Песочные часы упоминают дым в описании и на обычной карте', () => {
+	const r = room();
+	const card = { kind: 'passive', id: 'hourglass', level: 1 };
+	r.setRarity(r.heroes.get(1), card, 0);
+	assert.match(card.desc, /\+9%.*дым/);
+	assert.match(PASSIVES.hourglass.desc, /дым/);
 });
 
 test('smoke: hostile shots die inside the cloud, enemies there are slowed, the hero takes no shot damage', () => {

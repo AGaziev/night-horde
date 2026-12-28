@@ -36,6 +36,7 @@ assert.match(css, /\.hud-tip\.tight \{ padding: 5px 8px; font-size: 0\.62rem; li
 assert.match(main, /if \(e\.code !== 'Escape' \|\| e\.repeat\) return;\s*\/\/ #200[^\n]*\n\s*if \(ui\.closeHudTip\(\)\) return;/);
 // CSS: the button looks like the line, the panel takes no touches, 44 px on touch without moving the line.
 assert.match(css, /\.hud-hint-btn \{[^}]*pointer-events: auto;/);
+assert.ok(/\.hud-icon-relic\s*\{[^}]*pointer-events:\s*auto\s*[;}]/.test(css), 'На значок предмета в поясе можно навести указатель');
 assert.match(css, /\.hud-tip \{[^}]*position: fixed; z-index: 6; pointer-events: none;/);
 assert.match(css, /@media \(pointer: coarse\) \{ \.hud-hint-btn \{ padding-block: 16px; margin-block: -14px -16px; \} \}/);
 assert.match(css, /#hud-support \{ grid-column: 1 \/ -1; max-width: 100%; line-height: 1\.35; \}/);

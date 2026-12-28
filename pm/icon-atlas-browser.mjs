@@ -139,7 +139,7 @@ try {
 			window.loadout = [['minefield', 1], ['singularity', 3], ['traps', 3], ['nighthunter', 2], ['sunprism', 1], ['pitfall', 1]];
 		});
 		await p.waitForSelector('#hud-evo:not([hidden])');
-		assert.match(await p.locator('#hud-evo').textContent(), /капкан держит всех/);
+		assert.match(await p.locator('#hud-evo').textContent(), /капкан держит толпу/);
 		assert.match(await p.locator('#hud-embers').textContent(), /×2 \+10%/);
 		await capture('recipes');
 		await p.evaluate(() => { window.loadout = ['thundermarks', 'nighthunter', 'icefortress', 'firestep', 'pitfall', 'swarm'].map(id => [id, 1]); });

@@ -337,7 +337,7 @@ def main():
     }
     (GAME / "ogranka.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n")
     data = [{"id": it["id"], "name": it["name"], "rarity": RARITY[it["rarity"]], "kind": it["kind"], "zone": it["zone"],
-             "why": it["why"], "cell": it["cell"], "frames": it["frames"], "slice": it.get("slice"),
+             "why": it["why"], "cell": it["cell"], "frames": it["frames"], "fps": it["fps"], "slice": it.get("slice"),
              "base": it.get("base"), "share": it["share"], "rows": it["rows"], "skip": it["skip"],
              "sheet": png_b64(it["sheet"]), "mask": png_b64(it["mask"])} for it in items]
     bases = {}

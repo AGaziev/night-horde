@@ -2,8 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { registerHooks } from 'node:module';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Room } from './game.js';
-import { RunStore } from './runlog.js';
+import { RunStore, runStore } from './runlog.js';
 import { EVENTS, EVENT_INDEX } from '../public/shared/content.js';
 
 const hooks = registerHooks({
@@ -37,12 +40,13 @@ function results(t) {
 	t.after(() => { globalThis.document = document; globalThis.ResizeObserver = observer; });
 	return card => {
 		const root = new Element();
-		renderResults(root, { id: 'test', ...card, players: [{ pid: 1, weapons: [] }] }, 1);
+		const players = card.players?.map(p => ({ ...p, dpm: [] })) ?? [{ pid: 1, weapons: [] }];
+		renderResults(root, { id: 'test', ...card, players }, 1);
 		return root.textContent;
 	};
 }
 
-function scene() {
+function roomAtEventTime() {
 	const r = new Room('FOG', () => {});
 	r.addPlayer(1, 'One', 'knight');
 	r.start();
@@ -50,6 +54,11 @@ function scene() {
 	r.time = 200;
 	const h = r.heroes.get(1);
 	h.verb.off = true;
+	return { r, h };
+}
+
+function scene() {
+	const { r, h } = roomAtEventTime();
 	r.events.force = 'fog';
 	r.events.next = 0;
 	r.events.tick([h]);
@@ -122,3 +131,47 @@ test('one total per run, neutral history for an unknown total', t => {
 	assert.equal(minor.v, 'v91.1');
 	assert.match(text(minor), /В круге выпало 0 опыта · ×2 уже учтено/);
 });
+
+for (const state of ['прерван', 'рассеялся', 'без тумана']) {
+	test('#306: итоги и история при поражении — ' + state, t => {
+		const text = results(t);
+		const dir = mkdtempSync(join(tmpdir(), 'fog-history-'));
+		const previousDir = runStore.dir;
+		runStore.dir = dir;
+		t.after(() => { runStore.dir = previousDir; rmSync(dir, { recursive: true, force: true }); });
+
+		const { r, h } = roomAtEventTime();
+		if (state !== 'без тумана') {
+			r.events.begin(EVENT_INDEX.fog, [h]);
+			if (state === 'рассеялся') {
+				r.time = r.events.active.end;
+				r.events.tick([h]);
+			}
+		}
+		r.time++;
+		r.downHero(h, 'ghoul');
+		assert.ok(r.checkAllDown());
+		const { card, runId } = r.overMsg;
+		const history = new RunStore();
+		history.persist(dir);
+		const log = history.get(runId);
+		const saved = history.getCard(runId);
+		history.add(log); // Восстановление только по журналу, без сохранённой карточки.
+		for (const c of [card, saved, history.getCard(runId)]) {
+			assert.equal(c.fogXp, 0);
+			const shown = text(c);
+			if (state === 'без тумана') {
+				assert.doesNotMatch(shown, /Красный туман|В круге выпало/);
+			} else {
+				assert.match(shown, /В круге выпало 0 опыта · ×2 уже учтено/);
+				const outcome = state === 'прерван' ? 'Забег закончился во время тумана' : fog.done[0];
+				assert.deepEqual(c.events, [[fog.name, 200, outcome, null]]);
+				assert.ok(shown.includes(outcome));
+			}
+		}
+		if (state === 'прерван') {
+			assert.equal(log.events[0].res, null);
+			assert.equal(log.events[0].end, null);
+		}
+	});
+}

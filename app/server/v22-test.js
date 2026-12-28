@@ -52,8 +52,8 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 59); // #750 the hammers and the anvil of the smith
+assert.equal(GAME_VERSION, 'v101');
+assert.equal(PROTO, 60); // #758 the flask of the alchemist
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');
