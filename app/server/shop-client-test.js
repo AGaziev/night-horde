@@ -982,10 +982,10 @@ async function loadPreviousShop(t) {
 	return (await load(pathToFileURL(path.join(dir, 'app/public') + '/'))).setupShop;
 }
 
-function openGuestShop(setupShop, store, now, connected) {
+function openGuestShop(setupShop, store, now, connected, window = win) {
 	const dom = setupDom();
 	const net = { connected, portal: false, send() { assert.fail('Локальная покупка обратилась к серверу'); } };
-	const shop = setupShop({ net, store, now, doc: dom.doc, win, timers: fakeTimers() });
+	const shop = setupShop({ net, store, now, doc: dom.doc, win: window, timers: fakeTimers() });
 	dom.menuButton.click();
 	function buy() {
 		for (let press = 0; press < 2; press++) cls(dom.byId('shop-panel'), 'counter-buy').click();
@@ -1064,6 +1064,77 @@ for (const oldFirst of [false, true]) {
 		}
 	});
 }
+
+// У прежней Лавки одна вкладка остаётся открытой и получает изменения общего кошелька.
+test('замена второй карточки в старой вкладке до покупки следующего дня', async t => {
+	const previous = await loadPreviousShop(t);
+	const { setupShop } = await load();
+	let paths = 0;
+	for (const monday of actionOrders(['просмотр', 'покупка', 'замена'])) {
+		for (const readFirst of [false, true]) {
+			const trace = monday.join(', ') + (readFirst ? ' / сначала просмотр' : ' / сначала покупка');
+			let day = 2;
+			const now = () => Date.UTC(2026, 0, day, 12);
+			const store = memStore({ 'nh.gid': 'g:1', 'nh.og': JSON.stringify({ og: 300, seals: 2 }) });
+			const current = () => openGuestShop(setupShop, store, now, true);
+			const friday = current().shop;
+			for (let i = 0; i < 3; i++) friday.over({ runId: 'friday-' + i, stats: [
+				{ pid: 1, og: { n: 0, lines: [] }, bf: lunchFacts },
+			] }, 1);
+			day = 5;
+			let sync;
+			const old = openGuestShop(previous, store, now, false, { ...win,
+				addEventListener(key, fn) { if (key === 'storage') sync = fn; },
+			});
+			const saved = () => JSON.parse(store.get('nh.og'));
+			for (const action of monday) {
+				if (action === 'покупка') {
+					current().buy();
+					sync({ key: 'nh.og' });
+				} else if (action === 'замена') {
+					old.shop.open('counter');
+					const before = structuredClone(old.shop.wallet().bud.slots);
+					assert.equal(before[1].k, 'level', trace);
+					cls(old.panel.filter(n => n.has('bud-row'))[1], 'bud-swap').click();
+					assert.match(old.panel.textContent, /Испытание дня/, trace);
+					assert.equal(saved().bud.slots[1].k, 'daily', trace);
+					assert.deepEqual([saved().bud.slots[0], saved().bud.slots[2]], [before[0], before[2]], trace);
+				} else current();
+			}
+			const mon = saved();
+			assert.deepEqual([mon.og, mon.cases, mon.seals, mon.bud.swap], [150, 1, 2, 1], trace);
+			day = 6;
+			function check(tab) {
+				assert.doesNotMatch(tab.panel.textContent, /Испытание дня/, trace);
+				const w = tab.shop.wallet();
+				assert.equal(w.bud.day, '2026-01-06', trace);
+				assert.ok(w.bud.slots.every(s => s.k !== 'daily'), trace);
+				return w;
+			}
+			if (readFirst) check(current());
+			old.shop.open('counter');
+			old.buy();
+			const tue = saved();
+			const hero = tue.bud.slots[2];
+			const expectedHero = hero.k === 'h_weapon' ? { ...hero, k: 'h_cards', need: 5, thr: { lunch: 5, night: 5 } } : hero;
+			const first = check(current());
+			const reopened = check(current());
+			for (const w of [first, reopened]) {
+				assert.deepEqual([w.og, w.cases, w.seals, w.hist], [0, 2, 2, mon.hist], trace);
+				assert.deepEqual([w.bud.swap, w.bud.slots[0], w.bud.slots[2]],
+					[0, tue.bud.slots[0], expectedHero], trace);
+			}
+			assert.deepEqual(first.bud, reopened.bud, trace);
+			const next = current();
+			cls(next.panel.filter(n => n.has('bud-row'))[1], 'bud-swap').click();
+			assert.equal(check(next).bud.swap, 1, trace);
+			assert.deepEqual(check(current()).bud, next.shop.wallet().bud, trace);
+			paths++;
+		}
+	}
+	assert.equal(paths, 12);
+	t.diagnostic(`Проверено порядков покупки, личной замены и просмотра: ${paths}`);
+});
 
 function* actionOrders(actions) {
 	if (!actions.length) yield [];
@@ -1210,6 +1281,35 @@ test('показ испытания сохраняет дату отдельно
 		assert.equal(next.shop.wallet().bud.slots[1].k === 'daily', offered);
 		assert.equal(next.shop.wallet().bud.slots[2].prog, 13);
 		assert.equal(store.get('nh.ogDailyIssued.g:87'), offered ? utcDay(now) : '2025-12-30');
+	}
+});
+
+test('семь суток после утраты старой доски и доска с известным результатом', async () => {
+	const { setupShop } = await load();
+	const start = Date.UTC(2025, 11, 31, 12);
+	const oldBoard = (day, personal) => ({ day, swap: 0, slots: [
+		{ k: 'bosses', where: 'portal', prog: 1 }, { k: personal, where: 'personal' },
+		{ k: 'h_kills', where: 'mine', hero: 'witch', prog: 13 },
+	] });
+	const prior = utcDay(start);
+	for (const gap of [1, 6, 7]) for (const savedInTime of [false, true]) {
+		const now = () => start + gap * dayMs;
+		const raw = { og: 300, hist: Array(3).fill({ h: 'witch', m: 'lunch' }),
+			past: [[prior, ['level', 'h_kills']]], bud: oldBoard(prior, 'level') };
+		const store = memStore({ 'nh.gid': 'g:1', 'nh.og': JSON.stringify(raw) });
+		const fresh = () => openGuestShop(setupShop, store, now, true);
+		// Покупка после полуночи ещё видит вчерашние карточки, если старая вкладка их не затёрла.
+		if (savedInTime) fresh().buy();
+		const wallet = JSON.parse(store.get('nh.og'));
+		wallet.bud = oldBoard(utcDay(now()), 'daily');
+		wallet.past.push([wallet.bud.day, ['daily', 'h_kills']]);
+		store.set('nh.og', JSON.stringify(wallet));
+		const offered = savedInTime || gap === 7;
+		for (let visit = 0; visit < 2; visit++) {
+			const w = fresh().shop.wallet();
+			assert.equal(w.bud.slots[1].k === 'daily', offered);
+			assert.deepEqual([w.bud.slots[0].prog, w.bud.slots[2].prog], [1, 13]);
+		}
 	}
 });
 

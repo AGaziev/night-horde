@@ -475,10 +475,17 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			// Старый клиент оставляет в past только знакомые ему условия.
 			let archive;
 			try { archive = JSON.parse(store.get('nh.ogPast')); } catch { /* Основная история остаётся в кошельке. */ }
-			if (archive && archive.gid === store.get('nh.gid') && Array.isArray(archive.past)) {
+			const sameGuest = archive && archive.gid === store.get('nh.gid') && Array.isArray(archive.past);
+			if (sameGuest) {
 				const previous = new Map(sanitizeBudState({ past: archive.past }).past);
 				board.past = board.past.map(([day, ks]) => [day, [...new Set([...ks, ...(previous.get(day) ?? [])])]]);
 			}
+			// После смены дня в старой Лавке остаётся лишь утренняя пара. Если мы
+			// не видели окончательную доску, испытание могло прийти заменой.
+			const finalDays = new Set(sameGuest && Array.isArray(archive.finalDays) ? archive.finalDays : []);
+			const b = board.bud;
+			if (b && (b.day < today() || b.swap)) finalDays.add(b.day);
+			const lost = board.past.findLast(([day]) => day < b?.day && !finalDays.has(day));
 			return {
 				og: Math.max(0, Math.floor(+raw.og || 0)), ...items, ...vowFields(items, meta),
 				paid: Array.isArray(meta.paid) ? meta.paid.slice(-32) : [],
@@ -487,7 +494,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 				receipts: Array.isArray(raw.receipts) ? raw.receipts.slice(-24).filter(r => r?.id) : [],
 				reserve: raw.reserve?.id || raw.reserve?.until > now() ? raw.reserve : null,
 				cases: Math.max(0, Math.min(999, Math.floor(+raw.cases || 0))), pity: sanitizePity(raw.pity), jr,
-				ogDay: sanitizeOgDay(raw.ogDay), ...board,
+				ogDay: sanitizeOgDay(raw.ogDay), ...board, finalDays, possibleDailyIssue: lost?.[0],
 			};
 		} catch {
 			return { unreadable: true, og: 0, ...collection({}), cases: 0, pity: emptyPity(), jr: [], ogDay: null, ...sanitizeBudState(null) };
@@ -516,7 +523,10 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 		try {
 			const { vow, vowRev, checkedId, paid, dailyPaid } = w;
 			const gid = guestId();
-			const { lastDailyIssue, ...wallet } = w;
+			const { lastDailyIssue, possibleDailyIssue, finalDays, ...wallet } = w;
+			const archive = past => JSON.stringify({
+				gid, past, finalDays: past.map(([day]) => day).filter(day => finalDays.has(day)),
+			});
 			if (payout?.runId) {
 				const before = Object.fromEntries(mirrors.map(key => [key, store.get(key)]));
 				mirror(pendingKey, JSON.stringify({ gid, runId: payout.runId, before }));
@@ -536,7 +546,7 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			}
 			// Архивируем уже выданные условия до действия игрока. Сбой записи
 			// покупки или замены не добавит в историю неподтверждённую замену.
-			mirror('nh.ogPast', JSON.stringify({ gid, past: issued }));
+			mirror('nh.ogPast', archive(issued));
 			if (store.set('nh.og', JSON.stringify(mapGuestSlotKeys(wallet, storedSlotKey))) === false) throw Error('storage');
 			// Итоги показывают карточки только после зачёта забега. К этому моменту
 			// и день, и испытание уже подтверждены в истории самого кошелька.
@@ -547,7 +557,8 @@ export function setupShop({ net, store, sound = null, toast = () => {}, getName 
 			// После подтверждения включаем в архив и новую замену на случай,
 			// если следующую доску первым откроет прежний клиент.
 			if (issued !== w.past) {
-				try { store.set('nh.ogPast', JSON.stringify({ gid, past: w.past })); } catch { /* История уже записана в nh.og. */ }
+				if (w.bud?.swap) finalDays.add(w.bud.day);
+				try { store.set('nh.ogPast', archive(w.past)); } catch { /* История уже записана в nh.og. */ }
 			}
 		} catch {
 			for (const [key, before] of undo.reverse()) {

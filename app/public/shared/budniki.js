@@ -139,11 +139,11 @@ function* recentTaskSets(w, day) {
 	// Если выбор исчерпан, возвращаем задания начиная с самого давнего дня.
 	for (let i = 0; i <= days.length; i++) yield new Set(days.slice(i).flatMap(([, ks]) => ks));
 }
-function withinDailyInterval(w, day) {
-	return !!w.lastDailyIssue && w.lastDailyIssue !== day && dayMs(day) - dayMs(w.lastDailyIssue) < 7 * 864e5;
+function withinDailyInterval(issued, day) {
+	return !!issued && issued !== day && dayMs(day) - dayMs(issued) < 7 * 864e5;
 }
 function dailyAllowed(w, day) {
-	if (withinDailyInterval(w, day)) return false;
+	if (withinDailyInterval(w.lastDailyIssue, day) || withinDailyInterval(w.possibleDailyIssue, day)) return false;
 	if ((w.hist?.length ?? 0) < 3) return false;
 	return !(w.past ?? []).some(([d, ks]) => d < day && dayMs(day) - dayMs(d) < 7 * 864e5 && ks.includes('daily'));
 }
@@ -215,7 +215,7 @@ function upgradeBoard(w, seed) {
 		if (s.k !== 'h_weapon' && !(s.k === 'daily' && !dailyAllowed(w, b.day))) continue;
 		let next = budTemplate(s.k === 'daily' ? 'gain' : 'h_cards');
 		const groups = new Set(b.slots.filter((_, j) => i !== j).map((slot) => budTemplate(slot.k).group));
-		if (s.k === 'daily' && withinDailyInterval(w, b.day)) {
+		if (s.k === 'daily' && withinDailyInterval(w.lastDailyIssue, b.day)) {
 			// Берём условие новой Лавки на это место, оставляя старую замену и прогресс соседей.
 			const candidate = budTemplate(makeBoard(w, b.day, seed)[i].k);
 			if (candidate.where.includes(s.where)) next = candidate;
