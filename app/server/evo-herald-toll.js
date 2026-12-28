@@ -19,7 +19,7 @@ function strike(c, v, k, n, api) {
 	api.ring(h, 0, r, power, n);
 	// The big bell answers from where it stands.
 	if (c.b.heraldCall && v.bell && distance(v.bell, h) > 60) api.ring(v.bell, .12, r * .65, power * .5, n);
-	room.fx.push(['forgefx', h.pid, 42, round(h.x), round(h.y), n]);
+	room.fx.push(['forgefx', h.pid, 52, round(h.x), round(h.y), n]);
 	room.breakAround(h.x, h.y, r, h);
 	count(h, n ? 'heraldStrikes' : 'heraldAlarm');
 	api.rang(2);

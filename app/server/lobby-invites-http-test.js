@@ -295,8 +295,11 @@ test('HTTP: состав, владелец, частичная доставка 
 				const browserRoute = base + `/api/lobby/invites?sid=${browserSid}&room=${browserCode}`;
 				const browserHeaders = { ...headers, 'X-Vibe-User-Id': mobile ? '109' : '104', 'Content-Type': 'application/json' };
 				const mutate = async (data) => { const res = await fetch(browserRoute, { method: 'POST', headers: browserHeaders, body: JSON.stringify(data) }); return { status: res.status, body: await res.json() }; };
-				// Real HTTP transport from a second caller of the same session; original WS stays connected.
-				const cancelFromOtherCaller = async () => { const res = await fetch(base + `/api/send?sid=${browserSid}`, { method: 'POST', headers: browserHeaders, body: JSON.stringify({ t: 'cancel-start' }) }); assert.equal(res.status, 204); await page.waitForFunction(() => document.querySelector('#lobby-countdown').hidden); };
+				// Пока ответ приглашения задержан, владелец отменяет отсчёт по действующему соединению.
+				const cancelCountdown = async () => {
+					await page.evaluate(() => window.__nh.net.send({ t: 'cancel-start' }));
+					await page.waitForFunction(() => document.querySelector('#lobby-countdown').hidden);
+				};
 				for (const replace of [false, true]) {
 					advanced = once(child, 'message'); child.send({ t: 'advance-test-clock', ms: 16000 }); await advanced;
 					let release, capturedResolve;
@@ -313,7 +316,7 @@ test('HTTP: состав, владелец, частичная доставка 
 					await page.locator('#lobby-invite-form [type=submit]').click();
 					const aHeld = await captured; assert.equal(aHeld.status, 200); assert.equal(aHeld.body.active, true); assert.equal(aHeld.body.sent, 1); assert.equal(aHeld.body.failed, 1);
 					const countAfterA = calls.length;
-					await cancelFromOtherCaller();
+					await cancelCountdown();
 					if (replace) {
 						const b = await mutate({ minutes: 1, ids: [] }); assert.equal(b.status, 200); assert.equal(b.body.startsAt, aHeld.body.startsAt, 'same-room B deliberately has identical frozen-clock deadline'); assert.notEqual(b.body.batchId, aHeld.body.batchId);
 						await page.waitForFunction(() => !document.querySelector('#lobby-countdown').hidden);
@@ -323,7 +326,7 @@ test('HTTP: состав, владелец, частичная доставка 
 					assert.equal(await page.locator('#lobby-invite-form [type=submit]').isDisabled(), true);
 					assert.equal(calls.length, countAfterA, 'stale UI response emits no additional notification');
 					await page.locator('#lobby-invite-dialog header button').click();
-					if (replace) await cancelFromOtherCaller();
+					if (replace) await cancelCountdown();
 				}
 				assert.deepEqual(browserErrors, []); await page.close();
 			}

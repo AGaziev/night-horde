@@ -30,7 +30,7 @@ export function hush(room, h, caught) {
 		if (q.life <= 0 || !q.commonShot || !caught(q)) continue;
 		q.life = 0;
 		count(h, 'heraldHush');
-		room.fx.push(['forgefx', h.pid, 46, round(q.x), round(q.y)]);
+		room.fx.push(['forgefx', h.pid, 56, round(q.x), round(q.y)]);
 	}
 }
 

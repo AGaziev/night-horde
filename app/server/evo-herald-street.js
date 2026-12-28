@@ -17,7 +17,7 @@ export function dash(room, h, v) {
 	const a = Math.atan2(h.dash.y, h.dash.x), from = point(h, a, -BACK);
 	v.street = { ...position(from), a, start: room.time, until: room.time + LIFE, steps: 0, was: HALF, beat: room.time, rung: 0, hit: new Map(), guests: new Set(), opened: new Set(), heels: new Map() };
 	count(h, 'heraldStreet');
-	room.fx.push(['forgefx', h.pid, 44, round(h.x), round(h.y), round(a * 100)]);
+	room.fx.push(['forgefx', h.pid, 54, round(h.x), round(h.y), round(a * 100)]);
 }
 
 const target = q => HALF + WIDER * q.steps;
@@ -41,7 +41,7 @@ export function rang({ room, h, b }, v, n = 1) {
 	q.was = was;
 	q.beat = now;
 	q.rung++;
-	room.fx.push(['forgefx', h.pid, 45, round(h.x), round(h.y), q.steps]);
+	room.fx.push(['forgefx', h.pid, 55, round(h.x), round(h.y), q.steps]);
 }
 
 export function step(c, v, dt) {

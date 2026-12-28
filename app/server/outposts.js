@@ -177,7 +177,8 @@ export function outpostSnapshot(room) {
 	return net ? {
 		status: net.status, total: net.target, guards: net.target * net.guardsPerPost,
 		cleared: net.posts.filter(p => p.killed === p.total).length,
-		posts: net.posts.map(p => [p.id, p.x, p.y, p.killed, p.spawned, p.chest, p.total]),
+		// Прибавление нуля приводит −0 после округления к тому же 0, что и в JSON.
+		posts: net.posts.map(p => [p.id, p.x + 0, p.y + 0, p.killed, p.spawned, p.chest, p.total]),
 	} : null;
 }
 

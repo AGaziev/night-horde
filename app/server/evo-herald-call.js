@@ -37,7 +37,7 @@ function leg(c, v) {
 	q.time = (d + PAST + BEHIND) / (pace(d) * FASTER[trip]);
 	q.u = 0;
 	q.seen = new Set();
-	room.fx.push(['forgefx', h.pid, q.leg % 2 ? 41 : 40, round(q.leg % 2 ? h.x : v.bell.x), round(q.leg % 2 ? h.y : v.bell.y), trip]);
+	room.fx.push(['forgefx', h.pid, q.leg % 2 ? 51 : 50, round(q.leg % 2 ? h.x : v.bell.x), round(q.leg % 2 ? h.y : v.bell.y), trip]);
 }
 
 export function begin(c, v, damage, src) {
@@ -53,10 +53,10 @@ export function step(c, v, rang) {
 		const d = distance(bell, h);
 		if (d > LEFT) bell.left = true;
 		if (!v.call && d > FAR) {
-			room.fx.push(['forgefx', h.pid, 43, round(bell.x), round(bell.y)]);
+			room.fx.push(['forgefx', h.pid, 53, round(bell.x), round(bell.y)]);
 			v.bell = { ...position(h), born: now, beat: 1, strike: now + 9, radius: bell.radius };
 		} else if (!v.call && bell.left && d < TAKE) {
-			room.fx.push(['forgefx', h.pid, 43, round(bell.x), round(bell.y)]);
+			room.fx.push(['forgefx', h.pid, 53, round(bell.x), round(bell.y)]);
 			v.bell = null;
 		}
 	}

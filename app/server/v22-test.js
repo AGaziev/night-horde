@@ -52,8 +52,8 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v100');
-assert.equal(PROTO, 64); // #759 the new moves of the ringer
+assert.equal(GAME_VERSION, 'v101');
+assert.equal(PROTO, 61);
 
 // --- ids: only plain numbers are portal users ---
 assert.equal(bitrixUid('42'), '42');

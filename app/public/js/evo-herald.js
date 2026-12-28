@@ -219,7 +219,7 @@ function street(view, q) {
 
 function handBell(view, hero) {
 	const { renderer, extra, events, tm, now, own, row } = view, swing = extra?.[1] ?? 0, q = extra?.[2];
-	const stroke = events.find(e => e.data[0] === 42 && e.age < .42), answer = events.find(e => e.data[0] === 41 && e.age < .3);
+	const stroke = events.find(e => e.data[0] === 52 && e.age < .42), answer = events.find(e => e.data[0] === 51 && e.age < .3);
 	const raised = q && tm - q[3] / 100 < .45;
 	const wide = [.1, .45, .85, 1.35][swing], beat = [2, 6, 7.5, 9][swing], size = stroke ? 92 : raised ? 64 : answer ? 58 : [30, 38, 48, 60][swing];
 	hero(row[0], { over(ctx, x, y, dir) {
@@ -258,7 +258,7 @@ export function skins(view, enemy, hero) {
 }
 
 // The two bells are told apart by ear as well: the big one is low, the one in his hand is high.
-const VOICE = { 40: ['down', 41, 1.4, .34], 41: ['snap', 65, .5, .2], 42: ['boom', 53, 1.2, .3], 43: ['blink', 60, .5, .16], 44: ['down', 48, .9, .3], 45: ['snap', 55, .6, .22] };
+const VOICE = { 50: ['down', 41, 1.4, .34], 51: ['snap', 65, .5, .2], 52: ['boom', 53, 1.2, .3], 53: ['blink', 60, .5, .16], 54: ['down', 48, .9, .3], 55: ['snap', 55, .6, .22] };
 function sound({ game, own }, e) {
 	e.heard = true;
 	const s = game.sound, [kind, x, y, n = 0] = e.data, tune = VOICE[kind];
@@ -267,8 +267,8 @@ function sound({ game, own }, e) {
 		const [key, midi, dur, vol] = tune, v = s.at(key, game, x, y, vol * (own ? 1 : .45), 0, dur);
 		if (!v) return;
 		// The heavier the stroke, the lower it goes; the arc and the street climb with every ring.
-		s.bell(v.out, v.t, kind === 42 ? midi - 5 * n : kind === 44 ? midi : midi + 2 * n, dur, .8);
-		if (kind === 42 || kind === 44) s.thump(v.out, v.t, 150, 45, .2, .9);
+		s.bell(v.out, v.t, kind === 52 ? midi - 5 * n : kind === 54 ? midi : midi + 2 * n, dur, .8);
+		if (kind === 52 || kind === 54) s.thump(v.out, v.t, 150, 45, .2, .9);
 	} catch { /* a voice never breaks the frame */ }
 }
 
@@ -299,7 +299,7 @@ export function draw(view) {
 		if (f) part(() => arc(view, f));
 	}
 	// A shot knocked down by the sound bursts into a spark where it was.
-	if (!ground) for (const e of events ?? []) if (e.data[0] === 46 && e.age < .3) {
+	if (!ground) for (const e of events ?? []) if (e.data[0] === 56 && e.age < .3) {
 		const u = e.age / .3, size = 22 + 22 * u;
 		stamp(ctx, sprites.get('evo_herald_spark'), e.data[1], e.data[2], size, size, (own ? 1 : .5) * (1 - u));
 	}
