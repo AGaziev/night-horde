@@ -95,22 +95,25 @@ function dawnScene(t) {
 	const startHandler = main.match(/^const DAWN_HOLD_MS[\s\S]*?^\}\);/m)[0];
 	const overHandler = main.match(/^net\.on\('over',[\s\S]*?^\}\);/m)[0];
 	const goGame = main.match(/^function goGame\(\) \{[\s\S]*?^\}/m)[0];
-	const env = { net, game, ui, $, state: { me: game.me }, showOver: () => ui.show('over'),
+	const verbBars = new Map([[game.me, { frac: 1 }]]);
+	const env = { net, game, ui, $, renderer: { verbBars }, state: { me: game.me }, showOver: () => ui.show('over'),
+		sandbox: { begin(msg) { this.active = !!msg.sandbox; } },
 		syncCampPages: noop, lobbyInvites: { update: noop }, runHistory: { close: noop }, heroStories: { close: noop },
 		input: { setEnabled: noop }, sound: { setMode: noop }, camp: { clearChat: noop }, live: { begin: noop },
 		chatBubbles: { reset: noop }, hordeUI: { begin: noop, stop: noop }, speech: { reset: noop },
 		shop: { setSmithy: noop }, HORDE_RULESET: 'horde', MAPS: {}, HERO_VERBS: {}, modeOf: () => ({ name: 'Полная ночь' }), fmtTime: () => '15:00' };
 	new Function(...Object.keys(env), [goGame, startHandler, overHandler].join('\n'))(...Object.values(env));
-	return { ui, banner, tick, start, receive: (...messages) => net.receive(JSON.stringify(messages)) };
+	return { ui, banner, tick, start, verbBars, receive: (...messages) => net.receive(JSON.stringify(messages)) };
 }
 
 test('Гость начинает новый забег до итогов рассвета с пустой очередью', t => {
-	const { ui, banner, tick, start, receive } = dawnScene(t);
+	const { ui, banner, tick, start, verbBars, receive } = dawnScene(t);
 	receive({ t: 'over', win: true }, { t: 'lobby', code: 'ROOM', host: 2 });
 	assert.equal(ui.screen, 'game');
 	assert.equal(banner.textContent, 'Полночь!');
 	receive({ ...start, mobilityRun: 'night-2' });
 	assert.equal(banner.hidden, true);
+	assert.equal(verbBars.size, 0);
 	for (let i = 0; i < 2; i++) {
 		tick(1000);
 		assert.equal(banner.hidden, true);
@@ -124,11 +127,30 @@ test('Гость начинает новый забег до итогов рас
 });
 
 test('Повторный старт того же забега при переподключении сохраняет очередь', t => {
-	const { banner, tick, start, receive } = dawnScene(t);
+	const { banner, tick, start, verbBars, receive } = dawnScene(t);
 	receive(start);
+	assert.equal(verbBars.size, 1);
 	assert.equal(banner.hidden, false);
 	assert.equal(banner.textContent, 'Полночь!');
 	tick(1000);
 	assert.equal(banner.hidden, false);
 	assert.equal(banner.textContent, 'Предрассветный натиск!');
+});
+
+test('Старт поляны убирает старые баннеры, повторный старт сохраняет очередь поляны', t => {
+	const { ui, banner, tick, start, receive } = dawnScene(t);
+	const meadow = { ...start, mobilityRun: 'meadow-1', players: [start.players[0]],
+		sandbox: { evo: 'outpost', grow: false, done: [] } };
+	receive(meadow);
+	assert.equal(banner.hidden, true);
+	assert.equal(ui.bannerQueue.queue.length, 0);
+	assert.equal(ui.banner('Первый баннер поляны'), true);
+	assert.equal(ui.banner('Второй баннер поляны'), false);
+	receive(meadow);
+	tick(999);
+	assert.equal(banner.hidden, false);
+	assert.equal(banner.textContent, 'Первый баннер поляны');
+	tick(1);
+	assert.equal(banner.hidden, false);
+	assert.equal(banner.textContent, 'Второй баннер поляны');
 });
