@@ -33,10 +33,12 @@ function scene(lite = false) {
 				body: m.bodyRadius, frames: m.frames, fps: m.fps };
 		} },
 	});
-	let turn, center;
-	const ctx = { save() {}, restore() {}, beginPath() {}, moveTo() {}, clip() {}, closePath() {},
-		translate(...xy) { center = xy; }, rotate(a) { turn = a; }, arc(...args) { arcs.push(args); },
-		drawImage(id, sx, sy, sw, sh, x, y, w, h) { calls.push({ id, sx, x, y, w, h, center, turn }); } };
+	let turn, center, clip, path;
+	const stack = [];
+	const ctx = { save() { stack.push(clip); }, restore() { clip = stack.pop(); },
+		beginPath() { path = []; }, moveTo() {}, clip() { clip = path.slice(); }, closePath() {},
+		translate(...xy) { center = xy; }, rotate(a) { turn = a; }, arc(...args) { path.push(args); arcs.push(args); },
+		drawImage(id, sx, sy, sw, sh, x, y, w, h) { calls.push({ id, sx, x, y, w, h, center, turn, clip }); } };
 	const calls = [], arcs = [];
 	function draw(tm) {
 		calls.length = arcs.length = 0;
@@ -122,6 +124,35 @@ test('Возвращённая соль видна с тем же поворот
 });
 
 for (const lite of [false, true]) {
+	test('С первого кадра соль замкнута на серверном радиусе, а сверху растёт насыпь, lite=' + lite, () => {
+		const { room, hero, draw, snapshot } = scene(lite);
+		hero.mods.areaMul = 1.2;
+		room.time = 10.02;
+		room.useSalt(hero);
+		const { r } = room.salts[0];
+		const enemy = room.spawnEnemy('ghoul', [hero], 1);
+		Object.assign(enemy, { x: hero.x - r, y: hero.y });
+		room.time = 10.05;
+		room.updateSalts();
+		snapshot(10.1);
+		assert.equal(draw(10.019).length, 0);
+		let swept = 0;
+		for (const tm of [10.02, 10.05, 10.30]) {
+			const [ring, ...rest] = draw(tm);
+			assert.equal(ring.id, 'salt_ring');
+			assert.equal(ring.sx, 0);
+			const [sector, outer, inner] = ring.clip;
+			const angle = sector[4] - sector[3];
+			assert.ok(sector[2] > outer[2]);
+			assert.ok(angle > swept && angle < 2 * Math.PI);
+			swept = angle;
+			assert.deepEqual(outer, [0, 0, r + 2 * r / 130, 0, 2 * Math.PI]);
+			assert.deepEqual(inner, [0, 0, r - 2 * r / 130, 0, -2 * Math.PI, true]);
+			assert.equal(rest.some(row => row.id === 'salt_spark'), tm === 10.05);
+		}
+		assert.equal(draw(10.35)[0].clip, undefined);
+	});
+
 	test('Искра в точке серверного вытеснения, с пределом на толпу, lite=' + lite, () => {
 		const { room, hero, ally, game, draw, snapshot } = scene(lite);
 		room.time = 10.02;

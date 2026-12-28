@@ -431,7 +431,7 @@ export class Renderer {
 			else this.drawAuras(ctx, game, now);
 			this.entranceBoss = null;
 			this.drawEnemies(ctx, view, now);
-			if (game.saltSparks.length) this.drawSaltSparks(ctx, game);
+			if (game.saltSparks?.length) this.drawSaltSparks(ctx, game);
 			if (game.ruleset === 'living') game.drawLiving?.(ctx, game.view.tm, true);
 			this.drawWires(ctx, view.b, now, game); // Растяжка (#148): threads over the crowd, so the cut is visible
 			this.threads?.draw(ctx, this, game);
@@ -3532,6 +3532,13 @@ export class Renderer {
 			ctx.moveTo(0, 0);
 			ctx.arc(0, 0, 2 * r, start, tip);
 			ctx.closePath();
+			// Весь ободок уже держит врагов. Открываем сердцевину рисунка
+			// по кругу, а его края и крупные кристаллы — только за рукой.
+			const halfWidth = r * 2 / 130;
+			ctx.moveTo(r + halfWidth, 0);
+			ctx.arc(0, 0, r + halfWidth, 0, TAU);
+			ctx.moveTo(r - halfWidth, 0);
+			ctx.arc(0, 0, r - halfWidth, 0, -TAU, true);
 			ctx.clip();
 		}
 		if (art) {
