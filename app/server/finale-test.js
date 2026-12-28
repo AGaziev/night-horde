@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v105');
-assert.equal(PROTO, 66); // Срок готовности приёма на рывок.
+assert.equal(PROTO, 67); // Полёт героя на время эволюции.
 
 // --- 1. schedule ---
 {

@@ -308,6 +308,20 @@ test('a solo run keeps the full strength of effects and has no rims', () => {
 	assert.equal(squad.rim(10, 10), false, 'nobody hunts the fallen');
 });
 
+test('обводка угрозы следует полёту своего героя на часах отрисовки', () => {
+	const squad = new Squad(), g = game();
+	g.view.b.flights = [[1, 10, 11, 0, 0]];
+	for (const [tm, expected] of [[9.99, true], [10, false], [10.99, false], [11, true]]) {
+		g.view.tm = tm;
+		squad.update(g);
+		assert.equal(squad.rim(10, 10), expected);
+	}
+	g.me = 2;
+	g.view.tm = 10.5;
+	squad.update(g);
+	assert.equal(squad.rim(410, 0), true);
+});
+
 test('the rim stays inside its own frame and never touches the figure', () => {
 	const w = 24, h = 5, p = new Uint8ClampedArray(w * h * 4), px = (x, y) => [...p.slice((y * w + x) * 4, (y * w + x) * 4 + 4)];
 	p.set([10, 20, 30, 255], (2 * w + 11) * 4); // the last column of the first of two frames

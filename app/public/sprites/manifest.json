@@ -4353,5 +4353,55 @@
       60
     ],
     "bodyRadius": 13
+  },
+  "evolution_eyes": {
+    "file": "evolution_eyes.png",
+    "cell": [384, 64],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [2, 32],
+    "bodyRadius": 0
+  },
+  "evolution_lift": {
+    "file": "evolution_lift.png",
+    "cell": [
+      80,
+      148
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      40,
+      74
+    ],
+    "bodyRadius": 0
+  },
+  "evolution_earth": {
+    "file": "evolution_earth.png",
+    "cell": [
+      320,
+      248
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      160,
+      124
+    ],
+    "bodyRadius": 0
+  },
+  "evolution_heroes": {
+    "file": "evolution_heroes.png",
+    "mask": "evolution_heroes_mask.png",
+    "cell": [144, 144],
+    "frames": 24,
+    "anchor": [72, 135],
+    "bodyRadius": 14,
+    "hatHalo": [
+      [72, 3], [72, 3], [72, 3], [72, 3], [72, 3], [72, 3],
+      [72, 11], [72, 11], [72, 11], [72, 11], [72, 11], [72, 11],
+      [72, 13], [72, 13], [72, 13], [72, 4], [72, 4], [72, 4],
+      [72, 8], [72, 8], [72, 8], [72, 8], [72, 8], [72, 8]
+    ]
   }
 }

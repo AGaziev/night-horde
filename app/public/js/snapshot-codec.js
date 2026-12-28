@@ -3,7 +3,8 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 66; // mob[5]: срок готовности отдельного приёма на рывок.
+export const PROTO = 67; // flights: полёт героя на время выбора эволюции и приземление.
+// 66 — #499: mob[5] carries the ready time of a separate dash verb.
 // 63 — #751: p[16][9] of the storm caller is her cloud, chain and arrows, her events are forgefx 26 and 70-78.
 // 62 — #760: the rows of the spearmaiden carry seats, a dragged point and a row of spears, an older page would misread them.
 // 61 — #759: the arc, the heavy stroke and the street of the ringer stand where his hat, sled and train were, an older page would read them as those.
