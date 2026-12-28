@@ -70,6 +70,7 @@ import { sanitizeHat, hatOwned } from '../public/shared/hats.js';
 import { lordSoloHp, hatRunStats, hatTick, hatsOfRun, hatChatLine } from './hats-run.js';
 import { movingCircleImpact, circleOverlapsArc } from '../public/shared/combat-geometry.js';
 import { DASH } from '../public/shared/mobility.js';
+import { sandboxOf, sandboxAction, sandboxPlay, sandboxSweep, sandboxTick } from './sandbox.js';
 import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { thundermarksCast, updatePoles, polesSnapshot, nighthunterCast, icefortressTick, breakStatue, firestepCast, firestepCooldown, startFireDash, updateFireDashes } from './duo-wave1.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
@@ -433,6 +434,7 @@ export class Room {
 		this.heroes = new Map();
 		this.lateDrafts = new Map(); // #9: pid -> catch-up hero drafting its levels outside the simulation
 		this.departed = new Set(); // #9: uid or pid of those who left this run: no second entry
+		this.sandboxes = new Map(); // #708: pid -> the meadow where this lobby member tries his hero
 		this.chat = new Chat(); // lives with the room through lobby, run and results; memory only
 	}
 
@@ -644,6 +646,7 @@ export class Room {
 	removePlayer(pid) {
 		const m = this.members.get(pid);
 		if (!this.members.delete(pid)) return;
+		this.sandboxes.delete(pid);
 		if (this.state === 'play') this.departed.add(lateKey(pid, m?.uid));
 		this.lateDrafts.delete(pid);
 		const had = this.heroes.size;
@@ -757,6 +760,7 @@ export class Room {
 	// free target; with nobody left online the run waits (solo too). The server keeps the hero for PLAY_GRACE.
 	setOffline(pid, off) {
 		if (this.isHorde && pid === this.directorPid) return;
+		this.sandboxes.get(pid)?.setOffline(pid, off);
 		const h = this.heroes.get(pid);
 		if (!h || this.state !== 'play' || h.offline === off) return;
 		h.offline = off;
@@ -804,12 +808,15 @@ export class Room {
 			bossSchedule: this.isHorde ? { type: HORDE_BOSS_TYPE, at: HORDE_BOSS_AT } : null,
 			startsAt: this.startsAt, serverNow: Date.now(),
 			inviteBatchId: this.inviteBatch?.id ?? null, inviteRevision: this.inviteRevision,
-			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat, loan, wear, seat, putKey }) => ({ pid, name, putKey, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null, loan: !!loan, wear: wear ?? null, seat })),
+			players: [...this.members.values()].map(({ pid, name, hero, ready, color, role, cos, hat, loan, wear, seat, putKey }) => ({ pid, name, putKey, hero, ready, color, role, cos: cos ?? null, hat: hat ?? null, loan: !!loan, wear: wear ?? null, seat, ...(this.sandboxes.has(pid) ? { sandbox: true } : {}) })),
 		};
 	}
 
 	sendLobby() {
+		const back = sandboxSweep(this);
 		this.broadcast(this.lobbyMsg());
+		// The bundles at the fire come after the lobby, as on a reconnect.
+		for (const pid of back) this.send(pid, this.circle.msg());
 	}
 
 	startMsg() {
@@ -869,6 +876,7 @@ export class Room {
 			this.send(pid, this.lobbyMsg());
 			this.sendChat(pid);
 			this.send(pid, this.circle.msg());
+			this.sandboxes.get(pid)?.resync(pid);
 			return;
 		}
 		if (this.state === 'play' && this.lateDrafts.has(pid)) {
@@ -932,7 +940,11 @@ export class Room {
 			this.send(pid, { t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть за орду' });
 			return;
 		}
+		if (this.sandboxes.has(pid) && sandboxPlay(this, pid, msg)) return;
 		switch (msg.t) {
+			case 'sandbox':
+				sandboxAction(this, pid, msg, Sandbox);
+				break;
 			case 'chat': {
 				const r = this.chat.accept(pid, m.name, msg.text, msg.cid, m.wear, m.role === 'hero' ? m.hero : null);
 				if (r.error) this.send(pid, { t: 'chat-err', code: this.code, cid: r.cid, msg: r.error });
@@ -1321,6 +1333,7 @@ export class Room {
 		if (this.smithy) this.smithyClock = smithyClock(this.mode, this.forgeItems, this.forgeLevels);
 		this.forgeQueue = null;
 		this.circle?.reset(); // #432: unopened bundles go back to their owners
+		this.sandboxes.clear(); // #708: everyone plays from here on
 		this.state = 'play';
 		this.heroes.clear();
 		const members = [...this.members.values()];
@@ -1335,6 +1348,7 @@ export class Room {
 			h.author = this.nextAuthor++;
 			if (this.smithyClock) initSmithy(this, h);
 			else h.recent = this.recentWeapons(m);
+			this.equip(h);
 			this.recalcMods(h);
 			h.hp = h.maxHp;
 			this.heroes.set(m.pid, h);
@@ -1351,6 +1365,8 @@ export class Room {
 		this.horde?.combat.sendStatus();
 		return true;
 	}
+
+	equip() {} // #708: the sandbox deals its cards here
 
 	// --- solo pause: the menu (Esc / ⏸) and an open level-up offer both stop the tick ---
 
@@ -3103,6 +3119,7 @@ export class Room {
 	// --- simulation ---
 
 	tick(dt) {
+		if (this.sandboxes.size) sandboxTick(this, dt);
 		if (this.state === 'play') this.runLog?.netTick(this); // #328: before step(), which returns early while frozen
 		if (!this.fin?.lord || this.state !== 'play') return this.step(dt);
 		const t0 = performance.now();
@@ -8990,6 +9007,8 @@ export class Room {
 		}
 	}
 }
+
+const Sandbox = sandboxOf(Room);
 
 function withoutMarks(o) {
 	const { mk, ...rest } = o;

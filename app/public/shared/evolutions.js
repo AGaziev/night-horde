@@ -188,3 +188,19 @@ export function evolutionChoices(hero, picks, b, seed, turn, rejects = 0) {
 	// T shows the card that did not fit. Without one it must not take the best of the hand away.
 	return rejects && cards.length > 2 ? cards.slice(2, 3) : cards.slice(0, 2);
 }
+
+// #708. Поляна берёт обычные карты из needs, особые счётчики успеха — из proof.
+// По умолчанию достаточно пары и счётчика с именем карты. Для составного движения можно уточнить текст в hint.
+export const evolutionTraits = {
+	focus: { needs: ['teeth'] },
+	rangerHeads: { proof: ['rangerBare'] },
+	rangerTow: { proof: ['rangerLash', 'rangerRam', 'rangerMow'] },
+	quicksilver: { proof: ['caught'], hint: 'Поймай бегущую за тобой каплю' },
+	alchemistGlass: { proof: ['glazed'], hint: 'Постой и побеги, когда подойдёт погоня' },
+	whirl: { proof: ['whirlOut'] },
+	heraldCall: { hint: 'Оставь колокол и уведи от него погоню' },
+	heraldAlarm: { hint: 'Разбегись и встань рядом с погоней' },
+	spearmaidenFence: { hint: 'Рванись от погони, оставляя ряд копий' },
+	smithAnvil: { hint: 'Рванись и вернись к наковальне с молотом' },
+	stormcallerPet: { hint: 'Дай туче набрать силу и рванись у толпы' },
+};

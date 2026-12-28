@@ -32,7 +32,8 @@ function scene() {
 	const context = {
 		game, net, ui, renderer: {}, state: { me: game.me }, input: {}, $: () => ({}),
 		overTimer: 0, clearTimeout, camp: { clearChat: noop }, chatBubbles: { reset: noop },
-		sound: { legendary: noop }, live: { begin: noop }, hordeUI: { begin: noop }, goGame: noop, shop: { setSmithy: noop },
+		sound: { legendary: noop }, live: { begin: noop }, hordeUI: { begin: noop },
+		sandbox: { begin(msg) { this.active = !!msg.sandbox; } }, goGame: noop, shop: { setSmithy: noop },
 		HERO_VERBS, heroVerbLine, reforgeMessage, HORDE_RULESET, modeOf, DEFAULT_MAP, MAPS, fmtTime,
 	};
 	// Исполняем обработчики клиента. Отрисовку экрана заменяет запись показанных сообщений.
@@ -51,6 +52,15 @@ function scene() {
 }
 
 const hint = heroVerbLine('knight');
+
+test('При входе на поляну подсказку забега не показывают', () => {
+	const { room, game, messages } = scene();
+	const start = room.startMsg();
+	room.send(game.me, { ...start, mobilityRun: 'поляна', sandbox: { evo: 'outpost', grow: false, done: [] } });
+	assert.deepEqual(messages, [hint]);
+	room.send(game.me, start);
+	assert.deepEqual(messages, [hint, hint]);
+});
 
 test('Быстрое восстановление забега не повторяет подсказку Стража', () => {
 	const { messages, disconnect, reconnect } = scene();
