@@ -103,6 +103,11 @@ export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm)
 function fieldFallback(ctx, sprites, key, frame, x, y, radius) {
 	const s = sprites.get(key);
 	if (s) stamp(ctx, sprites, key, Math.min(frame, s.frames - 1), x, y, radius * s.cw / s.body);
+	else {
+		// Запасной лист принадлежит другой вещи и едет, только когда отказал основной.
+		const group = sprites.manifest?.[key]?.load;
+		if (group) sprites.warm(group);
+	}
 }
 
 function shatter(ctx, sprites, field, age) {

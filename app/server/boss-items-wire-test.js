@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { Room } from './game.js';
 import { SnapshotEncoder } from './snapshot-codec.js';
@@ -128,6 +129,27 @@ test('Восемь действий имеют собственные листы
 		const call = calls.find(([img]) => img === (blocked ? fallback : 'bi_fx_'+id));
 		assert.ok(call, id);
 		if (!blocked) assert.deepEqual(call.slice(7),call.slice(3,5),id+' с первого кадра в родном размере');
+	}
+});
+
+test('Запасной лист чужой вещи запрашивается только при отказе основного и затем рисуется', () => {
+	const manifest = JSON.parse(readFileSync(new URL('../public/sprites/manifest.json', import.meta.url)));
+	for (const [id, key] of [['salt', 'salt_ring'], ['smoke', 'item_smoke'], ['camp', 'item_horn'], ['fall', 'item_horn']]) {
+		for (const blocked of [false, true]) {
+			const calls = [], warmed = new Set();
+			const sprites = { manifest, warm: group => warmed.add(group), get(sheet) {
+				if (blocked && sheet.startsWith('bi_')) return null;
+				const { load, cell: [cw, ch], frames } = manifest[sheet] ?? bossSheets[sheet];
+				return load && !warmed.has(load) ? null : { img: sheet, cw, ch, frames, body: 32 };
+			} };
+			const field = { id, key: 1, pid: 1, x: 20, y: 30, start: 2, end: 3 };
+			const draw = () => drawBossFields({ save() {}, restore() {}, globalAlpha: 1, drawImage: img => calls.push(img) },
+				{ sprites }, { me: 1, view: { tm: 2, b: { bossFields: [field] } }, hostile: new Map() });
+			draw();
+			assert.deepEqual([...warmed], blocked ? [manifest[key].load] : [], id);
+			draw();
+			assert.equal(calls.includes(key), blocked, id);
+		}
 	}
 });
 
