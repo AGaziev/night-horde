@@ -85,6 +85,7 @@ export function legs(c, src, api) {
 	// The frost that answers this shot is hers as well, wherever it breaks out.
 	if (src.arsenalHit) src.arsenalHit.own = true;
 	// A leg without a body of its own still stands on a lone boss, but only as a picture.
+	if (h.bossItems?.ids.includes('pipes')) c.chain = paths.flat().map(e=>e.id);
 	const feet = [...paths.map(p => p[0]), ...(target.boss ? Array(n - paths.length).fill(target) : [])];
 	tell(c, FX.legs, k.x, k.y, n, ...feet.flatMap(e => [e.x, e.y]));
 	const spots = paths.map(p => p.map(e => ({ x: e.x, y: e.y }))), dmg = power * mul;

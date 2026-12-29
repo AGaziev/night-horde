@@ -204,7 +204,7 @@ test('ключ, дельта, повтор, возврат, смыкание; п
 });
 
 test('только обычная Кузня; действующая вкладка версии 67 возвращается в бой', () => {
-	assert.equal(PROTO,70);
+	assert.equal(PROTO,71);
 	const msgs=[];const hub=new Hub((id,m)=>msgs.push(m),{smithy:true});
 	hub.addPlayer(1,'Герой');hub.handle(1,{t:'create',hero:'ranger'});const r=hub.players.get(1).room;
 	r.start();clientProto.set(1,67);

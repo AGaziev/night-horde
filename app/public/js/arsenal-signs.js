@@ -44,7 +44,8 @@ export function signals(game, now) {
 	const nativeReady = rule && Array.isArray(verb) && rule(verb, bits);
 	const charged = reserve != null ? snap.tm >= reserve : !!(ranks.smithAnvil || ranks.spur || ranks.buckle || nativeReady);
 	const kit = snap.bossItems?.[game.me];
-	const itemReady = kit?.ids.some(id => (id === 'anchor' || id === 'smoke') && !(kit.ready[id] > snap.tm));
+	const itemReady = kit?.ids.some(id => (id === 'horns' || id === 'anchor' || id === 'smoke' ||
+		id === 'lantern' && kit.souls >= 10 || id === 'rope' && kit.aim) && !(kit.ready[id] > snap.tm));
 	const age = game.frozen || game.hold > 0 || game.awaitingSnapshot ? 0 : Math.max(0, now - snap.at);
 	const left = plantAt ? plantAt - snap.tm - age : Infinity;
 	return {

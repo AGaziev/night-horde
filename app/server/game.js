@@ -49,7 +49,7 @@ import {
 	echoes, doublePos, netCharged, isNativeCard, reforgeCard, newVerb, verbRow,
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
-import { bossLoot, discardAbsentHands, sendBossHand, takeBossItem, tickBossHands, activateAegis, wardHit, tickRise, stopTime, sandRows, tickBossFields, repayKill } from './boss-items.js';
+import { discardHornThrows, confirmRope, ropeAim, interceptBat, ignoresBat, lightCandle, steerSpirit, collectSoul, bossLoot, discardAbsentHands, sendBossHand, takeBossItem, tickBossHands, activateAegis, wardHit, tickRise, stopTime, sandRows, tickBossFields, repayKill } from './boss-items.js';
 import { castSmithy } from './smithy-combat.js';
 import { blow } from './evo-alchemist-glass.js';
 import { specs } from '../public/shared/arsenal.js';
@@ -77,7 +77,7 @@ import { lordSoloHp, hatRunStats, hatTick, hatsOfRun, hatChatLine } from './hats
 import { movingCircleImpact, circleOverlapsArc } from '../public/shared/combat-geometry.js';
 import { DASH, spurCooldown } from '../public/shared/mobility.js';
 import { sandboxOf, sandboxAction, sandboxPlay, sandboxSweep, sandboxTick } from './sandbox.js';
-import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
+import { endDash, loseDashControl, requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { thundermarksCast, updatePoles, polesSnapshot, nighthunterCast, icefortressTick, breakStatue, firestepCast, firestepCooldown, startFireDash, updateFireDashes } from './duo-wave1.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
 import { DEFAULT_MAP, sanitizeMap, mapSpeedAt } from '../public/shared/maps.js';
@@ -212,6 +212,7 @@ function inCone(h, x, y, a, half, r) {
 const FIN_TELE_LIFE = { warn: 4, lring: 5, lcone: 6, lspk: 6, lwhirl: 8, ldark: 4, bline: 6, mid: 1, light: 4, ltrap: 4, lchain: 3, lmark: 3 };
 const MAX_LORD_SHOTS = 160; // #208: needles of the Lord on the field at once (fan + whirl stay far below)
 const SRC_BLAST = { weapon: 'blast', tags: ['fire', 'aoe'] };
+const SRC_ITEM_BLAST = { ...SRC_BLAST, bossItem: true, react: true };
 const SRC_BURN = { weapon: 'burn', tags: ['fire'], react: true }; // damage over time never triggers reactions
 // «Уголёк» heat ticks (Issue #150): their own line in the damage table, never store more heat.
 const SRC_EMBER = { weapon: 'ember', tags: ['fire'], react: true };
@@ -670,6 +671,11 @@ export class Room {
 		if (this.state === 'play') this.departed.add(lateKey(pid, m?.uid));
 		this.lateDrafts.delete(pid);
 		const had = this.heroes.size;
+		const leaving = this.heroes.get(pid);
+		if (leaving) {
+			endDash(this, leaving);
+			discardHornThrows(this, leaving);
+		}
 		this.heroes.delete(pid);
 		if (this.fin?.hold && (this.fin.hold.pid === pid || this.heroes.size < 2)) this.fin.hold = null;
 		this.circle?.leave(pid);
@@ -784,6 +790,11 @@ export class Room {
 		const h = this.heroes.get(pid);
 		if (!h || this.state !== 'play' || h.offline === off) return;
 		h.offline = off;
+		if (off) {
+			loseDashControl(this, h);
+			const spirit = h.bossItems?.spirit;
+			if (spirit) { spirit.dx = spirit.dy = 0; delete spirit.until; }
+		}
 		if (this.isLiving) h.liveAim = null;
 		if (off && this.fin?.hold?.pid === pid) this.fin.hold = null;
 		this.runLog?.offline(this, h, off);
@@ -1153,6 +1164,20 @@ export class Room {
 			case 'tug': // #208 wave 2: tearing free of «Капкан»
 				this.onTug(pid, msg);
 				break;
+			case 'dash-hold':
+				confirmRope(this, this.heroes.get(pid), msg);
+				break;
+			case 'dash-release': {
+				const h = this.heroes.get(pid);
+				if (h && msg.run === this.runLog?.id && msg.request === h.dashAcceptedRequest) {
+					if (h.dash) h.dash.held = false;
+					delete h.ropeOffer;
+				}
+				break;
+			}
+			case 'spirit':
+				steerSpirit(this, this.heroes.get(pid), msg);
+				break;
 			case 'dash':
 				requestDash(this, pid, msg);
 				break;
@@ -1225,6 +1250,7 @@ export class Room {
 		this.aegisTaken = 0;
 		this.bossFieldSeq = 0;
 		this.bossFields = [];
+		this.bossTrophies = [];
 		// #138: a new run checks hats on its own clock and starts with nobody fallen.
 		this.hatCheckT = 0;
 		this.anyDown = false;
@@ -1384,6 +1410,7 @@ export class Room {
 		const members = [...this.members.values()];
 		this.runDirectorName = this.isHorde ? this.members.get(this.directorPid)?.name ?? '' : null;
 		const list = members.filter((m) => !this.isHorde || m.role === 'hero');
+		this.hornContacts = null;
 		this.landingPushes = null;
 		this.nextAuthor = 1;
 		this.runUids = members.map((m) => m.uid).filter(Boolean);
@@ -3898,7 +3925,7 @@ export class Room {
 				if (e.burnT > now) this.burnTick(e, dt);
 				if (e.heat > 0 && !e.dead) this.heatTick(e, dt);
 				if (e.dead) continue;
-				if (e.sandUntil > now) continue;
+				if (e.sandUntil > now || e.hornCarrier) continue;
 				let led = null; // #687 a weapon move leads this body
 				if (e.hold) {
 					led = drive(this, e, dt);
@@ -3924,8 +3951,13 @@ export class Room {
 					else if (e.ai === 'exploder' && e.fuseT > 0 && (e.fuseT -= dt) <= 0) this.killEnemy(e, e.fuseBy, SRC_BLAST);
 					continue;
 				}
-				let best = null, bd = Infinity;
+				let best = null, bd = Infinity, swarmOwner, ownerDistance = Infinity;
 				for (const p of alive) {
+					if (ignoresBat(p,e)) {
+						const d = dist2(e.x, e.y, p.x, p.y);
+						if (d < ownerDistance) { swarmOwner = p; ownerDistance = d; }
+						continue;
+					}
 					if (e.outpost && dist2(p.x, p.y, e.outpost.x, e.outpost.y) > OUTPOST.pursuit ** 2) continue;
 					if (e.caravan && dist2(p.x, p.y, e.caravan.x, e.caravan.y) > CARAVAN.pursuit ** 2) continue;
 					const d = dist2(e.x, e.y, p.x, p.y);
@@ -3933,6 +3965,12 @@ export class Room {
 						bd = d;
 						best = p;
 					}
+				}
+				const circling = !best && swarmOwner && !e.outpost && !e.caravan;
+				if (circling) {
+					const angle = e.phase + now * .45;
+					best = { x: swarmOwner.x + 82 * Math.cos(angle), y: swarmOwner.y + 82 * Math.sin(angle) };
+					bd = dist2(e.x, e.y, best.x, best.y);
 				}
 				if (!this.isHorde && !e.outpost && !e.caravan && bd > FAR_DIST2 && e.ai !== 'flee') {
 					[e.x, e.y] = this.randomRingPos(alive);
@@ -4052,7 +4090,8 @@ export class Room {
 					if (e.fuseT <= 0) this.killEnemy(e, e.fuseBy, SRC_BLAST);
 					continue;
 				}
-				if (e.zig && !led) {
+				if (circling && !led) speed *= .4;
+				if (e.zig && !led && !circling) {
 					const s = Math.sin(now * 5 + e.phase) * 0.9;
 					const zx = dx - dy * s, zy = dy + dx * s;
 					const l = Math.hypot(zx, zy) || 1;
@@ -4853,8 +4892,8 @@ export class Room {
 
 	trapHero(h) {
 		const T = FINALE.atk.trap, f = this.fin;
+		endDash(this, h);
 		h.trap = { x: h.x, y: h.y, need: T.need[f.phase - 1], done: 0, side: 0, lastAt: -Infinity, until: this.time + T.rust, free: 0, at: this.time };
-		h.dash = null;
 		this.fx.push(['ltrapped', h.pid, h.trap.need, Math.round(h.x), Math.round(h.y)]);
 		this.runLog?.finTrap('caught');
 	}
@@ -5211,6 +5250,23 @@ export class Room {
 			const from = dt > 0 ? (start - (this.time - dt)) / dt : 1, to = Math.min(1, from + step / dt);
 			for (const h of this.heroes.values()) {
 				if (h.st !== 0) continue;
+				if ((h.bossItems?.bats ?? 0) > 0 && !s.pct && !s.from?.startsWith('boss:')) {
+					const rad = (s.r ?? HOSTILE_R) + 38;
+					let entry;
+					if (hasActualDash(h)) {
+						const hit = dashContactTime(h,ox,oy,s.x,s.y,dt,rad,start-frameStart,start-frameStart+step);
+						entry = hit === null ? null : frameStart+hit;
+					} else {
+						const prev = h.hostilePos ?? h;
+						const hit = movingCircleImpact(ox,oy,s.x,s.y,prev.x+(h.x-prev.x)*from,prev.y+(h.y-prev.y)*from,
+							prev.x+(h.x-prev.x)*to,prev.y+(h.y-prev.y)*to,rad);
+						entry = hit === null ? null : start+hit*step;
+					}
+					if (entry !== null) {
+						const x = ox + (entry - start) * s.vx, y = oy + (entry - start) * s.vy;
+						events.push({at:entry,s,h,id:s.id,kind:-1,resolve:()=>interceptBat(this,h,entry,x,y)});
+					}
+				}
 				const radius = (s.r ?? HOSTILE_R) + PLAYER_RADIUS;
 				let at;
 				if (hasActualDash(h)) {
@@ -5243,7 +5299,7 @@ export class Room {
 			const { s, h, e, at, kind, resolve, wave: crest, x, y } = events.shift();
 			if (s && (s.sandUntil > now || at > motions.get(s).smokeAt)) continue;
 			if (h.st !== 0 || e?.dead || s && impacts.has(s) || e?.goldFrom <= at && e.goldUntil > at || e?.glass?.at <= at && e.glassUntil > at) continue;
-			if (e && !s && (harmless(e) || overhead(h, e, at))) continue;
+			if (e && !s && (e.hornCarrier || ignoresBat(h,e) || harmless(e) || overhead(h, e, at))) continue;
 			if (kind < 0) {
 				if (resolve()) impacts.set(s, at);
 				continue;
@@ -5380,6 +5436,7 @@ export class Room {
 	tauntTarget(e, taunters, best, bd) {
 		let tb = null, td = Infinity;
 		for (const p of taunters) {
+			if (ignoresBat(p,e)) continue;
 			if (e.outpost && dist2(p.x, p.y, e.outpost.x, e.outpost.y) > OUTPOST.pursuit ** 2) continue;
 			if (e.caravan && dist2(p.x, p.y, e.caravan.x, e.caravan.y) > CARAVAN.pursuit ** 2) continue;
 			const d = dist2(e.x, e.y, p.x, p.y);
@@ -5544,7 +5601,7 @@ export class Room {
 			if (src === SRC_BURN || src === SRC_EMBER) this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 2]);
 			else {
 				const hit = ['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg))];
-				if (src.bossItem) hit.push(0, h.pid, this.time);
+				if (src.bossItem) hit.push(0, h.pid, this.time, src.weapon);
 				this.fx.push(hit);
 			}
 		}
@@ -5555,8 +5612,8 @@ export class Room {
 				fallY = e.y - h.y;
 			}
 			this.killEnemy(e, h, src, fallX, fallY);
-			if (burning) this.spreadAsh(e, ashHeat);
-			if (e.heat > 0) this.jumpHeat(e);
+			if (burning && !src.bossItem) this.spreadAsh(e, ashHeat);
+			if (!src.bossItem && e.heat > 0) this.jumpHeat(e);
 			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage)) this.spreadAsh(e);
 			if (h?.mods.coil > 0 && !src.react && !src.raw) this.coilJump(e, h,
 				{ ...src, coilPower: src.coilPower ?? (src.tags.includes('shock') || resonant ? 0.66 : 0.38) }, dmg);
@@ -5567,7 +5624,7 @@ export class Room {
 		if (!e.dead && canSeedAsh) this.seedAsh(e, h, weaponDamage);
 		if (src.arsenalHit && dealt > 0 && !src.react && !src.raw) arsenalContact(this, h, e, src);
 		const contact = !src.forgeHit || (dealt > 0 && !src.react && !src.raw && onForgeHit(this, h, e, src.forgeHit));
-		if (e.dead && e.forgeMarks) onForgeDeath(this, e, src);
+		if (!src.bossItem && e.dead && e.forgeMarks) onForgeDeath(this, e, src);
 		if (contact && h?.verb && h.st === 0 && !h.offline && dealt > 0 && !src.raw && !src.react && !src.perk
 			&& src.coilJumps === undefined && !src.echo && Object.hasOwn(SRC, src.weapon)) onVerbHit(this, h, e, weaponDamage, src);
 		this.lastCrit = crit;
@@ -5755,6 +5812,7 @@ export class Room {
 	stun(e, dur) {
 		if (e.boss || dur <= 0) return false;
 		e.stunT = Math.max(e.stunT ?? 0, this.time + dur);
+		if ((e.dash || e.ropeOffer) && this.heroes.get(e.pid) === e) endDash(this, e);
 		return true;
 	}
 
@@ -5836,7 +5894,8 @@ export class Room {
 		this.kills++;
 		if (h) {
 			h.kills++;
-			if (!src.bossItem) repayKill(this, h);
+			if (!src.bossItem) collectSoul(this, h, e);
+			if (!src.bossItem || src.weapon === 'lantern') repayKill(this, h);
 			if (KNIFE_SRC.has(src.weapon)) h.knifeKills++;
 			else if (((h.smithy?.picks ?? h.smithy?.items)?.length ?? h.smithy?.stage) >= 2 && src.weapon === h.startWeapon) h.smithyKills++;
 			this.countStreak(h);
@@ -5860,8 +5919,8 @@ export class Room {
 		this.events.onKill(e, h);
 		if (e.slotHunt) this.eventSlots.huntKilled(e);
 		if (e.def.special && e.ai !== 'flee') this.runLog?.special(this, e, 'killed');
-		if (e.burnT > this.time && e.burnOwner?.weapons.has('firepath')) this.spreadFire(e);
-		if (e.markT > this.time && e.lightBy) this.lightDeath(e);
+		if (!src.bossItem && e.burnT > this.time && e.burnOwner?.weapons.has('firepath')) this.spreadFire(e);
+		if (!src.bossItem && e.markT > this.time && e.lightBy) this.lightDeath(e);
 		if (h && src.weapon === 'fireworks') this.gems[this.gems.length - 1].pull = h;
 		if (e.ai === 'exploder' && !e.exploded) {
 			e.exploded = true;
@@ -5869,10 +5928,11 @@ export class Room {
 			// Killed by a player: short fuse at the spot; fuse burnt out: blows up right away.
 			// In PvP every actual zone warns independently; friendly splash cannot start an unannounced recursive chain.
 			this.addBlast(e.x, e.y, E.blastR, E.blastDmg * e.dmgMul, this.isHorde ? 0 : E.blastEnemyDmg, h, 1,
-				this.isHorde ? Math.max(HORDE_COMBAT.warning, E.fuse) : e.fuseT > 0 || src === SRC_BLAST ? 0 : E.fuse);
+				this.isHorde ? Math.max(HORDE_COMBAT.warning, E.fuse) : e.fuseT > 0 || src === SRC_BLAST || src === SRC_ITEM_BLAST ? 0 : E.fuse,
+				src.bossItem ? SRC_ITEM_BLAST : SRC_BLAST);
 		}
 		if (e.elite && !e.outpost) {
-			if (e.elite === 'volatile') this.addBlast(e.x, e.y, VOLATILE_R, ENEMIES.bloater.blastDmg, ENEMIES.bloater.blastEnemyDmg, h, 2, ENEMIES.bloater.fuse);
+			if (e.elite === 'volatile') this.addBlast(e.x, e.y, VOLATILE_R, ENEMIES.bloater.blastDmg, ENEMIES.bloater.blastEnemyDmg, h, 2, ENEMIES.bloater.fuse, src.bossItem ? SRC_ITEM_BLAST : SRC_BLAST);
 			if (Math.random() < ELITE_CHEST_CHANCE * (1 + luck)) this.dropItem('chest', e.x, e.y);
 			else this.dropGem(e.x + 12, e.y, e.xp * GOLD_GEM_MUL, true, e.id);
 		}
@@ -5977,7 +6037,9 @@ export class Room {
 		if (b.pdmg > 0) {
 			for (const h of this.heroes.values()) {
 				const rr = b.r + PLAYER_RADIUS;
-				if (h.st === 0 && h.iframes <= 0 && dist2(h.x, h.y, b.x, b.y) < rr * rr) this.hurtPlayer(h, b.pdmg, b.from ?? (b.kind === 2 ? 'elite:blast' : 'bloater:blast'));
+				if (h.st === 0 && h.iframes <= 0 && dist2(h.x, h.y, b.x, b.y) < rr * rr) {
+					this.hurtPlayer(h, b.pdmg, b.from ?? (b.kind === 2 ? 'elite:blast' : 'bloater:blast'), this.time, h, undefined, b.src);
+				}
 			}
 		}
 		if (b.owner) this.breakAround(b.x, b.y, b.r, b.owner);
@@ -6214,7 +6276,7 @@ export class Room {
 				const min = e.r + PLAYER_RADIUS;
 				const distance = dist2(e.x, e.y, h.x, h.y);
 				if (distance >= min * min) continue;
-				if (harmless(e) || overhead(h, e, now)) continue;
+				if (e.hornCarrier || ignoresBat(h,e) || harmless(e) || overhead(h, e, now)) continue;
 				if (e.ai === 'exploder') {
 					if (e.fuseT <= 0) {
 						e.fuseT = e.def.fuse;
@@ -6268,8 +6330,12 @@ export class Room {
 	healSupport(owner, target, amount, field = false) { return healSupport(this, owner, target, amount, field); }
 
 
-	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h, fanDodgers) {
-		if (h.st === AIRBORNE || h.bossItems?.riseAt > this.time) return;
+	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h, fanDodgers, source) {
+		if (h.st === AIRBORNE || h.bossItems?.riseAt > this.time || (h.dashPath?.ferry && !from.startsWith('boss:'))) return;
+		if (h.bossItems?.shieldUntil > contactAt && contactAt >= h.bossItems.shieldUntil-3 && !from.startsWith('boss:')) {
+			delete h.bossItems.shieldUntil;
+			return;
+		}
 		// Swept contacts use their entry time; ordinary/early AI hazards use this.time.
 		// Only gift eligibility uses contactAt: do not rewind the room or other perks.
 		if (h.arsenal) dmg *= arsenalIncoming(h.hero, from, this.heroes.size);
@@ -6292,7 +6358,7 @@ export class Room {
 			onHeroHurt(this, h);
 		}
 		const incoming = Math.max(1, (dmg * h.trait.dmgTaken - h.mods.armor - guard) * mail);
-		const lost = Math.min(h.hp, wardHit(this, h, incoming, nativeItemStrike));
+		const lost = Math.min(h.hp, wardHit(this, h, incoming, nativeItemStrike, source));
 		h.hp -= lost;
 		h.taken += lost; // #138 «Перо невредимого»
 		const stopped = stopTime(this, h, h.hp + lost);
@@ -6306,6 +6372,7 @@ export class Room {
 		if (h.hp <= 0) {
 			h.hp = 0;
 			h.st = 1;
+			lightCandle(this, h);
 			if (this.isLiving) h.liveAim = null;
 			h.rev = 0;
 			h.downT = this.time;
@@ -6327,6 +6394,7 @@ export class Room {
 
 	// #151 wave 2: what downed this hero this run (enemy kind, «boss:dash» → «boss»), for «Вас валил …» on item cards.
 	countDown(h, from) {
+		loseDashControl(this, h);
 		h.findHand = null;
 		h.findReviveFloor = 0;
 		if (this.fin?.hold?.pid === h.pid) this.fin.hold = null;
@@ -8811,6 +8879,7 @@ export class Room {
 	}
 
 	manualRevive(h, helpers, hold = null) {
+		if (h.bossItems) delete h.bossItems.spirit;
 		h.st = 0;
 		if (this.isLiving && h.offer) this.sendOffer(h);
 		else this.refreshDuoDps(h);
@@ -8834,7 +8903,8 @@ export class Room {
 				if (o.st === 0 && dist2(o.x, o.y, h.x, h.y) < REVIVE_RADIUS * REVIVE_RADIUS) helpers.push(o);
 			}
 			const helped = helpers.length > 0;
-			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) * liftSpeed(helpers) * this.campMul(h) : Math.max(h.findReviveFloor ?? 0, h.rev - rate * 0.5);
+			const ferry = helpers.some(o => o.bossItems?.lifting?.pid === h.pid && o.bossItems.lifting.down === h.downT);
+			h.rev = helped ? h.rev + rate * reviveSpeedMul(helpers.length) * liftSpeed(helpers) * this.campMul(h) * (ferry ? 2 : 1) : Math.max(h.findReviveFloor ?? 0, h.rev - rate * 0.5);
 			if (h.rev >= 100) this.manualRevive(h, helpers);
 		}
 		if (!hands) return;
@@ -8939,6 +9009,10 @@ export class Room {
 	finish(win, grade = win ? 1 : 0, reason = null) {
 		if (this.state === 'over') return;
 		this.cancelGuards('finish');
+		for (const h of this.heroes.values()) {
+			endDash(this, h);
+			discardHornThrows(this, h);
+		}
 		this.grade = grade;
 		this.resultReason = this.isHorde ? reason ?? (win ? 'time' : 'wipe') : null;
 		this.snapshot();
@@ -9018,6 +9092,7 @@ export class Room {
 			if (s.tar > t) { st |= ST.mark; break; }
 		}
 		if (en.rootT > t) st |= ST.root;
+		if (en.hornCarrier) st |= ST.hornCarried;
 		if (en.glassUntil > t) st |= ST.glass; // #758
 		else if (en.stunT > t) st |= ST.stun;
 		if (en.statueUntil > t) st |= ST.statue;
@@ -9063,7 +9138,11 @@ export class Room {
 		if (this.isLiving) this.flushLivingHits(ps);
 		const visible = (x, y) => {
 			if (this.isHorde) return true;
-			for (const h of ps) if (dist2(x, y, h.x, h.y) < VIEW_DIST2) return true;
+			for (const h of ps) {
+				if (dist2(x, y, h.x, h.y) < VIEW_DIST2) return true;
+				const spirit = h.bossItems?.spirit;
+				if (spirit && dist2(x,y,spirit.x,spirit.y) < VIEW_DIST2) return true;
+			}
 			return false;
 		};
 		const p = ps.map((h) => [
@@ -9136,13 +9215,24 @@ export class Room {
 			msg.bossFields = this.bossFields;
 		}
 		if (this.smithyClock?.forgeLevels && ps.some(h => h.bossItems?.ids.length)) {
-			msg.bossItems = Object.fromEntries(ps.filter(h => h.bossItems?.ids.length).map(h => {
+			msg.bossItems = Object.fromEntries(ps.filter(h => h.bossItems?.ids.length || h.bossItems?.shieldUntil > this.time).map(h => {
 				const { ids, ready, runes, spent, riseAt, log } = h.bossItems;
-				return [h.pid, { ids: [...ids], ready: { ...ready }, runes, spent, riseAt, picked: log.at(-1)?.[0] }];
+				return [h.pid, { ids: [...ids], ready: { ...ready }, runes, spent, riseAt, picked: log.at(-1)?.[0],
+					...(h.bossItems.ids.includes('rope') ? { aim:ropeAim(this,h) } : {}),
+					...(h.bossItems.bats !== undefined ? { bats:h.bossItems.bats, batChanges:h.bossItems.batChanges?.filter(change => change[0] > this.time-.5) } : {}),
+					...(h.bossItems.pipes ? { pipes:h.bossItems.pipes } : {}),
+					...(h.bossItems.shade ? { shade:{...h.bossItems.shade} } : {}),
+					...(h.bossItems.souls ? { souls: h.bossItems.souls } : {}),
+					...(h.bossItems.spirit ? { spirit: { x:h.bossItems.spirit.x, y:h.bossItems.spirit.y, start:h.bossItems.spirit.start } } : {}),
+					...(h.bossItems.shieldUntil > this.time ? { shieldUntil: h.bossItems.shieldUntil } : {}) }];
 			}));
 		}
 		if (this.mapFinds) msg.findLive = this.mapFinds.live(this, visible);
 		const flights = ps.filter(h => h.flightPose && (h.flight || this.time - h.flightPose[2] <= .8));
+		if (this.hornContacts) {
+			msg.hornContacts = this.hornContacts;
+			this.hornContacts = null;
+		}
 		if (this.landingPushes?.length) {
 			msg.landingPushes = this.landingPushes;
 			this.landingPushes = null;

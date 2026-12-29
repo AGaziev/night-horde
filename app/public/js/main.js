@@ -36,7 +36,7 @@ import { setupEvolutionReels } from './evolution-reels.js';
 import { setupSandbox } from './sandbox.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
-import { bossPicker, bossSheets, drawBossGear, drawBossFields } from './boss-items.js';
+import { bossPicker, bossSheets, drawBossGear, drawBossFields, drawBossCompanions, drawBossSwarm } from './boss-items.js';
 import { EvolutionPanel } from './evolution-moment.js';
 import { SmithyUI } from './smithy.js';
 import { SMITHY_CURSED_WIN } from '/shared/smithy.js';
@@ -79,8 +79,10 @@ const canvas = $('game');
 const renderer = new Renderer(canvas);
 renderer.bossGear = drawBossGear;
 renderer.bossFields = drawBossFields;
+renderer.bossCompanions = drawBossCompanions;
+renderer.bossSwarm = drawBossSwarm;
 const bossPick = bossPicker(net, game);
-sprites.loadMany(bossSheets, Object.keys(bossSheets)).then(missing => {
+sprites.loadMany(bossSheets, Object.keys(bossSheets).filter(id => id !== 'bi_icons')).then(missing => {
 	if (missing.length) sprites.retry(bossSheets, 0, missing);
 });
 for (const event of ['start', 'over', 'lobby']) net.on(event, () => bossPick.show(null));
@@ -94,13 +96,21 @@ ui.smithy.evolution = new EvolutionPanel(document, msg => net.send(msg));
 input.onEvolution = event => !chat.isOpen() && !game.menuPause && ui.smithy.evolution.key(event);
 const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
+input.onDashRelease = () => game.releaseDash();
+net.on('status', ({connected}) => { if (!connected) input.reset(); });
 // #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
 input.spaceOnCards = () => !game.frozen && !!game.offer;
 net.on('dash', msg => game.acceptDash(msg));
+net.on('dash-hold', msg => game.confirmDashHold(msg));
 $('hud-dash').addEventListener('pointerdown', e => {
 	if (e.pointerType === 'mouse' && e.button !== 0) return;
-	e.preventDefault(); e.stopPropagation(); input.onDash();
+	e.preventDefault(); e.stopPropagation();
+	e.currentTarget.setPointerCapture(e.pointerId);
+	input.pressDash(e.pointerId);
 });
+for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+	$('hud-dash').addEventListener(type, e => input.releaseDash(e.pointerId));
+}
 $('hud-dash').addEventListener('click', e => { if (e.detail === 0) input.onDash(); });
 // #151: the active item — key F and the button next to the dash (touch / mouse / keyboard activation).
 input.onUse = () => game.useRelic();

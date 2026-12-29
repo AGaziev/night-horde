@@ -6,7 +6,10 @@ import { AIRBORNE, nextMoment, stepMoment } from './evolution-moment.js';
 import { HEROES } from '../public/shared/content.js';
 
 function party(n) {
-	const room = new Room('LOOT', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	// Получив запрос сервера в конце рывка, удерживающий кнопку игрок отвечает.
+	const room = new Room('LOOT', (pid, msg) => {
+		if (msg.t === 'dash-hold') room.handle(pid,msg);
+	}, { smithy: true, forgeItems: true, forgeLevels: true });
 	for (let i = 0; i < n; i++) room.addPlayer(i + 1, String(i + 1), Object.keys(HEROES)[i]);
 	assert.ok(room.start());
 	return room;
@@ -229,7 +232,7 @@ test('Старую вкладку просят обновиться: остан�
 		assert.ok(!room.smithyClock,'своя партия старой вкладки идёт без кузни и предметов');
 		room.toLobby();
 		clientProto.set(3001,PROTO); assert.ok(room.start()); assert.ok(room.smithyClock.forgeLevels);
-		for (const version of [67,68,69]) {
+		for (const version of [67,68,69,70]) {
 			clientProto.set(3001,version);
 			assert.equal(room.canResumeEvents(3001,version),false);
 			hub.welcome(3001); assert.equal(messages.findLast(m=>m.t==='welcome').v,PROTO);
@@ -480,4 +483,215 @@ test('Аегис успевает вернуть здоровье до взлё�
 	room.hurtPlayer(h, 3, 'ghoul');
 	assert.equal(h.st, 0);
 	assert.ok(h.hp > h.maxHp * .5);
+});
+
+function itemDash(r,h,held=true,x=1,y=0) {
+	const msg = {t:'dash', run:r.runLog.id, request:(h.dashRequest ?? 0)+1, expiresAt:Date.now()+1000, held,x,y};
+	r.handle(h.pid,msg);
+	return msg;
+}
+
+for (const mode of ['отпустил','держал','мимо','обрыв']) test('Трос, обычный рывок до последнего такта: '+mode, () => {
+	const r=party(2), [h,ally]=[...r.heroes.values()];
+	h.x=h.y=0; ally.x=400; ally.y=mode==='мимо'?300:0;
+	h.bossItems.ids.push('rope');
+	const msg=itemDash(r,h);
+	for(let i=0;i<4;i++) r.step(1/30);
+	assert.equal(h.x,160); assert.equal(h.bossItems.ready.rope,undefined);
+	if(mode==='отпустил') r.handle(h.pid,{...msg,t:'dash-release'});
+	if(mode==='обрыв') { r.setOffline(h.pid,true); r.setOffline(h.pid,false); r.manualRevive(h,[]); }
+	r.step(1/30);
+	assert.equal(h.x,180);
+	for(let i=0;i<8;i++) r.step(1/30);
+	assert.equal(h.x,mode==='держал'?400:180);
+	if(mode==='держал') {
+		assert.ok(h.bossItems.shieldUntil>r.time && ally.bossItems.shieldUntil>r.time);
+		assert.equal(h.bossItems.ready.rope,8+5/30);
+	}
+});
+
+test('Фонарь берёт только свои близкие души. Волна идёт от конца рывка', () => {
+	const r=party(2),[h,ally]=[...r.heroes.values()];
+	h.x=h.y=0; h.bossItems.ids.push('lantern');
+	const spawn=x=>r.spawnEnemy('ghoul',[h],1,[x,0]);
+	for(let i=0;i<32;i++) r.killEnemy(spawn(20),h);
+	r.killEnemy(spawn(20),ally); r.killEnemy(spawn(301),h);
+	assert.equal(h.bossItems.souls,30);
+	const foe=spawn(500); foe.hp=foe.maxHp=10000; foe.speed=0;
+	itemDash(r,h);
+	for(let i=0;i<5;i++) r.step(1/30);
+	assert.equal(h.bossItems.souls,0); assert.equal(h.bossItems.wave.x,180);
+	assert.equal(foe.hp,10000);
+	r.time+=1; tickBossFields(r,1);
+	assert.ok(foe.hp<10000); assert.equal(h.bossItems.wave,undefined);
+});
+
+test('Свеча оставляет тело. Дух идёт к живому герою и встаёт через две секунды',()=>{
+	const r=party(2),[h,ally]=[...r.heroes.values()];
+	h.x=h.y=ally.y=0; ally.x=430; h.bossItems.ids.push('candle');
+	r.hurtPlayer(h,1e6);
+	const start=h.bossItems.spirit.start;
+	for(let i=0;i<62 && h.st===1;i++) {
+		r.handle(h.pid,{t:'spirit',run:r.runLog.id,start,x:1,y:0});
+		r.step(1/30);
+		if(i<59) assert.equal(h.x,0);
+	}
+	assert.equal(h.st,0); assert.ok(h.x>=402); assert.equal(h.hp,h.maxHp*.4);
+	assert.equal(h.bossItems.spirit,undefined);
+	const x = h.x;
+	r.handle(h.pid,{t:'pos',epoch:0,x:x+6,y:0});
+	assert.equal(h.x,x);
+	r.handle(h.pid,{t:'pos',epoch:1,x:x+6,y:0});
+	assert.equal(h.x,x+6);
+});
+
+for (const hero of Object.keys(HEROES)) test(hero+' — Рога, Рой, Труба и Второе лицо', async()=>{
+	const { castArsenal } = await import('./arsenal-combat.js');
+	const r=new Room('TROPHY',()=>{},{smithy:true,forgeItems:true,forgeLevels:true});
+	r.addPlayer(1,'1',hero); r.start(); const h=r.heroes.get(1); h.x=h.y=0;
+	const spawn=(type,x,y=0)=>r.spawnEnemy(type,[h],1,[x,y]);
+	for(const [type,id] of Object.entries({ram:'horns',brood:'swarm',gunner:'pipes',twin:'face'})) {
+		const boss=r.spawnBoss(type,[h],0);
+		r.killEnemy(boss,h); tickBossHands(r,0);
+		assert.equal(h.bossItems.hand.options[0],id); pick(r,h,0);
+	}
+	for(let i=0;i<5;i++) r.hostile.push({id:r.nextId++,from:'spitter',x:35,y:0,vx:-300,vy:0,r:2,life:2,dmg:5});
+	r.updateHostile(1/30); assert.equal(h.bossItems.bats,0); assert.equal(r.hostile.length,0);
+	r.time=5; tickBossFields(r,1/30); assert.equal(h.bossItems.bats,1);
+	const bat=spawn('bat',0); r.updatePlayers(.01,[h]); assert.equal(h.hp,h.maxHp); bat.dead=true;
+	const row=Array.from({length:14},()=>spawn('brute',60));
+	const target=spawn('brute',356); target.hp=target.maxHp=1e6;
+	itemDash(r,h);
+	const {stepMobility}=await import('./mobility.js');
+	for(let i=0;i<7;i++) {r.time+=1/30;stepMobility(r,1/30);}
+	assert.equal(Math.round(h.x),252); assert.equal(row.filter(e=>e.hornCarrier).length,12);
+	for(let i=0;i<11;i++) {r.time+=1/30;tickBossFields(r,1/30);}
+	assert.equal(row.filter(e=>e.hornCarrier).length,0); assert.ok(target.hp<target.maxHp);
+	r.rebuildGrid();
+	for(let i=0;i<6;i++) castArsenal(r,h,h.startWeapon,{t:0},1/30,1,r.srcOf(h.startWeapon));
+	const pipe=r.bossFields.filter(f=>f.id==='pipes');
+	assert.equal(pipe.length,1); assert.equal(pipe[0].weapon,h.startWeapon);
+	assert.equal(h.bossItems.echoes.length,6);
+	const from=h.x; h.x+=90; r.time+=1.5;tickBossFields(r,1/30);
+	const echoes=r.bossFields.filter(f=>f.id==='face');
+	assert.equal(echoes.length,6); assert.ok(echoes.every(f=>f.x===from && f.weapon===h.startWeapon));
+	assert.equal(h.bossItems.pipes,0); assert.equal(h.bossItems.echoes.length,0);
+});
+
+test('Взятый трофей заменяется общей картой, в соло нет отрядных и в четвёртом выборе нет Фонаря',()=>{
+	const r=party(1),h=r.heroes.get(1);
+	for(let i=0;i<4;i++) {
+		r.killEnemy(r.spawnBoss('ram',[h],1),h); r.step(1/30);
+		const hand=h.bossItems.hand;
+		assert.equal(hand.options.includes('horns'),i===0);
+		assert.ok(!hand.options.some(id=>['camp','rope','candle'].includes(id)));
+		if(i===3) assert.ok(!hand.options.includes('lantern'));
+		pick(r,h,0);
+	}
+});
+
+test('Два встречных троса меняют героев местами, заряд закрывает один удар',()=>{
+	const r=party(2),[h,ally]=[...r.heroes.values()];
+	h.x=h.y=ally.y=0;ally.x=550;
+	for(const o of [h,ally])o.bossItems.ids.push('rope');
+	itemDash(r,h);itemDash(r,ally,true,-1,0);
+	for(let i=0;i<16;i++)r.step(1/30);
+	assert.equal(h.x,550);assert.equal(ally.x,0);
+	for(const o of [h,ally]){
+		const hp=o.hp;r.hurtPlayer(o,10);assert.equal(o.hp,hp);
+		r.hurtPlayer(o,10);assert.ok(o.hp<hp);
+	}
+});
+
+test('Свечу можно погасить обычным подъёмом, её свет заканчивается через 12 секунд',()=>{
+	for(const manual of [false,true]){
+		const r=party(2),[h,ally]=[...r.heroes.values()];
+		h.x=h.y=ally.y=0;ally.x=manual?10:500;
+		h.bossItems.ids.push('candle');r.hurtPlayer(h,10000);
+		if(manual){r.updateRevive(10);assert.equal(h.st,0);}
+		r.time=12;tickBossFields(r,1/30);assert.equal(h.bossItems.spirit,undefined);
+		assert.equal(h.st,manual?0:1);assert.equal(h.bossItems.ready.candle,90);
+	}
+});
+
+test('Трос упирается в сужающееся кольцо, особая атака проходит во время перелёта', async () => {
+	const {stepMobility} = await import('./mobility.js');
+	const {PLAYER_RADIUS} = await import('../public/shared/content.js');
+	const r=party(2), [h, ally]=[...r.heroes.values()];
+	h.x=h.y=ally.y=0; ally.x=500; h.bossItems.ids.push('rope');
+	itemDash(r,h);
+	for(let i=0;i<6;i++) { r.time+=1/30; stepMobility(r,1/30); }
+	assert.ok(h.dash?.ferry);
+	const hp=h.hp;
+	r.hurtPlayer(h,10,'ghoul'); assert.equal(h.hp,hp);
+	r.hurtPlayer(h,10,'boss:dark'); assert.ok(h.hp<hp);
+	r.fin={cx:0,cy:0,r:290};
+	for(let i=0;i<12;i++) { r.time+=1/30; stepMobility(r,1/30); }
+	assert.equal(h.x,290-PLAYER_RADIUS);
+	assert.equal(ally.bossItems.shieldUntil,undefined);
+	assert.equal(h.dash,null);
+});
+
+test('Рога встречных героев сталкивают две цели, босс закрывает врага позади него', async () => {
+	const {stepMobility} = await import('./mobility.js');
+	const r=party(2),[h,ally]=[...r.heroes.values()];
+	h.x=h.y=ally.y=0;ally.x=720;
+	for(const o of [h,ally]) o.bossItems.ids.push('horns');
+	const brute=x=>{
+		const e=r.spawnEnemy('brute',[h],1,[x,0]);e.hp=e.maxHp=1e5;return e;
+	};
+	const left=brute(54),right=brute(666);
+	itemDash(r,h);itemDash(r,ally,true,-1,0);
+	const step=()=>{r.time+=1/30; stepMobility(r,1/30); tickBossFields(r,1/30);};
+	for(let i=0;i<14;i++)step();
+	assert.ok(left.hp<left.maxHp && right.hp<right.maxHp);
+	const hp=left.hp;for(let i=0;i<8;i++)step();assert.equal(left.hp,hp);
+	h.x=2000;h.dashReadyAt=0;
+	const behind=brute(h.x+70);
+	const boss=r.spawnBoss('ram',[h],0);boss.x=h.x+42;boss.y=h.y;
+	itemDash(r,h);step();
+	assert.equal(h.dash,null);assert.equal(behind.hornCarrier,undefined);
+	assert.ok(boss.hp<boss.maxHp);
+});
+
+test('У двух владельцев независимы души, свечи, мыши, трубы и повторы', async () => {
+	const {castArsenal}=await import('./arsenal-combat.js');
+	const r=party(3),[a,b,ally]=[...r.heroes.values()];
+	a.x=b.x=a.y=b.y=0;ally.x=400;ally.y=0;
+	for(const h of [a,b]) h.bossItems.ids.push('lantern','candle','swarm','pipes','face');
+	const brute=r.spawnEnemy('brute',[a],1,[40,0]);brute.hp=brute.maxHp=1e5;
+	r.rebuildGrid();
+	for(const h of [a,b]) {
+		const n=h===a?6:2;
+		for(let i=0;i<n;i++)castArsenal(r,h,h.startWeapon,{t:0},1/30,1,r.srcOf(h.startWeapon));
+	}
+	assert.equal(a.bossItems.pipes,0);assert.equal(b.bossItems.pipes,2);
+	assert.equal(a.bossItems.echoes.length,6);assert.equal(b.bossItems.echoes.length,2);
+	r.killEnemy(brute,a);
+	assert.equal(a.bossItems.souls,1);assert.equal(b.bossItems.souls,undefined);
+	for(const h of [a,b])h.bossItems.bats=5;
+	r.hostile.push({id:r.nextId++,from:'spitter',x:35,y:0,vx:-300,vy:0,r:2,life:2,dmg:5});
+	r.updateHostile(1/30);
+	assert.deepEqual([a.bossItems.bats,b.bossItems.bats].sort(),[4,5]);
+	for(const h of [a,b])r.hurtPlayer(h,1e6);
+	const start=a.bossItems.spirit.start;
+	r.handle(a.pid,{t:'spirit',run:r.runLog.id,start,x:1,y:0});
+	tickBossFields(r,1/30);
+	assert.ok(a.bossItems.spirit.x>0);assert.equal(b.bossItems.spirit.x,0);
+});
+
+test('Обычный нетопырь кружит рядом с владельцем Роя даже с израсходованными мышами', () => {
+	const r = party(1), h = r.heroes.get(1);
+	h.x = h.y = 0;
+	h.bossItems.ids.push('swarm'); h.bossItems.bats = 0;
+	const bat = r.spawnEnemy('bat',[h],1,[0,0]);
+	const positions = [];
+	for (let i = 0; i < 240; i++) {
+		r.time += 1/30;
+		r.moveEnemies(1/30,[h]); r.updatePlayers(1/30,[h]);
+		if (i % 60 === 59) positions.push([bat.x,bat.y]);
+	}
+	assert.equal(h.hp,h.maxHp);
+	assert.ok(positions.every(([x,y]) => Math.hypot(x,y) > 20 && Math.hypot(x,y) < 120));
+	assert.ok(positions.slice(1).every(([x,y],i) => Math.hypot(x-positions[i][0],y-positions[i][1]) > 20));
 });

@@ -123,9 +123,21 @@ export function warm(sheets, led = [], idle = globalThis.requestIdleCallback ?? 
 	idle(step);
 }
 
+// Возвращаем состояние на часах показа, пока второй снимок ещё в будущем.
+export function hornStateAt(view, id, st) {
+	const changes = view.b.hornContacts?.get(id);
+	if (!changes || view.t >= 1) return st;
+	for (let i = changes.length - 1; i >= 0; i--) {
+		const [at, carried] = changes[i];
+		if (at <= view.tm) break;
+		st = carried ? st & ~ST.hornCarried : st | ST.hornCarried;
+	}
+	return st;
+}
+
 // Only these cannot hurt by touch (evo-puppet.harmless and the frozen check of the room). A stunned or
 // trapped enemy stands still and still bites, so it must not look safe.
-export const harmless = (st, skin) => !!(skin?.calm || st & (ST.frozen | ST.statue | ST.gold | ST.glass));
+export const harmless = (st, skin) => !!(skin?.calm || st & (ST.frozen | ST.statue | ST.gold | ST.glass | ST.hornCarried));
 
 // A body carried on a spear is harmless too, but it is the whole point of the move: `vivid` keeps its colours (#760).
 export const toneOf = (st, skin) => skin?.calm ? (skin.vivid ? null : 'muted') : st & (ST.gold | ST.glass) ? null : st & (ST.frozen | ST.statue) ? 'frozen' : st & ST.chill ? 'chill' : null;

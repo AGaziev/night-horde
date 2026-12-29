@@ -120,6 +120,7 @@ export function pulse(c, src, api) {
 	mend(c, q);
 	const list = q.chain.slice(0, HOLD.main);
 	if (!list.length) return false;
+	if (h.bossItems?.ids.includes('pipes')) c.chain = list.map(e=>e.id);
 	const spots = list.map(e => ({ x: e.x, y: e.y }));
 	tell(c, FX.hold, h.x, h.y);
 	for (const e of list) room.hurtEnemy(e, power * mul, h, src);

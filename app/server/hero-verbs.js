@@ -229,7 +229,7 @@ function spearDash(room, h) {
 	hits.forEach(([, e], i) => {
 		const side = (e.x - x1) * uy - (e.y - y1) * ux >= 0 ? 1 : -1;
 		room.hurtEnemy(e, base * (1 + S.ram * Math.min(i, S.maxRam)), h, VERB_SRC.spearmaiden);
-		if (!e.dead && !e.boss) room.knock(e, e.x - uy * side, e.y + ux * side, S.kb);
+		if (!e.dead && !e.boss && (e.elite || !h.bossItems?.ids.includes('horns'))) room.knock(e, e.x - uy * side, e.y + ux * side, S.kb);
 	});
 	stat(h, 'dashes');
 	stat(h, 'pierced', hits.length);

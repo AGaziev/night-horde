@@ -3,7 +3,7 @@
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 70; // Личный выбор предмета после босса.
+export const PROTO = 71; // Удержание рывка и управление духом.
 // 69 — Находки поля: вешки в старте и ключе, движения и подборы в бою.
 // 68 — Слоты событий, короткие маршруты и охота в обычном забеге.
 // 67 — flights: полёт героя на время выбора эволюции и приземление.
