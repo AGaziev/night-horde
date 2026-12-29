@@ -3,7 +3,7 @@ export { DASH, clipDash, dashBounds, freeRingDashTime } from './mobility.js';
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v109';
+export const GAME_VERSION = 'v110';
 // #662: this default ships in the versioned app archive. Switch it off for a classic-rules release.
 export const SMITHY_DEFAULT = true;
 export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
@@ -1690,7 +1690,7 @@ export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is alwa
 // Enemy state bits in snapshot `e` (6th field).
 // hot (Issue #150): additive bit — older clients ignore it.
 // aimLeft (Issue #360): a Sniper («Трубач») in its windup faces its volley, to the left; additive like hot.
-export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576, gold: 1 << 22, glass: 1 << 23 };
+export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576, gold: 1 << 22, glass: 1 << 23, hornCarried: 1 << 24 };
 
 // Elites: from ELITE_START every ELITE_EVERY seconds one regular enemy becomes an elite.
 export const ELITE_START = 240;

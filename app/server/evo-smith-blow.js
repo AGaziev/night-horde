@@ -1,7 +1,7 @@
 // #750 «Сплеча» and «Раскол». The smith stops, the hammer goes up and falls on the nearest heap: everybody
 // under it is hurt and stunned. With the second card the ground splits from there, straight through the chase.
 import { angle, distance, point, position, round } from './smithy-native.js';
-import { count, later } from './arsenal-effects.js';
+import { castLamp, count, later } from './arsenal-effects.js';
 import { heavy } from './evo-common.js';
 import { heap, splash } from './evo-smith-folk.js';
 import { radius, struck } from './evo-smith-anvil.js';
@@ -32,7 +32,7 @@ function begin(c) {
 	const from = i >= 0 ? s.evo.splice(i, 1)[0].head : w ? w.head : position(h);
 	s.smithWhirl = null;
 	const at = goal ? position(goal) : point(h, (chase ?? 0) + Math.PI, 50);
-	s.smithSlam = { at: now, hit: now + LIFT, x: at.x, y: at.y, from: { x: from.x - h.x, y: from.y - h.y } };
+	s.smithSlam = { lamp: c.lamp, at: now, hit: now + LIFT, x: at.x, y: at.y, from: { x: from.x - h.x, y: from.y - h.y } };
 }
 
 function hurt(c, e, power, src, dx, dy) {
@@ -44,6 +44,7 @@ function hurt(c, e, power, src, dx, dy) {
 
 function blow(c, api) {
 	const { room, h, s, b } = c, now = room.time, q = s.smithSlam;
+	c = castLamp(c, q.lamp);
 	const hot = h.weapons.get('orbit')?.anvilT > now, power = c.power * (hot ? 1.6 : 1);
 	const rank = h.smithy?.paths?.smithBlow ?? 0;
 	const r = (rank ? 135 : R) * Math.sqrt(c.area), src = api.sourceFor(c), under = new Set();
@@ -77,7 +78,7 @@ function blow(c, api) {
 	}
 	if (!b.smithCrack) return;
 	const a = distance(h, q) > 12 ? angle(h, q) : (s.smithRun?.a ?? 0) + Math.PI, to = point(q, a, LONG * Math.sqrt(c.area));
-	s.smithCrack = { at: now, from: position(q), to, head: position(q), power, hit: under, long: distance(q, to) };
+	s.smithCrack = { at: now, from: position(q), to, head: position(q), power, src: splash(c, 'smithCrack'), hit: under, long: distance(q, to) };
 	room.fx.push(['forgefx', h.pid, 31, round(q.x), round(q.y), round(to.x), round(to.y)]);
 	count(h, 'smithCrack');
 }
@@ -86,13 +87,13 @@ function blow(c, api) {
 function split(c, api) {
 	const { room, s } = c, q = s.smithCrack, before = q.head, k = Math.min(1, (room.time - q.at) * SPEED / q.long);
 	q.head = { x: q.from.x + (q.to.x - q.from.x) * k, y: q.from.y + (q.to.y - q.from.y) * k };
-	const src = splash(c, 'smithCrack'), half = HALF * Math.sqrt(c.area);
+	const src = q.src, half = HALF * Math.sqrt(c.area);
 	for (const e of api.nearLine(room, before, q.head, half)) {
 		if (e.dead || q.hit.has(e.id) || api.edge(before, q.head, e) > e.r * .5 + half) continue;
 		q.hit.add(e.id);
 		hurt(c, e, q.power * SPLIT, src, q.to.x - q.from.x, q.to.y - q.from.y);
 	}
-	struck(c, before, q.head, q, q.power, 0);
+	struck({ ...c, src }, before, q.head, q, q.power, 0);
 	if (k >= 1) s.smithCrack = null;
 }
 

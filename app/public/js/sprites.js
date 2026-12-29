@@ -305,7 +305,7 @@ export class Sprites {
 		const img = await bitmap(m.quarters ? expandQuarters(clean, m) : clean);
 		const flip = !radial && frames > 1 ? await bitmap(mirror(img, cw, ch, frames)) : img;
 		return {
-			id, img, mask, cw, ch, frames, box,
+			id, img, mask, cw, ch, frames, box, tops:m.tops,
 			fallenBox: mask && frames > 1 ? opaqueBox(clean, cw, ch, 1, frames - 1) : box,
 			fps: m.fps || 0,
 			ax: m.anchor[0], ay: m.anchor[1],

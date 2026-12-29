@@ -296,14 +296,14 @@ test('Смешанный отряд получает награду маршру
 	assert.equal(knight.rerolls, 4);
 });
 
-test('Вкладки 70–72 возвращаются в обычную Кузню, пробная комната требует 73', async () => {
+test('Вкладка 72 возвращается в обычную Кузню с предметами, пробная комната требует 73', async () => {
 	const { clientProto } = await import('./snapshot-codec.js');
 	for (const enabled of [false, true]) {
 		const { r } = start(enabled);
 		try {
 			for (const version of [70, 71, 72]) {
 				clientProto.set(1, version);
-				assert.equal(r.canResumeEvents(1, version), !enabled);
+				assert.equal(r.canResumeEvents(1, version), version === 72 && !enabled);
 			}
 		} finally { clientProto.delete(1); }
 	}

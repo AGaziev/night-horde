@@ -1,4 +1,4 @@
-import { bossDash, canBorrow, payDash } from './boss-items.js';
+import { breakHeroChains, hideKind, carryHorns, finishItemDash, bossDash, canBorrow, payDash, releaseHornBodies } from './boss-items.js';
 import { DASH, DASH_MOVES, clipDash, dashBounds, freeRingDashTime, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_ARENA } from '../public/shared/horde-content.js';
@@ -19,6 +19,7 @@ export function dashRefusal(room, h, freeTime = null) {
 	if (room.frozen || room.paused) return h.offer ? 'offer' : 'pause';
 	if (h.offline) return 'offline';
 	if (h.st !== 0) return 'down';
+	if (h.stunT > room.time) return 'stun';
 	if (h.trap) return 'trap'; // #208: no dash out of «Капкан»
 	if (h.dash) return 'dashing';
 	if (room.time < (h.dashReadyAt ?? 0) && (freeTime !== null || !canBorrow(room, h))) return 'cooldown';
@@ -49,6 +50,7 @@ export function requestDash(room, pid, msg) {
 		room.send(pid, { t: 'dash', ...identity, ok: false, epoch: h.moveEpoch ?? 0 });
 		return;
 	}
+	delete h.ropeOffer;
 	h.dashAcceptedRequest = msg.request;
 	h.moveEpoch = (h.moveEpoch ?? 0) + 1;
 	const left = freeTime ?? DASH.duration;
@@ -64,7 +66,10 @@ export function requestDash(room, pid, msg) {
 	if (borrowed) payDash(room, h);
 	else h.dashReadyAt = room.time + h.dashCooldown;
 	// Items run on their own clocks and see every dash.
-	if (freeTime === null && h.bossItems) bossDash(room, h);
+	if (freeTime === null && h.bossItems) {
+		Object.assign(h.dash, { startX: h.x, startY: h.y, at:room.time, held: msg.checkHold === true || msg.held === true });
+		bossDash(room, h);
+	}
 	if (technique) {
 		room.onDashStart?.(h);
 		h.findProcAt = boots ? room.time + ordinary : 0;
@@ -85,11 +90,37 @@ function finaleRing(room) {
 	return room.fin ? { cx: room.fin.cx, cy: room.fin.cy, r: Math.max(0, room.fin.r - PLAYER_RADIUS) } : null;
 }
 
+// При обычном окончании тела переходят в бросок. При прерывании отпускаем их здесь.
+export function endDash(room, h, completed = false) {
+	const dash = h.dash;
+	h.dash = null;
+	delete h.ropeOffer;
+	if (completed) {
+		if (h.bossItems) finishItemDash(room, h, dash);
+	} else {
+		h.dashPath = null;
+		releaseHornBodies(room, dash?.horns);
+	}
+}
+
+// Падение или обрыв снимают удержание немедленно. Обычный шаг движения
+// проверит состояние в такте: союзник может успеть поднять героя до него.
+export function loseDashControl(room, h) {
+	breakHeroChains(room,h);
+	if (h.dash && (h.dash.horns?.length || h.dash.ferry || h.dash.glove ||
+		h.bossItems?.ids.includes('duo-chain') || hideKind(room,h)==='blink')) return endDash(room, h);
+	if (h.dash) h.dash.held = false;
+	delete h.ropeOffer;
+}
+
 export function stepMobility(room, dt) {
 	for (const h of room.heroes.values()) {
 		h.dashPath = null;
 		if (!h.dash) continue;
-		if (h.st !== 0 || h.offline) { h.dash = null; continue; }
+		if (h.st !== 0 || h.offline || h.stunT > room.time) {
+			endDash(room, h);
+			continue;
+		}
 		const d = h.dash, time = Math.min(dt, d.left);
 		const ring = finaleRing(room);
 		const travel = clipDash(h.x, h.y, d.x, d.y, time, ring, dashBounds(room.isHorde ? HORDE_ARENA : null, PLAYER_RADIUS));
@@ -97,12 +128,24 @@ export function stepMobility(room, dt) {
 		h.dashPath = { x: travel.startX, y: travel.startY, duration: travel.duration, moveX, moveY,
 			fromX: stationary ? h.hostilePos?.x ?? travel.startX : travel.startX,
 			fromY: stationary ? h.hostilePos?.y ?? travel.startY : travel.startY };
+		if (d.glove) h.dashPath.glove = d.glove;
 		if (d.plain) h.dashPath.plain = true;
 		h.x = travel.x; h.y = travel.y;
 		h.movedT = h.lastPosT = room.time;
 		if (room.isHorde) { h.hordeMoveAt = room.time; h.hordeMoveCredit = 0; }
+		carryHorns(room,h,d,h.dashPath);
+		if (hideKind(room,h) === 'blink') h.bossItems.ghostUntil = room.time - dt + h.dashPath.duration + .4;
 		d.left -= time;
-		if (d.left < 1e-8) h.dash = null;
+		if (d.horns?.length && travel.duration < time-1e-9) d.left = 0;
+		if (d.ferry) h.dashPath.ferry = true;
+		if (d.left < 1e-8) {
+			if (d.ferry && travel.duration === time && Math.hypot(h.x-d.endX,h.y-d.endY) < 1e-8) {
+				h.x = d.endX; h.y = d.endY;
+				h.dashPath.moveX = h.x-travel.startX;
+				h.dashPath.moveY = h.y-travel.startY;
+			}
+			endDash(room, h, true);
+		}
 	}
 }
 

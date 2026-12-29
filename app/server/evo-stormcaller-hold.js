@@ -4,7 +4,7 @@
 import { chainStrike, chainTargets, shapedStorm } from './chain-storm.js';
 import { distance, round } from './smithy-native.js';
 import { ordinary } from './evo-common.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { crowd, FX, hurt, open, tell } from './evo-stormcaller-kit.js';
 import { feed, FEED } from './evo-stormcaller-cloud.js';
 
@@ -96,13 +96,14 @@ export function step(c, api) {
 	const limit = Math.min(12, (stance ? HOLD.most : HOLD.run) + growth);
 	if (!q) {
 		if (now < (s.stormHoldAt ?? 0)) return;
-		const fresh = { stood: null, seen: now, size: 1, chain: [], next: now + HOLD.grow, tick: now + HOLD.tick };
+		const fresh = { lamp: c.lamp, stood: null, seen: now, size: 1, chain: [], next: now + HOLD.grow, tick: now + HOLD.tick };
 		fill(c, fresh, api);
 		if (!fresh.chain.length) return void (stance || (s.stormHoldAt = now + .1));
 		s.stormcallerHold = fresh;
 		if (stance) stand(c, fresh);
 		return;
 	}
+	c = castLamp(c, q.lamp);
 	if (stance && q.stood == null) stand(c, q);
 	if (!stance && q.stood != null) {
 		if (b.stormcallerSnap && q.chain.length) {
@@ -148,7 +149,7 @@ export function pulse(c, src, api) {
 		const routes = Array.from({ length: branches }, (_, i) => ({
 			from: h, targets: list.slice(Math.floor(i * list.length / branches), Math.floor((i + 1) * list.length / branches)),
 		}));
-		const end = chainStrike({ ...c, held: true }, src, routes);
+		const end = chainStrike(c, src, routes, true);
 		if (end) {
 			feed(c, FEED.hit * list.length);
 			api.afterStorm({ ...c, target: list[0] }, end);
@@ -156,6 +157,7 @@ export function pulse(c, src, api) {
 		return true;
 	}
 	if (!list.length) return false;
+	if (h.bossItems?.ids.includes('pipes')) c.chain = list.map(e=>e.id);
 	const spots = list.map(e => ({ x: e.x, y: e.y }));
 	tell(c, FX.hold, h.x, h.y);
 	for (const e of list) room.hurtEnemy(e, power * mul, h, src);

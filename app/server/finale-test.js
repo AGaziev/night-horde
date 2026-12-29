@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v109');
+assert.equal(GAME_VERSION, 'v110');
 assert.equal(PROTO, 73); // Пути оружия в пробной комнате.
 
 // --- 1. schedule ---

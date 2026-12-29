@@ -17,12 +17,26 @@ export function later(c, delay, run) {
 
 // A shot retains the selected ranks and damage multiplier it left with. Do not retain
 // the entire room in a monster status: barbs expire independently of future casts.
+export function inheritOrigin(source, parent) {
+	if (!parent?.lampBoost && !parent?.bossItem) return source;
+	return {...source, ...(parent.lampBoost && {lampBoost:true}), ...(parent.bossItem && {bossItem:true})};
+}
+
 export function effectSource(src, from) {
-	const effect = { weapon: src.weapon, echo: src.echo, perk: true, smithy: src.smithy, tags: [], arsenalEffect: from };
-	if (src.lampBoost) effect.lampBoost = true;
-	if (src.bossItem) effect.bossItem = true;
-	if (src.raw) effect.raw = true;
-	return effect;
+	return inheritOrigin({
+		weapon: src.weapon, echo: src.echo, perk: true, smithy: src.smithy, tags: [], arsenalEffect: from,
+		emberPower: src.emberPower, emberArea: src.emberArea, ...(src.raw && { raw: true }),
+	}, src);
+}
+
+// У некоторых приёмов остальные ранги пересчитываются при каждом контакте.
+// Множитель Лампады у них принадлежит тому броску, который оставил эффект.
+export const lampPower = h => 1 + .12 * (h.bossItems?.flames || 0);
+export function castLamp(c, lamp = c.lamp) {
+	if ((lamp ?? 1) === (c.lamp ?? 1)) return c;
+	const factor = lamp / (c.lamp ?? 1);
+	return {...c, lamp, power:c.power*factor, base:c.base*factor, area:c.area*factor,
+		k:{...c.k, range:c.k?.range*factor}, src:{...c.src, emberPower:c.power*factor, emberArea:c.area*factor, lampBoost:lamp > 1}};
 }
 
 function status(e, h) {
@@ -177,9 +191,10 @@ export function leaveEmbers(room, h, e, src) {
 	if (!b.ash || e.boss || src.arsenalEffect === 'ash' || src.weapon !== h.startWeapon) return;
 	const at = position(e),
 		duration = 1 + 0.7 * b.ash;
-	const power = src.arsenalHit?.power ?? src.emberPower ?? h.arsenalPower;
+	const cachedLamp = h.arsenalLamp ?? 1;
+	const power = src.arsenalHit?.power ?? src.emberPower ?? (h.arsenalPower / cachedLamp);
 	if (!power) return;
-	const r = 41 * (src.arsenalHit?.area ?? h.arsenalArea ?? 1);
+	const r = 41 * (src.arsenalHit?.area ?? src.emberArea ?? ((h.arsenalArea ?? 1) / cachedLamp));
 	// addPatch compacts the shared list. Defer until the current puddle scan is over.
 	later({ room, h }, 0, () => {
 		room.addPatch(h, at.x, at.y, r, duration, power * 0.24, 0.43, effectSource(src, 'ash'), 0, 'embers', 12, {

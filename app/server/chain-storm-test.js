@@ -47,6 +47,21 @@ function field(rank, me = 1, hero = 'stormcaller') {
 	return { r, h, foes, wire, fire };
 }
 
+test('Костяная труба выбирает цели за пределами исходной Цепной грозы', () => {
+	const { r, h, foes, fire } = field(3);
+	for (const e of foes.slice(7)) e.x = h.x - 100;
+	r.rebuildGrid();
+	h.bossItems.ids.push('pipes');
+	h.bossItems.pipes = 5;
+	fire();
+	const zaps = r.fx.filter(f => f[0] === 'zap');
+	const chain = zaps.filter(f => f.length >= 9).map(f => [f[3], f[4]]);
+	const copies = zaps.filter(f => f.length === 6);
+	assert.equal(chain.length, 7);
+	assert.ok(copies.length);
+	for (const f of copies) assert.ok(!chain.some(([x,y]) => x === f[3] && y === f[4]));
+});
+
 test('Первый удар после реального выбора бьёт 3, 5, 7 целей. Вершина повторяет 70% урона по тем же семи', () => {
 	for (const rank of [0,1,2,3]) {
 		const { r, h, foes, fire } = field(rank), before = foes.map(e => e.hp);
@@ -347,6 +362,7 @@ for (const attack of ['stormcaller', 'smith', 'herald', 'longChain']) for (const
 
 test('Снимок сохраняет все контакты Раската и передаёт только связанные с ними самоцветы', () => {
 	const { r, h, foes, fire, wire } = field(0);
+	h.bossItems.ids.push('lamp');
 	h.smithy.paths.thunderclap = 3;
 	const extra = foes[3], unrelated = foes.at(-1);
 	extra.x = foes[1].x;
@@ -360,8 +376,16 @@ test('Снимок сохраняет все контакты Раската и 
 	const contacts = new Set(zaps.flatMap(f => [f[7], ...f[10]]));
 	assert.ok(contacts.has(extra.id) && !contacts.has(unrelated.id));
 	assert.ok(zaps.some(f => f[10].includes(f[7])));
+	// У взмаха Рыцаря в том же поле стоит дальность. Совпадение с ID не делает его ударом молота.
+	const swing = ['forgefx', 2, 1, 100, 0, unrelated.id, 1, 0, 0, 0];
+	r.fx.push(swing);
 	r.snapshot();
 	const decoded = new SnapshotDecoder().decode(JSON.parse(wire.at(-1)));
+	assert.deepEqual(decoded.bossItems[h.pid].ids, ['lamp']);
+	const game = new Game({});
+	game.begin(r.startMsg());
+	game.effect(swing, decoded);
+	assert.equal(game.forgeFx.get(2).at(-1).start, decoded.tm);
 	const hits = decoded.fx.filter(f => f[0] === 'zap');
 	assert.deepEqual(hits.map(f => f.slice(0, 10)), geometry);
 	const sent = hits.flatMap(f => [f[7], ...(f[10] ?? [])]);

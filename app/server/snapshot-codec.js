@@ -6,7 +6,7 @@ import {
 
 export { PROTO };
 export const EVENT_RESUME_PROTO = 67; // Самая старая вкладка, которая читает снимки идущего забега.
-export const BOSS_ITEM_PROTO = 70; // Песочные часы: прежние вкладки продолжают двигать остановленный выстрел.
+export const BOSS_ITEM_PROTO = 72; // Семь новых предметов и их состояние в бою.
 export const KEY_EVERY = 10;
 
 // pid -> protocol the client announced on connect; absent means the current one (tests, bots).

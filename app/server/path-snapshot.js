@@ -5,7 +5,7 @@ export function pathContacts(msg, heroes, drops) {
 	for (const fx of msg.fx) {
 		if (fx[0] === 'zap' && fx.length >= 9) ids.add(fx[7]);
 		else if (fx[0] === 'pathContact') for (const id of fx[4]) ids.add(id);
-		else if (fx[0] === 'forgefx' && fx[2] === 1 && fx.length >= 7) ids.add(fx[5]);
+		else if (fx[0] === 'forgefx' && fx[2] === 1 && fx.length === 7) ids.add(fx[5]);
 	}
 	for (const fx of msg.fx) {
 		if (fx[0] !== 'zap' || !Array.isArray(fx[10])) continue;

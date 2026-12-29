@@ -991,6 +991,8 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 	background: rgba(60, 0, 0, 0.6); border: 1px solid rgba(239, 83, 80, 0.5);
 	font-weight: 700; text-align: center; width: max-content; max-width: calc(100vw - 32px);
 }
+.hud-down:has(#hud-spirit-time:not(:empty)) { background: #302439ec; border-color: #cdb9da; color: #f8efff; }
+#hud-spirit-time:not(:empty) { margin-right: .45em; color: #ffe4aa; font: 700 1.65rem/1 var(--mono); font-variant-numeric: tabular-nums; vertical-align: middle; }
 /* Issue #39: watching a living ally while downed. */
 .hud-spectate { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
 .hud-spectate[hidden] { display: none; }
@@ -2361,7 +2363,7 @@ body:has(#chat-panel:not([hidden])) #boss-picker { left: 342px; }
 #boss-picker .boss-card > span:last-child { align-self: start; font-size: 14px; line-height: 1.25; }
 .boss-item-icon {
 	--size: 24px; display: inline-block; width: var(--size); height: var(--size); flex: none;
-	background: url("sprites/bi_icons.png") no-repeat; background-size: calc(8 * var(--size)) var(--size);
+	background: url("sprites/bi_icons.png") no-repeat; background-size: calc(22 * var(--size)) var(--size);
 	background-position: calc(0px - var(--cell) * var(--size)) 0; image-rendering: pixelated;
 }
 #boss-picker .boss-item-icon {

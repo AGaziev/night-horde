@@ -3,7 +3,7 @@
 import { chainStrike, chainTargets, shapedStorm, stormRoutes } from './chain-storm.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { distance, round, zap } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { crowd, FX, hurt, noise, open, tell } from './evo-stormcaller-kit.js';
 
 export const FULL = 12;
@@ -97,6 +97,7 @@ export function legs(c, src, api) {
 		return;
 	}
 	// A leg without a body of its own still stands on a lone boss, but only as a picture.
+	if (h.bossItems?.ids.includes('pipes')) c.chain = paths.flat().map(e=>e.id);
 	const feet = [...paths.map(p => p[0]), ...(target.boss ? Array(n - paths.length).fill(target) : [])];
 	tell(c, FX.legs, k.x, k.y, n, ...feet.flatMap(e => [e.x, e.y]));
 	const spots = paths.map(p => p.map(e => ({ x: e.x, y: e.y }))), dmg = power * mul;
@@ -111,7 +112,7 @@ export function legs(c, src, api) {
 export function launch(c) {
 	const k = c.s.stormcallerPet, now = c.room.time;
 	if (!home(k) || k.n < LEAST) return;
-	Object.assign(k, { mode: MODE.hunt, from: k.n, second: false, travel: false, casts: 0, next: now + .12, idle: now + HUNT.idle, left: HUNT.stay, goal: null });
+	Object.assign(k, { mode: MODE.hunt, lamp: c.lamp, from: k.n, second: false, travel: false, casts: 0, next: now + .12, idle: now + HUNT.idle, left: HUNT.stay, goal: null });
 	tell(c, FX.launch, k.x, k.y, k.n);
 	count(c.h, 'stormcallerPet');
 }
@@ -167,10 +168,11 @@ function hunt(c, k, dt, api) {
 		if (feet.length === cap) break;
 	}
 	const power = HUNT.power * Math.min(1, HUNT.bodies / feet.length) * (k.second ? .6 : 1);
+	if (!rank) tell(c, FX.strike, k.x, k.y, k.n, ...feet.flatMap(e => [e.x, e.y]));
 	const contacts = [], ids = [];
 	for (const e of feet) {
 		const { x, y } = e;
-		if (hurt(c, e, power, 'stormcallerPet') > 0) {
+		if (hurt(c, e, power, 'stormcallerPet') > 0 && rank) {
 			contacts.push(x, y);
 			ids.push(e.id);
 		}
@@ -179,7 +181,7 @@ function hunt(c, k, dt, api) {
 	if (contacts.length) {
 		tell(c, FX.strike, k.x, k.y, k.n, ...contacts);
 		// У старой вкладки все числа после силы — координаты ног. Метаданные идут отдельно.
-		if (rank) room.fx.push(['pathContact', h.pid, FX.strike, round(now * 1000), ids]);
+		room.fx.push(['pathContact', h.pid, FX.strike, round(now * 1000), ids]);
 	}
 	if (contacts.length && rank === 3 && k.casts < 3 && api.fire(c, k, 'path')) k.casts++;
 	if (contacts.length && rank >= 2 && !k.second) {
@@ -218,7 +220,7 @@ function turn(c, k) {
 export function step(c, dt, api) {
 	const { h, s, room } = c, k = s.stormcallerPet;
 	if (!k) return;
-	if (k.mode === MODE.hunt) return hunt(c, k, dt, api);
+	if (k.mode === MODE.hunt) return hunt(castLamp(c, k.lamp), k, dt, api);
 	const a = room.time * 1.1, to = { x: h.x + Math.cos(a) * 58, y: h.y + Math.sin(a) * 26 }, d = distance(k, to);
 	if (k.mode === MODE.back) {
 		const go = Math.min(d, BACK * dt);

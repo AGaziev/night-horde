@@ -7,18 +7,19 @@ import { effectSource } from './arsenal-effects.js';
 const dt = 1 / 30;
 
 // Цель за краем следующего удара появляется после добивания, пока горит запал.
-export function strikeBloater(path, charged, withLamp = false) {
+function strikeBloater(path, charged) {
 	const hero = { thunderclap: 'stormcaller', chainStorm: 'stormcaller', heavyHammer: 'smith', bellEcho: 'herald', belfry: 'herald' }[path];
 	const room = new Room('PATH', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	room.addPlayer(1, 'Первый', hero);
 	room.addPlayer(2, 'Второй', 'knight');
+	room.handle(1, { t: 'weapon-paths', enabled: true });
 	assert.ok(room.start());
 	const h = room.heroes.get(1), ally = room.heroes.get(2);
 	Object.assign(h, { x: 0, y: 0, iframes: 10, hp: 40 });
 	h.mods.critChance = 0;
 	h.smithy.paths = { [path]: 3 };
-	Object.assign(h.bossItems, { ids: ['lantern', 'debt', ...(withLamp ? ['lamp'] : [])], souls: 0,
-		flames: withLamp && charged ? 4 : 0, debts: [{ paid: 6, kills: 8, end: 4 }] });
+	Object.assign(h.bossItems, { ids: ['lantern', 'debt', ...(charged ? ['lamp'] : [])], souls: 0,
+		flames: charged ? 4 : 0, debts: [{ paid: 6, kills: 8, end: 4 }] });
 	const spawn = (kind, x, y, hp) => {
 		const e = room.spawnEnemy(kind, [h], 1, [x, y]);
 		e.hp = e.maxHp = hp;
@@ -47,15 +48,17 @@ export function strikeBloater(path, charged, withLamp = false) {
 		tickArsenal(room, dt);
 	};
 	const source = room.srcOf(h.startWeapon);
-	castArsenal(room, h, h.startWeapon, { t: 0 }, dt, charged && !withLamp ? 1.48 : 1,
-		charged && !withLamp ? { ...source, lampBoost: true } : source);
+	castArsenal(room, h, h.startWeapon, { t: 0 }, dt, 1, source);
+	const castArea = h.arsenalArea;
 	h.bossItems.flames = 0;
 	if (path === 'heavyHammer') {
 		const q = h.arsenalState.evo[0];
 		bloater = spawn('bloater', q.end.x, q.end.y + 145 * q.area, 1);
 	} else if (path === 'bellEcho') {
 		while (room.time < .39) step();
-		assert.ok(h.arsenalState.evo.waves.some(q => q.generation === 1));
+		const echo = h.arsenalState.evo.waves.find(q => q.generation === 1);
+		assert.ok(echo);
+		assert.ok(Math.abs(echo.radius - 68 * castArea) < 1e-9);
 		bloater = spawn('bloater', target.x - 40, 0, 1);
 	} else if (path === 'chainStorm') {
 		assert.ok(bloater.hp < bloater.maxHp);
@@ -86,7 +89,8 @@ for (const path of ['thunderclap', 'chainStorm', 'heavyHammer', 'bellEcho', 'bel
 		assert.equal(charged.boosted, true);
 		assert.equal(base.boosted, false);
 		assert.ok(Math.abs(charged.damage / base.damage - 1.48) < 1e-9);
-		assert.equal(base.hp, 46);
+		assert.deepEqual([base.souls, base.hp], [2, 46]);
+		assert.deepEqual([charged.souls, charged.hp], [1, 40]);
 	});
 }
 

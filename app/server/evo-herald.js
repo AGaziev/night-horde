@@ -74,7 +74,7 @@ function bellGroup(c, v, at, start, radius, damage, src, third) {
 		pulse(v, at, start, radius, MAIN, damage, src);
 		return;
 	}
-	const volley = { hits: rank === 3 ? new Map() : null, echoes: 0, flash: !!c.h.pathFlash || rank === 3,
+	const volley = { echoRadius: 68 * c.area, hits: rank === 3 ? new Map() : null, echoes: 0, flash: !!c.h.pathFlash || rank === 3,
 		thin: c.room.heroes.size >= 8 && v.thinEchoes };
 	c.h.pathFlash = false;
 	v.thinEchoes = !v.thinEchoes;
@@ -164,7 +164,7 @@ function echoFrom(c, v, q, e) {
 		q.forks = (q.forks ?? 0) + 1;
 	}
 	volley.echoes++;
-	const echo = pulse(v, e, c.room.time + .18, 68 * c.area, FORK, q.damage * .68, effectSource(q.src, 'bellEcho'));
+	const echo = pulse(v, e, c.room.time + .18, volley.echoRadius, FORK, q.damage * .68, effectSource(q.src, 'bellEcho'));
 	volley.replyAt ??= echo.start;
 	Object.assign(echo, {
 		volley, echoRank: q.echoRank, originId: e.id, generation: (q.generation ?? 0) + 1,
@@ -220,9 +220,9 @@ export function step(c, dt, old) {
 	v.last = position(h);
 	if (moved > .5 && moved <= LEAP) v.moved = now;
 	const rang = (n = 1) => street.rang(c, v, n);
-	const ringAt = at => {
-		const damage = c.power * 1.2, radius = reach(c, c.k.range);
-		bellGroup(c, v, at, now, radius, damage, c.src, false);
+	const ringAt = (at, cast = c) => {
+		const damage = cast.power * 1.2, radius = reach(cast, cast.k.range);
+		bellGroup(cast, v, at, now, radius, damage, cast.src, false);
 	};
 	if (b.heraldCall) call.step(c, v, rang, ringAt);
 	if (v.alarmBell && now >= v.alarmBell.next) {

@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v109');
+assert.equal(GAME_VERSION, 'v110');
 assert.equal(PROTO, 73); // Пути оружия в пробной комнате.
 
 // --- ids: only plain numbers are portal users ---

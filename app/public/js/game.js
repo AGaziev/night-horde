@@ -442,6 +442,7 @@ export class Game {
 		this.looks.clear();
 		this.authors.clear();
 		this.cancelDash();
+		this.heldDash = null;
 		this.resetMarks();
 		this.moveEpoch = 0;
 		this.dashConfirmedEpoch = 0;
@@ -653,6 +654,7 @@ export class Game {
 		if (this.ruleset === 'living') this.clearTelegraphs();
 		this.clearLordPoses();
 		this.cancelDash();
+		this.heldDash = null;
 		this.clearHordeCombat();
 		this.running = false;
 		this.liveAim = null;
@@ -748,14 +750,19 @@ export class Game {
 		return this.arsenal;
 	}
 
+	fastHide() {
+		const snap = this.latest(), hide = snap?.bossItems?.[this.me]?.hide;
+		return hide?.kind === 'fast' && hide.end > snap.tm;
+	}
+
 	dashCooldown() {
 		if (this.ruleset === HORDE_RULESET) return DASH.hordeCooldown;
-		return this.forgeLevels ? this.arsenalBuild().stats.dash : DASH.cooldown;
+		return this.forgeLevels ? this.arsenalBuild().stats.dash * (this.fastHide() ? .5 : 1) : DASH.cooldown;
 	}
 
 	speedMul() {
 		if (this.ruleset === 'living') return 1 + .07 * (this.living?.build?.speed ?? 0);
-		if (this.forgeLevels) return this.arsenalBuild().stats.speed / HEROES[this.meta(this.me).hero].speed;
+		if (this.forgeLevels) return this.arsenalBuild().stats.speed * (this.fastHide() ? 1.25 : 1) / HEROES[this.meta(this.me).hero].speed;
 		if (this.smithy) {
 			const fast = this.forgeItems ? this.smithy.speedBonus : this.smithy.gear.includes('path');
 			return fast ? SMITHY_GEAR.path.speed : 1;
@@ -1043,6 +1050,14 @@ export class Game {
 			snap.findWheelBirth = new Map(snap.findEvents.filter(ev => ev[0] === 'findTake' && ev[2][3] === 'wheel').map(ev => [ev[2][0], ev[1]]));
 			snap.fx = snap.fx.filter(ev => !snap.findEvents.includes(ev));
 		}
+		if (msg.hornContacts?.length) {
+			snap.hornContacts = new Map();
+			for (const change of msg.hornContacts) for (const id of change.slice(2)) {
+				const history = snap.hornContacts.get(id) ?? [];
+				history.push(change);
+				snap.hornContacts.set(id, history);
+			}
+		}
 		if (msg.landingPushes?.length) {
 			snap.landingPaths = new Map();
 			for (const jump of msg.landingPushes) {
@@ -1073,13 +1088,14 @@ export class Game {
 		}
 		if (snap.fx.some(ev => ev[0] === 'hit' && Number.isFinite(ev[6]))) {
 			snap.bossHits = snap.fx.filter(ev => ev[0] === 'hit' && Number.isFinite(ev[6]));
+			snap.bossTouches = snap.bossHits.filter(hit => ['lantern','horns','pipes','face','duo-chain'].includes(hit[7]));
 			snap.fx = snap.fx.filter(ev => !(ev[0] === 'hit' && Number.isFinite(ev[6])));
 		}
 		// Привязываем подтверждённые удары к самому взрыву до того, как очередь чисел их погасит.
 		if (snap.bossFields?.some(f => f.id === 'ward')) snap.bossFields = snap.bossFields.map(field => {
 			if (field.id !== 'ward') return field;
 			const contacts = last?.bossFields?.find(f => f.key === field.key && f.start === field.start)?.contacts
-				?? snap.bossHits?.filter(hit => hit[5] === field.pid && hit[6] === field.start);
+				?? snap.bossHits?.filter(hit => hit[5] === field.pid && hit[6] === field.start && (hit[7] ?? 'ward') === 'ward');
 			return contacts?.length ? { ...field, contacts } : field;
 		});
 		// Ключ чинит и знакомый выстрел: пакет с остановкой мог потеряться. После остановки
@@ -1444,7 +1460,7 @@ export class Game {
 		const rev = down ? mine[P.rev] || 0 : 0, lifting = this.beingRevived;
 		this.beingRevived = down && (rev > this.revivePrev || (this.beingRevived && rev === this.revivePrev && rev > 0));
 		this.revivePrev = rev;
-		if (!down) { this.spectate = null; this.spectateBack = null; }
+		if (!down || snap.bossItems?.[this.me]?.spirit) { this.spectate = null; this.spectateBack = null; }
 		else if (this.beingRevived) {
 			if (!lifting) this.spectateBack = this.spectate;
 			if (this.spectate !== null) this.cameraGlide++;
@@ -1460,7 +1476,7 @@ export class Game {
 	}
 
 	canSpectate() {
-		return this.running && !this.isDirector() && !this.beingRevived && this.myRow()?.[P.st] === 1 && this.spectateTargets.length > 0;
+		return this.running && !this.isDirector() && !this.beingRevived && !this.latest()?.bossItems?.[this.me]?.spirit && this.myRow()?.[P.st] === 1 && this.spectateTargets.length > 0;
 	}
 
 	// Cycles the watched ally; the first step from the own body picks the first (or last) living ally.
@@ -1481,7 +1497,7 @@ export class Game {
 	// The point the camera follows: the watched ally, otherwise the own hero.
 	cameraAnchor(out) {
 		if (this.spectate !== null && this.running && this.playerPos(this.spectate, out)) return out;
-		return this.local;
+		return this.latest()?.bossItems?.[this.me]?.spirit ?? this.local;
 	}
 
 	// #151: the active item and its cooldown left (s), from the message `rel` and the snapshot clock.
@@ -1521,8 +1537,22 @@ export class Game {
 		const x = len ? v.x / len : this.local.fx, y = len ? v.y / len : this.local.fy;
 		this.dashWaiting = performance.now() + 1500;
 		this.pendingDash = ++this.dashRequest;
-		this.net.send({ t: 'dash', x, y, run: this.mobilityRun, request: this.pendingDash, expiresAt: Date.now() + this.serverOffset + 1500 });
+		const held = input.dashSource != null && this.forgeLevels;
+		if (held) this.heldDash = { run: this.mobilityRun, request: this.pendingDash };
+		this.net.send({ t: 'dash', ...(held ? { checkHold: true } : {}), x, y, run: this.mobilityRun, request: this.pendingDash, expiresAt: Date.now() + this.serverOffset + 1500 });
 		return true;
+	}
+
+	confirmDashHold(msg) {
+		const held = this.heldDash;
+		if (this.running && held && held.run === msg.run && held.request === msg.request) {
+			this.net.send({t:'dash-hold', ...held});
+		}
+	}
+
+	releaseDash() {
+		if (this.heldDash) this.net.send({ t: 'dash-release', ...this.heldDash });
+		this.heldDash = null;
 	}
 
 	cancelDash() {
@@ -1670,6 +1700,12 @@ export class Game {
 				this.local.y = Math.max(-100000, Math.min(100000, this.local.y));
 				this.clampLocal();
 			} else if (row) {
+				const spirit = this.latest()?.bossItems?.[this.me]?.spirit;
+				if (spirit && (this.posTimer -= dt) <= 0) {
+					const { x, y } = input.vector();
+					this.net.send({ t:'spirit', run:this.mobilityRun, start:spirit.start, x, y });
+					this.posTimer = 1 / POS_HZ;
+				}
 				this.local.x = +row[P.x];
 				this.local.y = +row[P.y];
 			}
@@ -2354,7 +2390,7 @@ export class Game {
 				if (list.length >= 48) list.shift();
 				let start = this.fxTm ?? snap.tm;
 				if (snap?.pathTimes?.has(ev)) start = snap.pathTimes.get(ev);
-				else if (ev[2] === 1 && Number.isFinite(ev[6])) start = ev[6] / 1000;
+				else if (ev[2] === 1 && ev.length === 7 && Number.isFinite(ev[6])) start = ev[6] / 1000;
 				else if (ev[2] === 4 && ev[6] === 1 && Number.isFinite(ev[7])) start = ev[7] / 1000;
 				else if (datedAnvilHit(ev)) start = ev[7] / 1000;
 				else if ((ev[2] === 30 || ev[2] === 32) && this.players.get(pid)?.hero === 'smith') {
@@ -3031,7 +3067,7 @@ function prepareStormBreak(previous, snap, drops, players) {
 			for (const id of ev[4]) keep(id);
 			continue;
 		}
-		if (ev?.[0] === 'forgefx' && ev[2] === 1 && Number.isFinite(ev[6])) keep(ev[5]);
+		if (ev?.[0] === 'forgefx' && ev[2] === 1 && ev.length === 7 && Number.isFinite(ev[6])) keep(ev[5]);
 		if (ev?.[0] !== 'forgefx' || ev[2] !== 74) continue;
 		const hold = previous.pMap.get(ev[1])?.[P.arsenal]?.[9]?.[1];
 		if (!hold) continue;

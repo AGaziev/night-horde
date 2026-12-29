@@ -69,7 +69,7 @@ function thunder(c, centers, damage, src) {
 	}
 }
 
-export function chainStrike(c, src, routes) {
+export function chainStrike(c, src, routes, held = false) {
 	const { h, room } = c, rank = h.smithy.paths.chainStorm;
 	const { forkedStorm = 0, thunderclap = 0 } = h.smithy.paths;
 	const gold = !!h.pathFlash || forkedStorm === 3 || c.kind === 'path';
@@ -103,12 +103,13 @@ export function chainStrike(c, src, routes) {
 		}
 	}
 	if (centers.length) {
-		if (!c.held) thunder(c, centers, damage, src);
+		if (!held) thunder(c, centers, damage, src);
 		else if (room.time >= (c.s.holdThunderAt ?? 0)) {
 			c.s.holdThunderAt = room.time + .8;
 			thunder(c, [struck.at(-1)], damage, src);
 		}
 	}
+	if (h.bossItems?.ids.includes('pipes')) c.chain = struck.map(({ e }) => e.id);
 	if (!struck.length) return;
 	h.pathFlash = false;
 	if (rank === 3) later(c, CHAIN_STORM.delay, () => {

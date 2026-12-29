@@ -1,7 +1,7 @@
 // #751 «Громовая стрела» and «Бог троицу любит». The bolt leaves a thunder stone in the ground a little off her way.
 // She brushes it on the run, and by the time the pursuit is there the sky strikes the same place again.
 import { distance, point, round } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { segmentDistance2 } from '../public/shared/mobility.js';
 import { crowd, FX, hurt, noise, open, tell } from './evo-stormcaller-kit.js';
 import { feed, FEED, MODE } from './evo-stormcaller-cloud.js';
@@ -24,6 +24,7 @@ function heading(v, run) {
 
 function light(c, v, g, run, remote) {
 	const { h } = c;
+	g.lamp = c.lamp;
 	g.lit = c.room.time + ARROW.fuse;
 	if (g.step === 1) {
 		for (const other of v.list) if (other !== g && other.step === 1) other.gone = true;
@@ -68,7 +69,7 @@ export function step(c, old, run, api) {
 		if (g.lit) {
 			if (now < g.lit) continue;
 			g.gone = true;
-			strike(c, g, api);
+			strike(castLamp(c, g.lamp), g, api);
 		} else if (now >= g.until) g.gone = true;
 		else if (g === touched) light(c, v, g, run, false);
 		else if (!touched && k?.mode === MODE.hunt && distance(k, g) < ARROW.cloud) light(c, v, g, run, true);

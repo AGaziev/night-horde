@@ -1874,8 +1874,9 @@ export class UI {
 		this.set('hud-down-text', 'text', '');
 	}
 
-	updateDownText(reviving) {
-		const text = reviving ? 'Вас поднимают…' : 'Вы повержены — ждите, пока союзник поднимет вас';
+	updateDownText(reviving, spiritSeconds = 0) {
+		this.set('hud-spirit-time', 'text', spiritSeconds ? spiritSeconds + ' с' : '');
+		const text = spiritSeconds ? 'Беги к своим!' : reviving ? 'Вас поднимают…' : 'Вы повержены — ждите, пока союзник поднимет вас';
 		const down = this.hordeDown;
 		// Expose the status for a frame before inserting the cause. Only the instruction changes on a lift.
 		if (!down?.line) {
@@ -1998,7 +1999,8 @@ export class UI {
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
-			this.updateDownText(game.beingRevived);
+			const spirit = row[P.st] === 1 && snap.bossItems?.[game.me]?.spirit;
+			this.updateDownText(game.beingRevived, spirit ? Math.min(12, Math.max(1, Math.ceil(spirit.start + 12 - snap.tm))) : 0);
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
 			this.set('spectate-self', 'hidden', !watch || game.spectate === null);

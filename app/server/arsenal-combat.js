@@ -4,8 +4,9 @@ import { ENEMIES, FORGE_BOSS_DAMAGE, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../
 import { GUARD, specs, HAMMER_REACH } from '../public/shared/arsenal.js';
 import { castCdMul, fullChase } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
-import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
+import { castLamp, count, effectSource, inheritOrigin, lampPower, later, tickBarbs, usable } from './arsenal-effects.js';
 
+import { recordBossAttack } from './boss-items.js';
 import { mountRow } from './evo-puppet.js';
 import * as ranger from './evo-ranger.js';
 import * as witch from './evo-witch.js';
@@ -79,9 +80,11 @@ function build(room, h, source, scale = 1) {
 	}
 	const k = s.k,
 		n = room.heroes.size - 1;
-	const factor = h.mods.dmgMul * scale * lane[n];
+	const lamp = lampPower(h);
+	const factor = h.mods.dmgMul * scale * lane[n] * lamp;
 	const src = {
 		...source,
+		...(lamp > 1 ? { lampBoost: true } : {}),
 		smithy: {
 			// Four-player waves can bury ranged attacks under the mob count.
 			// Keep the extra clear off both boss budgets.
@@ -90,18 +93,23 @@ function build(room, h, source, scale = 1) {
 			lord: (lord[n] / lane[n]) * (n === 0 && id === 'aura' ? 1.25 : 1),
 		},
 	};
-	const area = k.area * h.mods.areaMul,
+	const area = k.area * h.mods.areaMul * lamp,
 		power = k.harm * factor;
+	if (h.bossItems?.ids?.includes('lamp')) {
+		src.emberPower = power;
+		src.emberArea = area;
+	}
 	if (!src.echo) {
+		h.arsenalLamp = lamp;
 		h.arsenalPower = power;
 		h.arsenalArea = area;
 	}
-	return { room, h, id, s, b, k, src, area, power, base: k.power * factor };
+	return { room, h, id, s, b, lamp, k: lamp === 1 ? k : { ...k, range:k.range * lamp }, src, area, power, base: k.power * factor };
 }
 const passive = (room, h) => build(room, h, room.srcOf(h.startWeapon));
 export function nativeItemStrike(room, h) {
 	const { power, src } = passive(room, h);
-	return { power, src: { raw: true, weapon: 'ward', tags: [], bossItem: true, smithy: src.smithy } };
+	return { power, src: inheritOrigin({ raw: true, weapon: 'ward', tags: [], bossItem: true, smithy: src.smithy }, src) };
 }
 const side = (a, p, e) => (p.x - a.x) * (e.y - a.y) - (p.y - a.y) * (e.x - a.x);
 const along = (a, p, e) =>
@@ -147,8 +155,8 @@ function lineStrike(c, from, to, r, dmg) {
 	count(c.h, 'special');
 }
 
-function strand(at, h, until = Infinity) {
-	return { ...position(at), from: position(h), old: position(h), until, hit: new Set(), armed: false };
+function strand(at, h, lamp, until = Infinity) {
+	return { ...position(at), from: position(h), old: position(h), lamp, until, hit: new Set(), armed: false };
 }
 
 function fromImpact(c, e) {
@@ -157,7 +165,7 @@ function fromImpact(c, e) {
 	weapons[h.hero]?.impact?.(c, e, api);
 	if (kind === 'main') {
 		if (b.cord && distance(at, h) >= 10) {
-			s.lines.push(strand(at, h, room.time + c.k.coil));
+			s.lines.push(strand(at, h, c.lamp, room.time + c.k.coil));
 			if (s.lines.length > b.cord) s.lines.shift();
 			twang(room, at.x, at.y, 0);
 		}
@@ -235,7 +243,7 @@ function missile(c, start, dir, mul, primary) {
 	if (id === 'knives' && b.special && c.kind === 'main') {
 		const lodge = q => {
 			if (s.needles.length >= 24) s.needles.shift();
-			s.needles.push({ ...position(q), from: start, a: dir, until: room.time + 3 });
+			s.needles.push({ ...position(q), from: start, lamp: c.lamp, a: dir, until: room.time + 3 });
 		};
 		shot.onEnd = lodge;
 		shot.onHit = lodge;
@@ -259,6 +267,7 @@ function storm(c, src) {
 		prev = position(next);
 		next = room.nearestFrom(prev, visited, 116 * area);
 	}
+	if (c.h.bossItems?.ids.includes('pipes')) c.chain = visited.map(e => e.id);
 	afterStorm(c, prev);
 }
 
@@ -386,7 +395,10 @@ function fire(model, from, kind, mul = 1) {
 			later(c, 0.09, () => fire(c, at, 'flag', 0.45 + (b.flag - 1) * 0.18));
 		}
 	}
-	if (weapons[h.hero]?.fire?.(c, src, api)) return true;
+	if (weapons[h.hero]?.fire?.(c, src, api)) {
+		if (kind === 'main') recordBossAttack(c);
+		return true;
+	}
 	switch (id) {
 		case 'spear':
 			if (b.teeth) {
@@ -413,6 +425,7 @@ function fire(model, from, kind, mul = 1) {
 			break;
 		}
 	}
+	if (kind === 'main') recordBossAttack(c);
 	return true;
 }
 
@@ -420,6 +433,14 @@ function fire(model, from, kind, mul = 1) {
 function whirlSides(c, target) {
 	const cast = { ...c, p: position(c.h), target, a: angle(c.h, target), kind: 'whirlSides', range: c.k.range, mul: 1 };
 	smith.fire(cast, sourceFor(cast), api);
+}
+
+// Тень воспроизводит обычное движение оружия из сохранённой точки.
+// Урон помечен источником предмета, у такого удара нет обратного вызова попадания.
+export function replayMelee(room, h, attack, src) {
+	const model = passive(room,h);
+	const c = { ...model, ...attack, room, h, b:{ teeth:attack.teeth }, kind:'face', mul:.35, src };
+	return weapons[h.hero].fire(c,src,{ ...api, sourceFor:() => src });
 }
 
 function activeFlag(c) {
@@ -456,6 +477,7 @@ export function castArsenal(room, h, id, w, dt, scale, source) {
 }
 
 function cut(c, line, flag) {
+	c = castLamp(c, line.lamp);
 	const { room, h, b, area, power, s } = c;
 	const before = line.old;
 	const armedNow = !line.armed && (flag || Math.abs(side(line, line.from, h)) / Math.max(1, distance(line, line.from)) >= 22);
@@ -508,7 +530,7 @@ function release(c) {
 }
 
 function plant(c) {
-	c.s.flag = strand(c.h, c.h);
+	c.s.flag = strand(c.h, c.h, c.lamp);
 	c.s.placed = true;
 	ring(c, c.h, 32, 1);
 	if (c.b.two) twang(c.room, c.h.x, c.h.y, 0);
@@ -574,10 +596,11 @@ export function tickArsenal(room, dt) {
 				if (q.until <= room.time) return false;
 				const lateral = Math.abs((h.x - q.from.x) * Math.sin(q.a) - (h.y - q.from.y) * Math.cos(q.a));
 				if (lateral < 46) return true;
-				const target = room.nearestFrom(q, [], c.k.range);
+				const cast = castLamp(c, q.lamp);
+				const target = room.nearestFrom(q, [], cast.k.range);
 				if (!target) return true;
 				const dir = angle(q, target);
-				missile({ ...c, p: q, a: dir, range: c.k.range, kind: 'needle', target }, q, dir, 0.64, false);
+				missile({ ...cast, p: q, a: dir, range: cast.k.range, kind: 'needle', target }, q, dir, 0.64, false);
 				count(h, 'needle');
 				return false;
 			});
