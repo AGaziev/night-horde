@@ -384,3 +384,31 @@ for (const [hero, card, period] of [
 	advance(5);
 	assert.equal(h.arsenalStats[card], 2);
 });
+
+test('Заряд предмета подсвечивает стрелки после ключа и дельты независимо от приёма', () => {
+	const { room, h } = arena('witch', ['sabbath']);
+	h.bossItems.ids.push('smoke', 'debt');
+	const game = client('witch', []).game;
+	const encoder = new SnapshotEncoder({ e:6, g:4, z:4, tr:6, it:4 }), decoder = new SnapshotDecoder();
+	const sample = () => {
+		const p = encoder.encode(room.snapshot());
+		game.onSnapshot(decoder.decode(JSON.parse(JSON.stringify(p.isKey ? p.key() : p.delta))));
+		return signals(game, game.latest().at);
+	};
+	const press = request => room.handle(h.pid, { t:'dash', x:1, y:0, run:room.runLog.id, request, expiresAt:Date.now()+1000 });
+	h.dashMoveReadyAt = 30;
+	assert.equal(sample().charged, true);
+	press(1);
+	assert.equal(h.bossItems.ready.smoke, 22);
+	h.dash = null; room.time = 10.4;
+	press(2);
+	const borrowed = sample();
+	assert.equal(borrowed.charged, false);
+	assert.deepEqual(game.latest().mob[0].slice(5), [30, 10.4]);
+	assert.equal(game.dashSyncAt, 10.4 + .15);
+	h.dash = null; room.time = 13;
+	assert.equal(sample().charged, false);
+	room.time = 22;
+	assert.equal(sample().charged, true);
+	assert.equal(h.dashMoveReadyAt, 30);
+});

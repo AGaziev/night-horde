@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #9: joining a running co-op run by code or invitation. The latecomer drafts its catch-up levels on a separate
 // screen while the shared clock goes on, then appears next to an ally; no second entry, no rewards for the run.
 // node server/late-join-test.js
@@ -26,7 +27,7 @@ function setup({ levels = [8, 12], time = 300, mode = 'night' } = {}) {
 	hub.handle(2, { t: 'join', code: room.code, hero: 'witch' });
 	room.start();
 	room.enemies.length = 0;
-	room.events.next = Infinity;
+	disableEvents(room);
 	room.spawn = () => {};
 	room.time = time;
 	[...room.heroes.values()].forEach((h, i) => { h.level = levels[i] ?? 1; });
@@ -299,7 +300,7 @@ try {
 		const room = hub.players.get(1).room;
 		room.start();
 		room.enemies.length = 0;
-		room.events.next = Infinity;
+		disableEvents(room);
 		room.spawn = () => {};
 		room.time = 200;
 		room.heroes.get(1).level = 6;

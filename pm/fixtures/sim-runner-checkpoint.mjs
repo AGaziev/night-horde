@@ -1,4 +1,5 @@
 // Test-only checkpoint: use the real altar offer, inventory mutation, freeze and Room.finish paths.
+import { disableEvents } from '../../app/server/test-support/events.js';
 const { Room } = await import(process.env.APP + '/server/game.js');
 const originalStart = Room.prototype.start;
 Room.prototype.start = function (...args) {
@@ -7,7 +8,8 @@ Room.prototype.start = function (...args) {
 	this.enemies.length = 0;
 	this.spawn = () => {};
 	this.bossAt = []; this.peaks = [];
-	this.events.next = this.nextEliteT = this.nextInvasionT = Infinity;
+	disableEvents(this);
+	this.nextEliteT = this.nextInvasionT = Infinity;
 	const h = this.heroes.get(1);
 	h.iframes = 1e9;
 	if (process.env.SIM_CHECKPOINT === 'stuck' || process.env.SIM_CHECKPOINT === 'pause') {

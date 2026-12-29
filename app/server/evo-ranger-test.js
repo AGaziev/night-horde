@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
@@ -121,7 +122,8 @@ function fight(ids, { ally = false, waves = false, at = 10, hp = 5e4 } = {}) {
 	if (ally) room.addPlayer(2, 'B', 'witch');
 	assert(room.start());
 	room.time = at;
-	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	disableEvents(room);
+	room.nextEliteT = room.nextInvasionT = Infinity;
 	room.bossAt = [];
 	if (!waves) { room.spawn = () => {}; room.peaks = []; }
 	room.enemies.length = 0;

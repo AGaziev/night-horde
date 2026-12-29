@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #133 × #134: the two host settings are independent. For every pair (open × lateJoin) check who enters the lobby
 // and who enters the running game: a stranger, an invited employee and a member reconnecting.
 // node server/room-settings-combination-test.js
@@ -25,7 +26,7 @@ function setup(open, lateJoin, running) {
 	if (running) {
 		room.start();
 		room.enemies.length = 0;
-		room.events.next = Infinity;
+		disableEvents(room);
 		room.spawn = () => {};
 		room.time = 60;
 		for (const h of room.heroes.values()) h.level = 10;

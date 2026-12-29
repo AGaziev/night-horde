@@ -61,6 +61,7 @@ export const sandboxOf = Room => class Sandbox extends Room {
 		this.bossAt = [];
 		this.finPlan = null;
 		this.routes = null;
+		this.eventSlots = null;
 		this.events.next = this.nextEliteT = this.nextInvasionT = Infinity;
 		this.pending = [];
 		this.groupAt = FIRST;

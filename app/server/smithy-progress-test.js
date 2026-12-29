@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Hub, Room } from './game.js';
@@ -18,7 +19,8 @@ function party(heroes = ['knight'], mode = 'lunch', smithy = true) {
 	const last = (pid = 1) => inbox.findLast(m => m.pid === pid && m.t === 'smithy');
 	// Test the real clock, offer and reward paths without random kills or boss interference.
 	r.spawn = () => {};
-	r.events.next = r.nextEliteT = r.nextInvasionT = Infinity;
+	disableEvents(r);
+	r.nextEliteT = r.nextInvasionT = Infinity;
 	r.peaks = [];
 	r.bossAt = [];
 	const at = time => { r.time = time - dt; r.tick(dt); };

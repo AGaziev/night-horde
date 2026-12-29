@@ -26,7 +26,7 @@ function run(r, sec) {
 	}
 }
 
-assert.equal(PROTO, 72); // Личная тройка путей оружия.
+assert.equal(PROTO, 73); // Пути оружия в пробной комнате.
 
 // --- 1. a gem out of reach waits GEM_COOL.after s hot, then cools once and crawls at GEM_COOL.speed ---
 {

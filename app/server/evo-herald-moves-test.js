@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #759. «Перекличка», «Набат», «Улица» and their developments, one by one and together.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +20,8 @@ function scene(items, { size = 1, still = true, mode = 'lunch' } = {}) {
 	room.spawn = () => {};
 	room.peaks = [];
 	room.bossAt = [];
-	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	disableEvents(room);
+	room.nextEliteT = room.nextInvasionT = Infinity;
 	const h = room.heroes.get(1), ally = room.heroes.get(2);
 	h.x = h.y = 0;
 	h.maxHp = h.hp = 1e6;

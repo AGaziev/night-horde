@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #231 wave 1: «Громовые вешки», «Ночной ловчий», «Ледяная крепость», «Огненный рывок». node server/duo-wave1-test.js
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
@@ -18,7 +19,7 @@ function room(players = 1) {
 	r.nextEliteT = r.nextInvasionT = Infinity;
 	r.peaks = [];
 	r.bossAt = [];
-	r.events.next = Infinity;
+	disableEvents(r);
 	for (const h of r.heroes.values()) {
 		h.hp = h.maxHp = 1e9;
 		h.weapons = new Map();

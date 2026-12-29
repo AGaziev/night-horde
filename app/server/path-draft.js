@@ -86,7 +86,7 @@ export function initPaths(room, h) {
 		hand: null, evolution: null, turn: 0, events: 0, bonusGrowth: 0, after: 0, blocked: false, revision: 0,
 		healed: 0, away: [], owed: [], learned: h.arsenal };
 	if (h.lateJoin) {
-		// В текущей ветке отдельный полёт ещё не доставлен. Догоняем пропущенные эволюции.
+		// Догоняем пропущенные эволюции до первого сообщения готовности к полёту.
 		while (evolutionTimes[d.turn] * room.smithyClock.scale < room.time) {
 			const key = moves(h)[0];
 			if (key) learn(h, key);
@@ -131,7 +131,7 @@ export function syncPaths(room, h) {
 			if (d.queue[0] === 0) {
 				d.queue.shift();
 				growthFlash(room, h);
-			} else if (d.turn < evolutionTimes.length || !auto(room, h)) break;
+			} else if ((h.momentIndex ?? d.turn) < evolutionTimes.length || !auto(room, h)) break;
 		}
 		next = d.hand;
 	}

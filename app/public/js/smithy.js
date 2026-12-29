@@ -1,6 +1,6 @@
 // #670. A pending item is only a recommendation. Under the older #662 rules
 // the server has already equipped the checked option and allows a replacement.
-import { PATH_LEVELS, pathCard, weaponPaths } from '/shared/weapon-paths.js';
+import { PATH_LEVELS, pathCard, trialPathHeroes, weaponPaths } from '/shared/weapon-paths.js';
 import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from '/shared/forge-items.js';
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
@@ -32,6 +32,7 @@ const BONUSES = {
 // #692. A hand with an evolution opens closed: keys meant for the previous card land on the cover. Milliseconds.
 // A live burst of picks lasts up to 3.2 s with under 0.5 s between the keys, so silence opens the hand, not a limit.
 export const COVER = { open: 900, quiet: 600, step: 50 };
+const PATIENCE = 3000; // ms without an answer before the hand opens again
 const LEARN = 6; // seconds the line about a new evolution stays above the hand
 const evolves = choice => choice.options.some(id => common[id]?.[1] >= 6);
 const healing = (build, hp) => (build.items ? ' · +' : ' · Кольчуга +') + hp + ' ОЗ';
@@ -201,7 +202,7 @@ const ranked = (name, n) => n > 1 ? name + ' ×' + n : name;
 function vitalRules() {
 	const B = VITALS.bandage;
 	return [
-		el('p', '', 'В каждой пятой тройке может появиться одна карта «Стойкости». Если там эволюция, «Стойкость» придёт следом. Возьмёте её, и оружие на этом уровне не усилится.'),
+		el('p', '', 'В каждой пятой тройке может появиться одна карта «Стойкости». Возьмёте её, и оружие на этом уровне не усилится.'),
 		el('p', '', 'Карта открывает линию целиком, оба ранга сразу. За забег можно взять ' + VITALS.lines + ' линии, вторая закроет остальные. Если отказаться от карты или сменить тройку, эта линия пропустит следующий показ.'),
 		el('p', '', '«Перевязка» не занимает линию. Она может прийти с ' + B.from + '-й тройки, если здоровья меньше половины. Лечит дважды, взять её можно один раз. Клавиша T её не вызывает. Если отказаться, она пропустит ' + B.pause + ' тройки.'),
 	];
@@ -226,7 +227,7 @@ function levelBook(hero) {
 		el('span', '', 'Одно оружие на весь забег. Каждый новый уровень даёт личный выбор.'));
 	const lines = [header,
 		...(styles[hero] ? [el('p', '', styles[hero].attack)] : []),
-		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3, даже лёжа. Тройка с эволюцией открывается через секунду, чтобы её не взяли случайно. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
+		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3, даже лёжа. В Обеде эволюции приходят в 1:00, 3:00, 5:00 и 7:00. Ночью — в 1:30, 4:30, 7:30 и 10:30. В воздухе у вас десять секунд на выбор приёма. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
 		el('p', '', 'В одиночку R ставит бой на паузу для чтения. В отряде бой продолжается. Нажмите «Сборка» под здоровьем, чтобы посмотреть предметы.'),
 		el('p', '', 'Можно взять два приёма из трёх и две находки из тройки «Петарда, Иней, Репей». Повтор улучшает уже взятый предмет.'),
 		el('p', '', 'Многие карты приносят напарника: ещё одно свойство, которого у вас нет. Оно написано на карте после плюса. Если напарник уже есть, карта даёт сразу два своих ранга. Связка с одним рангом усиливает свою основу, личная переделка приносит «Заточку». Самая первая карта и эволюции приходят одни. Ниже описан первый ранг каждой карты.'),
@@ -411,6 +412,7 @@ export class SmithyUI {
 	}
 
 	lobby(smithy, hero, forgeItems = false, forgeLevels = false, paths = false) {
+		paths = paths && trialPathHeroes.includes(hero);
 		const book = $('smithy-book'), classic = $('classic-book');
 		if (smithy && classic.contains(document.activeElement)) {
 			$('camp-book-dialog').querySelector('form[method="dialog"] button').focus({ preventScroll: true });
@@ -453,6 +455,7 @@ export class SmithyUI {
 	}
 
 	stop() {
+		this.evolution?.reset();
 		this.pending = this.optionId = this.vital = null;
 		this.uncover();
 		this.updatePauseButton(false);
@@ -485,9 +488,12 @@ export class SmithyUI {
 		const prev = this.game.smithy;
 		if (!prev || Array.isArray(msg.items) !== !!this.game.forgeItems) return;
 		if (!!msg.levels !== !!this.game.forgeLevels) return;
+		if ((msg.flightRevision ?? 0) < (prev.flightRevision ?? 0)) return;
 		if (!Number.isFinite(msg.tm) || msg.tm < prev.tm || msg.stage < prev.stage) return;
-		// During a reading pause several hands can have identical timestamps.
-		if (msg.levels && (msg.level < prev.level || msg.rerolls > prev.rerolls || (msg.aidSpent ?? 0) < (prev.aidSpent ?? 0))) return;
+		// During a reading pause several hands can have identical timestamps. Rerolls say nothing about the order:
+		// a reward may add one.
+		if (msg.rev <= prev.rev) return;
+		if (msg.levels && (msg.level < prev.level || (msg.aidSpent ?? 0) < (prev.aidSpent ?? 0))) return;
 		// Item stages advance on settlement, legacy stages advance on offer.
 		// The initial item hand and the previous idle status both have stage zero.
 		if (!msg.items && msg.stage === prev.stage && !prev.choice && msg.choice) return;
@@ -495,7 +501,7 @@ export class SmithyUI {
 		if (!msg.paths && msg.items && msg.stage === prev.stage && prev.choice && !msg.choice) return;
 		this.game.smithy = msg;
 		if (this.pending?.id !== msg.choice?.id) this.pending = null;
-		const headKey = msg.paths ? 'paths/' + msg.picks.join('/') : msg.levels ? msg.stage + '/' + (msg.aid ?? 0) : msg.items
+		const headKey = msg.paths ? 'paths/' + msg.picks.join('/') : msg.levels ? msg.stage + '/' + msg.items.length + '/' + (msg.aid ?? 0) : msg.items
 			? [msg.stage, ...msg.items, msg.level, msg.next, msg.nextLevel, !!msg.choice].join('/')
 			: [msg.stage, ...msg.pair, msg.technique, msg.temper, msg.mastery, ...msg.gear, Math.ceil(msg.next)].join('/');
 		if (headKey !== this.headKey) {
@@ -673,6 +679,12 @@ export class SmithyUI {
 			if (burst) meter.textContent = BONUSES.burst + ' · ' + burst + ' с' + (this.heal ? healing(build, this.heal) : '');
 			else this.heal = 0;
 		}
+		this.evolution?.sync(build, now);
+		if (build.flight) {
+			this.panel.hidden = true;
+			this.pending = null;
+			return;
+		}
 		if (!c || (!build.levels && now >= c.until)) {
 			if (!this.panel.hidden) {
 				if (build.items && c) $('smithy-live').textContent = 'Время истекло. Ждём ответ…';
@@ -747,7 +759,7 @@ export class SmithyUI {
 			const button = el('button', 'smithy-action smithy-option');
 			button.type = 'button';
 			button.setAttribute('aria-keyshortcuts', String(i + 1));
-			const illustrated = ['stormcaller', 'smith', 'herald'].includes(this.hero);
+			const illustrated = trialPathHeroes.includes(this.hero);
 			const art = illustrated ? el('span', 'path-card-art') : weaponIcon(step.path, HEROES[this.hero].weapon);
 			if (illustrated) {
 				const row = weaponPaths[this.hero].findIndex(p => p.id === step.path);
@@ -787,7 +799,7 @@ export class SmithyUI {
 	act(action, id = this.optionId) {
 		const build = this.game.smithy, c = build?.choice;
 		if (!this.net.connected || !c || id !== c.id || this.pending || this.panel.hidden) return false;
-		if (build.levels ? action === -1 && build.rerolls <= 0 : this.now() >= c.until) return false;
+		if (build.levels ? action === -1 && (build.paths || build.rerolls <= 0) : this.now() >= c.until) return false;
 		if (action === 'read') {
 			if (build.paths || !this.game.solo() || this.game.menuPause) return false;
 			this.pending = { t: 'smithy-open', id, v: !this.game.smithyOpen };
@@ -796,7 +808,16 @@ export class SmithyUI {
 			if (this.covered()) return true;
 			this.pending = { t: 'smithy', id, i: action };
 		}
-		this.net.send(this.pending);
+		// A frozen solo run sends no snapshots, so the wait has its own timer. Asking again is safe:
+		// to a hand it has already changed the server only answers with the current state.
+		const asked = this.pending;
+		clearTimeout(this.patience);
+		this.patience = setTimeout(() => {
+			if (this.pending !== asked) return;
+			this.pending = null;
+			this.sync();
+		}, PATIENCE);
+		this.net.send(asked);
 		this.sync();
 		return true;
 	}

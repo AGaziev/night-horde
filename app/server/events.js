@@ -78,35 +78,37 @@ export class Events {
 		return [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
 	}
 
-	begin(i, alive) {
+	begin(i, alive, slot = null) {
 		const room = this.room, D = this.catalog[i], t = room.time;
 		const ev = { i, id: D.id, at: t, end: t + 30, phase: 0, x: 0, y: 0, r: 0, a: 0, b: 0, log: { id: D.id, name: D.name, at: r1(t), end: null, res: null } };
 		this.cur = ev;
+		if (slot) ev.scheduled = ev.log.scheduled = true;
 		this.last = i;
 		switch (D.id) {
 			case 'star': {
 				const h = alive[Math.floor(Math.random() * alive.length)];
 				const a = Math.random() * Math.PI * 2, d = 40 + Math.random() * 90;
-				[ev.x, ev.y, ev.r] = [h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, STAR.r];
-				ev.end = t + STAR.warn;
-				room.fx.push(['warn', Math.round(ev.x), Math.round(ev.y), ev.r, round3(STAR.warn)]);
+				[ev.x, ev.y] = slot?.point ?? [h.x + Math.cos(a) * d, h.y + Math.sin(a) * d];
+				ev.r = STAR.r;
+				const warn = slot ? 3 : STAR.warn;
+				ev.end = t + warn;
+				room.fx.push(['warn', Math.round(ev.x), Math.round(ev.y), ev.r, round3(warn)]);
 				break;
 			}
 			case 'gold': {
 				const h = alive[Math.floor(Math.random() * alive.length)];
 				const a = Math.random() * Math.PI * 2;
 				const e = room.spawnEnemy('goldshade', alive, enemyHpScale(room.nt, room.heroes.size));
-				e.x = h.x + Math.cos(a) * GOLD.dist;
-				e.y = h.y + Math.sin(a) * GOLD.dist;
+				[e.x, e.y] = slot?.point ?? [h.x + Math.cos(a) * GOLD.dist, h.y + Math.sin(a) * GOLD.dist];
 				ev.shade = e;
 				ev.end = t + ENEMIES.goldshade.life;
 				[ev.x, ev.y] = [e.x, e.y];
 				break;
 			}
 			case 'fog':
-				[ev.x, ev.y] = this.center(alive);
+				[ev.x, ev.y] = slot?.point ?? this.center(alive);
 				ev.r = FOG.r;
-				ev.end = t + FOG.dur;
+				ev.end = t + (slot ? 25 : FOG.dur);
 				ev.log.kills = 0;
 				break;
 			case 'altar':
@@ -133,7 +135,7 @@ export class Events {
 				break;
 			}
 		}
-		room.fx.push(['evt', i, ev.b]);
+		room.fx.push(slot ? ['slotStart', D.id, +slot.quiet] : ['evt', i, ev.b]);
 	}
 
 	finish(res) {
@@ -160,7 +162,9 @@ export class Events {
 				let near = Infinity;
 				for (const h of alive) near = Math.min(near, dist2(h.x, h.y, e.x, e.y));
 				const G = ENEMIES.goldshade;
-				if (t >= ev.end || (t - ev.at >= G.grace && near > G.escape ** 2)) {
+				// В полёте эволюции у отряда может временно не быть наземной цели.
+				const outOfReach = (!ev.scheduled || alive.length > 0) && near > G.escape ** 2;
+				if (t >= ev.end || (t - ev.at >= G.grace && outOfReach)) {
 					e.dead = true;
 					room.fx.push(['blink', Math.round(e.x), Math.round(e.y)]);
 					this.finish(0);
@@ -235,7 +239,8 @@ export class Events {
 		ev.item = room.dropItem('star', ev.x, ev.y);
 		ev.end = room.time + 40;
 		ev.r = 24;
-		Object.assign(ev.log, { hit, hurt });
+		ev.log.hit = (ev.log.hit ?? 0) + hit;
+		ev.log.hurt = (ev.log.hurt ?? 0) + hurt;
 	}
 
 	deal(h, D) {
@@ -294,7 +299,8 @@ export class Events {
 		if (!ev) return;
 		if (ev.id === 'gold' && e === ev.shade && h) {
 			e.caught = true;
-			this.room.dropItem('chest', e.x, e.y);
+			const chest = this.room.dropItem('chest', e.x, e.y);
+			if (chest && ev.scheduled) chest.slotReward = true;
 		}
 		if (ev.id === 'fog' && this.inFog(e)) ev.log.kills++;
 	}

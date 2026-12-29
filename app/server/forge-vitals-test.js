@@ -380,10 +380,11 @@ test('#677 the answer heals or stores by the health of that moment, the reserve 
 	wound.hold('bandage');
 	const { id } = wound.h.smithyChoice;
 	wound.take('bandage');
+	assert.deepEqual([wound.last().reward, wound.last().heal, wound.last().aid], ['pick', heal, 1]);
 	wound.pick(1, wound.h, id);
 	wound.pick(1, wound.h, id);
 	assert.deepEqual([wound.h.hp, wound.h.vitals.aid, wound.h.arsenal.bandage], [61, 1, 1]);
-	assert.deepEqual([wound.last().reward, wound.last().heal, wound.last().aid], ['pick', heal, 1]);
+	assert.deepEqual([wound.last().reward, wound.last().heal, wound.last().aid], [null, undefined, 1]);
 
 	// The hand opened at low health, the hero recovered before answering.
 	const { r, h, level, deck, take, last, messages } = party();

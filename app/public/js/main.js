@@ -24,6 +24,7 @@ import { setupCamp } from './camp.js';
 import { loadCampArt } from './camp-art.js';
 import { setupTips } from './camp-tips.js';
 import { sprites, campAssets, campHeroes } from './sprites.js';
+import { followSpriteGroups } from './sprite-preload.js';
 import { SHEETS } from '/shared/ogranka.js';
 import { HATS, hatOwned, sanitizeHat, signNotice, allHatsStats } from '/shared/hats.js';
 import { setupChat } from './chat.js';
@@ -35,6 +36,8 @@ import { setupEvolutionReels } from './evolution-reels.js';
 import { setupSandbox } from './sandbox.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
+import { bossPicker, bossSheets, drawBossGear, drawBossFields } from './boss-items.js';
+import { EvolutionPanel } from './evolution-moment.js';
 import { SmithyUI } from './smithy.js';
 import { SMITHY_CURSED_WIN } from '/shared/smithy.js';
 import { VISUAL_KEY, loadVisual, saveVisual, syncVisual } from './visual.js';
@@ -57,6 +60,7 @@ sprites.loadMany(skins, Object.keys(skins)).then(missing => {
 });
 
 const net = new Net();
+followSpriteGroups(net, sprites);
 const ui = new UI();
 const runHistory = setupRunHistory();
 const feedback = setupFeedback(() => net.sid);
@@ -73,10 +77,21 @@ $('camp-menu')?.addEventListener('click', () => chat.close());
 const game = new Game(net);
 const canvas = $('game');
 const renderer = new Renderer(canvas);
+renderer.bossGear = drawBossGear;
+renderer.bossFields = drawBossFields;
+const bossPick = bossPicker(net, game);
+sprites.loadMany(bossSheets, Object.keys(bossSheets)).then(missing => {
+	if (missing.length) sprites.retry(bossSheets, 0, missing);
+});
+for (const event of ['start', 'over', 'lobby']) net.on(event, () => bossPick.show(null));
+net.on('status', msg => { if (!msg.connected) bossPick.show(null); });
+net.on('boss-hand', msg => { if (game.running) bossPick.show(msg.hand); });
 const input = new Input(canvas, $('joystick'));
 const sound = new Sound();
 game.sound = sound;
 ui.smithy = new SmithyUI({ game, net, sound });
+ui.smithy.evolution = new EvolutionPanel(document, msg => net.send(msg));
+input.onEvolution = event => !chat.isOpen() && !game.menuPause && ui.smithy.evolution.key(event);
 const chatBubbles = new ChatBubbles({ game, onEvent: (kind, pid) => sound.chat(kind, game, pid) });
 input.onDash = () => game.requestDash(input);
 // #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
@@ -579,7 +594,11 @@ net.on('start', (msg) => {
 	goGame();
 	shop.setSmithy(!!game.smithy, game.forgeItems);
 	ui.smithy.start();
-	input.onSmithy = sandbox.active ? action => !chat.isOpen() && sandbox.key(action) : game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
+	if (game.forgeLevels && !sandbox.active) {
+		ui.smithy.evolution.prepare(game.meta(game.me).hero);
+		net.send({ t: 'evolution-ready' });
+	}
+	input.onSmithy = sandbox.active ? action => !chat.isOpen() && sandbox.key(action) : game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && (game.bossHand ? bossPick.pick(action) : ui.smithy.act(action)) : null;
 	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
 	ui.hud.classList.toggle('horde', horde);
 	ui.hud.classList.toggle('director', game.isDirector());
@@ -590,7 +609,7 @@ net.on('start', (msg) => {
 	// #232: one line on the hero's verb at the start of a run (heroes only).
 	const hero = game.meta(state.me)?.hero;
 	const verb = msg.ruleset !== 'living' && !game.isDirector() ? HERO_VERBS[hero] : null;
-	if (verb && !sandbox.active && !sameRun) ui.toast(heroVerbLine(hero, game.smithy, game.forgeLevels), 'info');
+	if (verb && !sandbox.active && !sameRun) ui.toast(heroVerbLine(hero, game.smithy, game.forgeLevels), 'hint');
 });
 
 net.on('smithy', msg => {
@@ -602,6 +621,7 @@ net.on('pause', (msg) => {
 	game.setPause(msg.on, msg.menu, msg.smithy);
 	ui.syncMidnight(game);
 	ui.showPause(game.menuPause);
+	bossPick.menu();
 	if (game.smithy) ui.smithy.pause();
 	input.setEnabled(!game.menuPause);
 	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
@@ -1128,7 +1148,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 				ui.toast(game.smithy?.paths ? 'Кристаллы усиливают отряд. На отмеченных уровнях выберите путь оружия или ступень приёма клавишами 1–3.' : game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3. Многие карты приносят ещё одно свойство, оно написано после плюса' :
 					game.forgeItems ? 'Кристаллы приближают выбор предмета. Через 8 с они сами тянутся к вам' : game.smithy
 					? 'Кристаллы ускоряют ковку. Через 8 секунд они сами тянутся к вам'
-					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'info');
+					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'hint');
 			}
 			break;
 		}
@@ -1210,11 +1230,17 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 		case 'lorddie':
 			ui.banner('Владыка повержен!', 'banner-gold');
 			break;
+		case 'slotStart':
+			if (!arg3) {
+				ui.banner(arg, 'banner-gold');
+				if (arg2) ui.toast(arg2, 'info');
+			}
+			break;
 		case 'routeStart':
 			ui.toast(arg.action+' за '+arg.duration+' с. Награда каждому — '+arg.reward,'info');
 			break;
 		case 'routeEnd':
-			ui.toast(routeMessage(arg,arg2),'info');
+			ui.toast(game.smithy?.paths && arg.pathReward && arg2 ? arg.name + ' · маршрут пройден' : routeMessage(arg,arg2),'info');
 			break;
 		case 'evt': {
 			// Wave 4 event: banner with the name, the hint as a toast (the streak goal and the altar deal filled in).
@@ -1635,6 +1661,7 @@ function updateGameHud() {
 	ui.updateHud(game);
 }
 
+let firstControlFrame = true;
 function frame(now) {
 	const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
 	last = now;
@@ -1646,14 +1673,20 @@ function frame(now) {
 		speech.update();
 		renderer.draw(game, dt, chatBubbles, updateGameHud);
 		if (ui.screen === 'game') {
+			if (firstControlFrame && (game.isDirector() || game.myRow()) && game.latest() && !game.frozen && !game.awaitingSnapshot && !(game.offer && game.solo())) {
+				firstControlFrame = false;
+				requestAnimationFrame(() => sprites.afterFirstFrame());
+			}
 			if (game.ruleset === 'living') live.update(game.latest());
 			announceRescue();
 			teamMarks.update();
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
-			const disabled = !game.isAlive() || game.frozen || !!game.dashWaiting || !!game.dashTravel || left > 0;
-			const label = left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
-			const accessible = left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
+			const airborne = !!game.smithy?.flight;
+			const debt = !airborne && left > 0 && game.canBorrowDash();
+			const disabled = airborne || !game.isAlive() || game.frozen || !!game.dashWaiting || !!game.dashTravel || (left > 0 && !debt);
+			const label = debt ? 'Рывок в долг' : left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
+			const accessible = airborne ? 'Рывок доступен после приземления' : debt ? 'Рывок за 6% здоровья' : left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
 			if (dash.disabled !== disabled) dash.disabled = disabled;
 			if (dash.textContent !== label) dash.textContent = label;
 			if (dash.getAttribute('aria-label') !== accessible) dash.setAttribute('aria-label', accessible);

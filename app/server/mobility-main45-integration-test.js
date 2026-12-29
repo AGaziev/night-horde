@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from './game.js';
@@ -6,7 +7,7 @@ const permutations = values => values.length ? values.flatMap((v,i)=>permutation
 function scene(ids=[1,2,3],order=[0,1,2]) {
  const r=new Room('MAIN45',()=>{});
  for(const pid of ids)r.addPlayer(pid,'P'+pid,'witch');
- r.start();r.time=1;r.spawn=()=>{};r.events.next=Infinity;r.breakAround=()=>{};
+ r.start();r.time=1;r.spawn=()=>{};disableEvents(r);r.breakAround=()=>{};
  const h=ids.map(pid=>r.heroes.get(pid));
  for(const p of h){Object.assign(p,{x:0,y:0,hp:100,maxHp:100,iframes:0,ward:0});p.weapons.clear();p.verb.off=true;}
  r.heroes=new Map(order.map(i=>[ids[i],h[i]]));return{r,a:h[0],b:h[1],d:h[2]};

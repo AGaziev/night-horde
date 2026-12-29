@@ -4,7 +4,7 @@
 // need no network, and a sheet that failed to load is requested again a few times.
 import { FALLBACK_SPRITES } from './fallback-sprites.js';
 
-const optional = id => id.startsWith('blade_') || id.startsWith('hat_');
+const optional = id => id.startsWith('hat_') || id.startsWith('evolution_');
 const BASE = '/sprites/';
 // #125: pauses before the repeated requests of a missing manifest or sheet; after the last one the silhouette stays.
 export const RETRY_MS = [1500, 4000, 9000];
@@ -119,7 +119,7 @@ function opaqueBox(img, cw, ch, n, first = 0) {
 }
 
 export class Sprites {
-	constructor() {
+	constructor(preload = campAssets?.preload) {
 		this.map = new Map();
 		this.tints = new Map();
 		this.ready = false;
@@ -127,31 +127,77 @@ export class Sprites {
 		this.heroListeners = new Set();
 		this.portraits = new Map();
 		this.fallback = new Map();
+		this.partial = new Map();
+		this.groups = new Map();
+		this.wanted = new Set();
+		this.deferred = new Set();
+		this.remaining = preload?.remaining ?? 0;
+		this.costs = preload?.costs ?? {};
 	}
 
-	async load() {
+	load() {
 		this.loadFallback();
-		let manifest = null;
+		return this.loading ??= this.loadManifest(0);
+	}
+
+	async loadManifest(attempt) {
+		let manifest;
 		try {
 			const res = await fetch(BASE + 'manifest.json');
 			if (res.ok) manifest = await res.json();
-		} catch {
-			// No manifest: retried below, the silhouettes cover the enemies meanwhile.
-		}
-		if (!manifest) return this.retry(null, 0);
-		// A slow sign must not hold back the heroes, including portraits already shown on the results.
-		const missing = await this.loadMany(manifest, this.baseSheets(manifest, 0));
+		} catch { /* Пока манифест недоступен, остаются встроенные силуэты. */ }
+		if (!manifest) return this.later(attempt, () => this.loadManifest(attempt + 1));
+
+		this.manifest = manifest;
+		const base = this.loadMany(manifest, this.baseSheets(manifest));
+		for (const group of this.wanted) this.startGroup(group);
+		this.wanted.clear();
+		const missing = await base;
 		this.settle();
 		if (missing.length) this.retry(manifest, 0, missing);
 	}
 
-	baseSheets(manifest, attempt) {
-		// Older manifests still contain the retired shoulder strips and picker icons.
-		const ids = Object.keys(manifest).filter(id => !id.startsWith('cos_') && !campAssets?.heroes[id]);
-		for (const id of ids.filter(optional)) {
-			this.loadOne(id, manifest[id]).catch(() => this.retry(manifest, attempt, [id]));
+	baseSheets(manifest) {
+		const base = [];
+		for (const [id, sheet] of Object.entries(manifest)) {
+			if (id.startsWith('cos_') || campAssets?.heroes[id]) continue;
+			if (sheet.load) {
+				if (!this.groups.has(sheet.load)) this.groups.set(sheet.load, []);
+				this.groups.get(sheet.load).push(id);
+			} else if (optional(id)) {
+				this.loadOne(id, sheet).catch(() => this.retry(manifest, 0, [id]));
+			} else base.push(id);
 		}
-		return ids.filter(id => !optional(id));
+		return base;
+	}
+
+	// Сигнал может прийти раньше манифеста. Каждая группа стартует один раз за жизнь вкладки.
+	warm(group) {
+		if (this.manifest) this.startGroup(group);
+		else this.wanted.add(group);
+	}
+
+	startGroup(group) {
+		const ids = this.groups.get(group);
+		if (!ids) return;
+		if (this.remaining !== Infinity) {
+			const cost = this.costs[group] ?? Infinity;
+			if (cost > this.remaining) {
+				this.deferred.add(group);
+				return;
+			}
+			this.remaining -= cost;
+		}
+		this.groups.delete(group);
+		this.loadMany(this.manifest, ids).then(missing => {
+			if (missing.length) this.retry(this.manifest, 0, missing);
+		});
+	}
+
+	afterFirstFrame() {
+		this.remaining = Infinity;
+		for (const group of this.deferred) this.startGroup(group);
+		this.deferred.clear();
 	}
 
 	// Loads the listed sheets; returns the ids that failed.
@@ -166,27 +212,24 @@ export class Sprites {
 		if (this.ready) for (const f of this.waiters.splice(0)) f();
 	}
 
-	// #125: a partial or failed atlas is requested again after RETRY_MS; offline, the next try waits for `online`.
 	retry(manifest, attempt, ids) {
-		if (attempt >= RETRY_MS.length) return;
-		const again = async () => {
-			if (globalThis.navigator?.onLine === false && typeof addEventListener === 'function') {
-				addEventListener('online', again, { once: true });
-				return;
-			}
-			if (!manifest) {
-				try {
-					const res = await fetch(BASE + 'manifest.json');
-					if (res.ok) manifest = await res.json();
-				} catch {
-					// Still no manifest.
-				}
-				if (!manifest) return this.retry(null, attempt + 1);
-				ids = this.baseSheets(manifest, attempt + 1);
-			}
+		if (attempt >= RETRY_MS.length) {
+			for (const id of ids) this.partial.delete(id);
+			return;
+		}
+		this.later(attempt, async () => {
 			const missing = await this.loadMany(manifest, ids);
 			this.settle();
 			if (missing.length) this.retry(manifest, attempt + 1, missing);
+		});
+	}
+
+	later(attempt, fn) {
+		if (attempt >= RETRY_MS.length) return;
+		const again = () => {
+			if (globalThis.navigator?.onLine === false && typeof addEventListener === 'function') {
+				addEventListener('online', again, { once: true });
+			} else return fn();
 		};
 		const t = setTimeout(again, RETRY_MS[attempt]);
 		t?.unref?.();
@@ -205,7 +248,18 @@ export class Sprites {
 	}
 
 	async loadOne(id, m) {
-		this.map.set(id, await this.decode(id, m, BASE + m.file, m.mask ? BASE + m.mask : null));
+		// Если отказала только маска, повтор использует уже полученный рисунок (и наоборот).
+		let read = loadImage;
+		if (m.mask) {
+			const pair = this.partial.get(id) ?? new Map();
+			this.partial.set(id, pair);
+			read = src => {
+				if (!pair.has(src)) pair.set(src, loadImage(src).catch(err => { pair.delete(src); throw err; }));
+				return pair.get(src);
+			};
+		}
+		this.map.set(id, await this.decode(id, m, BASE + m.file, m.mask ? BASE + m.mask : null, read));
+		this.partial.delete(id);
 		// A late sign (including a retry) appears on existing figures without invalidating the hero cache.
 		if (id.startsWith('hat_') && !campAssets?.images[m.file]) globalThis.document?.documentElement?.style.setProperty('--' + id, `url("${BASE + m.file}")`);
 		if ((this.ready || campAssets) && m.mask && !this.refresh && this.heroListeners.size) {
@@ -216,13 +270,13 @@ export class Sprites {
 		}
 	}
 
-	async decode(id, m, src, maskSrc = null) {
-		const [raw, mask] = await Promise.all([loadImage(src), maskSrc ? loadImage(maskSrc) : null]);
+	async decode(id, m, src, maskSrc = null, read = loadImage) {
+		const [raw, mask] = await Promise.all([read(src), maskSrc ? read(maskSrc) : null]);
 		const [cw, ch] = m.cell;
 		const frames = Math.max(1, m.frames | 0);
 		// Silhouettes are drawn with clean cell edges; only atlas sheets carry slicing slivers.
 		// #181: pre-checked clear margins, radial strips never face left. Avoid a 26 MiB mirror pair.
-		const radial = id.startsWith('blade_') || id.startsWith('evo_smith_ring') || id === 'item_smoke' || id === 'item_horn' || id === 'salt_ring' || id === 'ember_ground';
+		const radial = id.startsWith('evolution_') || id.startsWith('bi_fx_') || id.startsWith('blade_') || id.startsWith('evo_smith_ring') || id === 'item_smoke' || id === 'item_horn' || id === 'salt_ring' || id === 'ember_ground';
 		const clean = !radial && frames > 1 && cw >= 64 && src.startsWith(BASE) ? cleanEdges(raw, cw, ch, frames) : raw;
 		// У одиночной позы с маской весь рисунок помещается в единственном кадре.
 		const poses = mask ? Math.max(1, frames - 1) : frames;
@@ -275,10 +329,12 @@ export class Sprites {
 		const ox = ctx2d(out);
 		ox.drawImage(s.img, 0, 0);
 		ox.drawImage(layer, 0, 0);
-		t = { ...s, img: out, flip: mirror(out, s.cw, s.ch, s.frames) };
+		// Анфас один для обоих направлений. Восемь цветов не требуют восьми зеркальных копий.
+		const front = id === 'evolution_heroes';
+		t = { ...s, img: out, flip: front ? out : mirror(out, s.cw, s.ch, s.frames) };
 		this.tints.set(key, t);
-		bitmap(t.img).then((b) => { t.img = b; });
-		bitmap(t.flip).then((b) => { t.flip = b; });
+		bitmap(out).then((b) => { t.img = b; if (front) t.flip = b; });
+		if (!front) bitmap(t.flip).then((b) => { t.flip = b; });
 		return t;
 	}
 

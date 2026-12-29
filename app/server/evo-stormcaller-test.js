@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #751: the hunting cloud, the lightning that burns on and the thunder stone, all through a real room.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,7 +28,8 @@ function arena(cards = [], { ally = null, waves = false, at = 10 } = {}) {
 	if (ally) room.addPlayer(2, 'B', ally);
 	assert(room.start());
 	if (!waves) room.spawn = () => {};
-	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	disableEvents(room);
+	room.nextEliteT = room.nextInvasionT = Infinity;
 	room.peaks = [];
 	room.bossAt = [];
 	room.addXp = () => {};

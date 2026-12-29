@@ -1,4 +1,5 @@
 // Каталог ступеней. У приёма ключ совпадает с картой взятой эволюции.
+export const trialPathHeroes = ['stormcaller', 'smith', 'herald'];
 export const PATH_LEVELS = [2, 4, 7, 10, 14, 18, 21, 26, 30, 33];
 export const CHAIN_STORM = { targets: [3, 5, 7, 7], jump: 116, repeat: .7, delay: .26 };
 const weapon = (id, name, ...steps) => ({ id, name, steps, move: false });

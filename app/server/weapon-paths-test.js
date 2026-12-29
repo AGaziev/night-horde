@@ -196,3 +196,104 @@ test('Все десять уровней до первой эволюции ос
 	assert.equal(h.pathDraft.owed.length, 0);
 	assert.equal(h.smithy.stage + h.pathDraft.queue.length, 10);
 });
+
+for (const count of [1, 2]) test('Один такт для полёта, предмета и пути · героев ' + count, () => {
+	const { r, h, level, messages } = start(true, count);
+	const dt = 1 / 30;
+	r.handle(h.pid, { t: 'evolution-ready' });
+	r.time = 60;
+	if (count === 1) {
+		r.handle(h.pid, { t: 'pause', v: true });
+		r.step(dt);
+		assert.equal(r.time, 60);
+		assert.equal(h.flight, undefined);
+		assert.equal(h.smithyChoice, null);
+		r.handle(h.pid, { t: 'pause', v: false });
+	}
+	level();
+	const old = h.smithyChoice.id;
+	const boss = r.spawnBoss('ram', [...r.heroes.values()], 0);
+	r.killEnemy(boss, h);
+	r.step(dt);
+	assert.ok(h.flight);
+	assert.equal(h.smithyChoice, null);
+	assert.ok(!h.bossItems.hand);
+	assert.equal(r.frozen, false);
+	const flight = { t: 'evolution-pick', id: h.flight.id, i: 0 };
+	r.handle(h.pid, { t: 'smithy', id: old, i: 0 });
+	assert.equal(messages.at(-1).flight.id, flight.id);
+	r.handle(h.pid, flight);
+	r.handle(h.pid, flight);
+	assert.equal(h.smithy.items.length, 1);
+	for (let i = 0; i < 33; i++) {
+		r.step(dt);
+		assert.equal(h.smithyChoice, null);
+	}
+	const hand = h.bossItems.hand;
+	assert.ok(hand);
+	if (count === 1) {
+		r.handle(h.pid, { t: 'pause', v: true });
+		const before = [r.time, hand.left];
+		r.step(dt);
+		assert.deepEqual([r.time, hand.left], before);
+		r.handle(h.pid, { t: 'pause', v: false });
+	}
+	const item = { t: 'boss-pick', id: hand.id, i: 0 };
+	r.handle(h.pid, item);
+	r.handle(h.pid, item);
+	assert.deepEqual(h.bossItems.ids, [hand.options[0]]);
+	for (let i = 0; i < 30; i++) { r.step(dt); assert.equal(h.smithyChoice, null); }
+	r.step(dt);
+	const path = h.smithyChoice;
+	assert.equal(path.kind, 'path');
+	assert.equal(path.level, 2);
+	assert.notEqual(path.id, old);
+	r.handle(h.pid, { t: 'smithy', id: old, i: 0 });
+	assert.equal(messages.at(-1).choice.id, path.id);
+	const answer = { t: 'smithy', id: path.id, i: 0 };
+	r.handle(h.pid, answer);
+	const rev = messages.at(-1).rev;
+	r.handle(h.pid, answer);
+	assert.ok(messages.at(-1).rev > rev);
+	assert.equal(messages.at(-1).choice, null);
+	assert.equal(h.smithy.stage, 1);
+	assert.equal(h.pathDraft.queue.length, 0);
+	assert.equal(r.frozen, false);
+});
+
+test('Смешанный отряд получает награду маршрута по своей Кузне', () => {
+	const r = new Room('PATH', () => {}, flags);
+	r.addPlayer(1, 'Кузнец', 'smith');
+	r.addPlayer(2, 'Рыцарь', 'knight');
+	r.handle(1, { t: 'weapon-paths', enabled: true });
+	assert.ok(r.start());
+	const [smith, knight] = r.heroes.values();
+	r.eventSlots.start('wisp', [smith, knight]);
+	r.eventSlots.finishRoute(true);
+	assert.equal(smith.smithyChoice.level, 0);
+	assert.equal(knight.xp, .4 * r.xpNeed(knight));
+	r.addXp(knight, r.xpNeed(knight));
+	assert.deepEqual(knight.smithyChoice.options, ['cord', 'spring', 'flag']);
+	assert.equal(knight.rerolls, 3);
+	assert.equal(knight.pathDraft, undefined);
+	const before = [smith.xp, knight.xp];
+	r.eventSlots.start('seals', [smith, knight]);
+	r.eventSlots.finishRoute(true);
+	assert.equal(smith.xp, before[0] + .4 * r.xpNeed(smith));
+	assert.equal(knight.xp, before[1] + .4 * r.xpNeed(knight));
+	assert.equal(smith.rerolls, 0);
+	assert.equal(knight.rerolls, 4);
+});
+
+test('Вкладки 70–72 возвращаются в обычную Кузню, пробная комната требует 73', async () => {
+	const { clientProto } = await import('./snapshot-codec.js');
+	for (const enabled of [false, true]) {
+		const { r } = start(enabled);
+		try {
+			for (const version of [70, 71, 72]) {
+				clientProto.set(1, version);
+				assert.equal(r.canResumeEvents(1, version), !enabled);
+			}
+		} finally { clientProto.delete(1); }
+	}
+});

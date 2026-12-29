@@ -1,4 +1,6 @@
 import { pathCard } from '../public/shared/weapon-paths.js';
+import { BOSS_ITEMS } from '../public/shared/boss-items.js';
+import { SHORT_ROUTES, SLOT_HUNTS } from '../public/shared/event-slots.js';
 import { CARDS, arsenal } from '../public/shared/living.js';
 import { ROUTES } from '../public/shared/living-routes.js';
 import { WANDERERS, HUNTS } from '../public/shared/living-encounters.js';
@@ -67,6 +69,12 @@ const SRC_NAMES = {
 const SPECIAL_IDS = Object.keys(SPECIALS);
 const hunts = Object.fromEntries(HUNTS.map(hunt => [hunt.id, hunt]));
 const routes = Object.fromEntries(Object.values(ROUTES).map(d=>[d.id,{name:d.name,done:['Время вышло','Каждому '+d.reward]}]));
+const slotEvents = {
+	...Object.fromEntries(SLOT_HUNTS.map(h => [h.id, h])),
+	...Object.fromEntries(Object.values(SHORT_ROUTES).map(r => [r.id, {name: r.name, done: ['Время вышло', 'Каждому ' + r.reward]}])),
+	star: {name: 'Звездопад', done: ['Осколки остались на земле', 'Отряд собрал осколки']},
+};
+const eventDefinition = e => (e.scheduled ? slotEvents[e.id] : null) ?? EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
 const PASSIVE_OR_WEAPON = (id) => weaponDef(id)?.name ?? PASSIVES[id]?.name ?? id;
 export const srcName = (id) => SRC_NAMES[id] ?? (id.startsWith('r_') && REACTIONS[id.slice(2)] ? `Реакция «${REACTIONS[id.slice(2)].name}»` : null) ?? weaponDef(id)?.name ?? id;
 const livingSources = new Map(Object.entries(arsenal).map(([hero, [name]]) => [HEROES[hero].weapon, name]));
@@ -243,7 +251,7 @@ export class RunLog {
 	sample(room) {
 		const heroes = [...room.heroes.values()];
 		const dealt = heroes.reduce((s, h) => s + h.dmg, 0);
-		const alive = heroes.filter((h) => h.st === 0).length;
+		const alive = heroes.filter((h) => h.st !== 1).length;
 		this.minutes.push({
 			m: this.minutes.length + 1, enemies: room.enemies.length, hpMul: r1(enemyHpScale(room.nt ?? room.time, room.heroes.size)),
 			dmgMul: Math.round(enemyDmgScale(room.nt ?? room.time, room.heroes.size) * 100) / 100, alive, lvl: heroes.map((h) => h.level),
@@ -607,6 +615,7 @@ export class RunLog {
 				hpByMin: p.hpMin, dpsByMin: p.dps, netByMin: p.netMin ?? [], net: netTotal(p.netMin ?? [], p.net), deaths: p.deaths, drops: p.drops ?? [],
 				...(Object.keys(p.dashNo ?? {}).length ? { dashRefused: { ...p.dashNo } } : {}), declinedNewWeapon: p.declinedW, declinedNewWeaponLonely: p.declinedLonely,
 				...(h.smithy ? { smithyRewards: h.smithyRewards, smithyKills: h.smithyKills } : {}),
+				...(h.bossItems?.log.length ? { bossItems: h.bossItems.log } : {}),
 				...(h.vitals ? { vitals: { shown: { ...h.vitals.shown }, bandage: h.vitals.healed } } : {}), // #677 offered against taken
 				build: {
 					...(h.smithy ? { smithy: smithyBuild(h.smithy) } : {}),
@@ -664,6 +673,7 @@ export class RunLog {
 			reactions: { ...(room.reactN ?? {}) },
 			// У прерванного тумана end и res остаются null.
 			events: activeEvent?.id === 'fog' ? [...this.events, { ...activeEvent.log }] : this.events,
+			...(room.mapFinds ? { finds: room.mapFinds.journal() } : {}),
 			fogXp: Math.round(this.fogXp),
 			// #156 «Хвост кометы»: xp collected from hot gems, from cooled ones, and left (swallowed by the Lord or on the ground).
 			xp: { hot: Math.round(room.xpHot ?? 0), cool: Math.round(room.xpCool ?? 0),
@@ -732,6 +742,7 @@ function netTotal(rows, pending) {
 }
 
 function eventOutcome(log, event, def) {
+	if (event.scheduled && SHORT_ROUTES[event.id] && event.res === 1 && log.team.some(t => t.build?.smithy?.paths)) return 'Маршрут пройден';
 	if (event.id === 'fog' && event.res === null) return 'Забег закончился во время тумана';
 	if (log.team[0]?.build?.smithy && event.id === 'cursed' && event.res === 1) return log.team[0].build.smithy.paths ? 'Испытание сундука пройдено' : SMITHY_CURSED_WIN;
 	return def?.done?.[event.res];
@@ -771,6 +782,7 @@ function resultsCard(log, heroes, telemetry) {
 			pid: t.pid ?? i + 1, name: t.name, hero: t.hero, heroName: t.heroName ?? HEROES[t.hero]?.name ?? t.hero,
 			level: t.level, kills: t.kills, dmg: t.dmg, maxHp: t.maxHp, verb: t.verb?.line ?? null, // #232
 			...(t.build?.smithy ? { smithy: t.build.smithy } : {}),
+			...(t.bossItems ? { bossItems: t.bossItems.map(([, id]) => [BOSS_ITEMS[id].cell, BOSS_ITEMS[id].name]) } : {}),
 			weapons: (t.dmgBy ?? []).slice(0, 8).map((d) => [d.name, d.dmg, d.pct]),
 			// #151: items carried at the end (taken ones, a spent totem too) with the active item's uses: [icon, name, uses].
 			items: (t.build?.relics ?? []).map((id) => [RELICS[id]?.icon ?? '', RELICS[id]?.name ?? id, t.uses?.[id] ?? 0]),
@@ -780,7 +792,7 @@ function resultsCard(log, heroes, telemetry) {
 			// Downs by enemies (a dropped connection is counted apart), when they fell and when allies lifted them.
 			downs: downsAt.length, downsAt,
 			lifted: liftedAt.length, liftedAt, drops: t.drops?.length ?? 0,
-			state: h ? (h.offline ? 'offline' : h.st === 0 ? 'alive' : 'down') : null, minHp: t.minHp,
+			state: h ? (h.offline ? 'offline' : h.st === 1 ? 'down' : 'alive') : null, minHp: t.minHp,
 			bestHit: hit[0] > 0 ? [Math.round(hit[0]), sourceTitle(hit[1] ?? 'other', log.ruleset === 'living'), r1(hit[2])] : null,
 			streak: h && h.bestStreak[0] > 0 ? [h.bestStreak[0], r1(h.bestStreak[1])] : null,
 			fused: [...(t.evos ?? []).map(([at, id]) => [at, weaponDef(id)?.name ?? id, 'evo']), ...(t.duos ?? []).map(([at, id]) => [at, weaponDef(id)?.name ?? id, 'duo'])].sort((a, b) => a[0] - b[0]),
@@ -802,7 +814,7 @@ function resultsCard(log, heroes, telemetry) {
 		fogXp: Math.round(log.fogXp ?? 0),
 		xp: log.xp ? [log.xp.hot, log.xp.cool, log.xp.left] : null,
 		events: (log.events ?? []).map((e) => {
-			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
+			const D = eventDefinition(e);
 			return [D?.name ?? e.id, e.at, eventOutcome(log, e, D) ?? '', (D?.done?.length ?? 0) < 2 ? null : e.res === 1];
 		}),
 	}, log);
@@ -874,7 +886,7 @@ export function summarize(log) {
 	}
 	if (log.events?.length) {
 		out.push('События: ' + log.events.map((e) => {
-			const D = EVENTS[EVENT_INDEX[e.id]] ?? hunts[e.id] ?? routes[e.id];
+			const D = eventDefinition(e);
 			const det = [
 				e.id === 'star' && e.hit !== undefined ? `задело врагов ${e.hit}, игроков ${e.hurt}` : '',
 				e.id === 'fog' ? `убито в тумане ${e.kills}` : '',

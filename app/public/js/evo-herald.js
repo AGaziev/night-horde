@@ -153,6 +153,17 @@ function swell(view, q) {
 	if (!f) return;
 	const { ctx, own, renderer } = view, d = 2 * f.r, sheet = renderer.sprites.get('evo_herald_swell');
 	const light = (own ? 1 : .55), hot = (1 - f.fade) ** 2;
+	if (!sheet) {
+		// Полноразмерный гребень лежит слева в каждой клетке базового кольца Кузнеца.
+		const ring = renderer.sprites.get('evo_smith_ring');
+		if (ring && d > 0) {
+			ctx.save();
+			ctx.globalAlpha *= light * (1 - f.fade);
+			ctx.drawImage(ring.img, (f.fade ? 2 : 0) * ring.cw, 0, ring.ch, ring.ch, f.x - f.r, f.y - f.r, d, d);
+			ctx.restore();
+		}
+		return;
+	}
 	frame(ctx, sheet, f.beat, f.x, f.y, d, d, light * hot);
 	// Гребень сжимается к той же внешней кромке, пока золото сменяется медью.
 	frame(ctx, sheet, 3, f.x, f.y, d, d, light * (1 - hot) * Math.max(1 / 48, 1 - f.fade));
