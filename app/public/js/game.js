@@ -2488,7 +2488,7 @@ export class Game {
 					const live = this.zaps.filter(z => z.born !== undefined && z.by === ev[5]);
 					const branch = live.some(z => z.born === born && z.pts[2] === ev[1] && z.pts[3] === ev[2]);
 					if (live.length >= 12) this.zaps.splice(this.zaps.indexOf(live[0]), 1);
-					this.zaps.push({ pts: ev.slice(1, 5), born, t, by: ev[5], branch, gold: !!(ev[8] & 1), repeat: !!(ev[8] & 2), thunder: ev[9] });
+					this.zaps.push({ pts: ev.slice(1, 5), born, t, by: ev[5], branch, focused: !!(ev[8] & 8), gold: !!(ev[8] & 1), repeat: !!(ev[8] & 2), thunder: ev[9] });
 					break;
 				}
 				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0, by: ev[5] });

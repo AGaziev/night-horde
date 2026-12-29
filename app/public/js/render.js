@@ -5413,7 +5413,7 @@ export class Renderer {
 			ctx.globalAlpha = (z.by === game.me ? 1 : .5) * (z.repeat ? .7 : 1);
 			ctx.translate(x, y);
 			ctx.rotate(Math.atan2(ty - y, tx - x));
-			const height = z.branch ? 17 : 42;
+			const height = z.focused ? 60 : z.branch ? 17 : 42;
 			if (sheet) {
 				ctx.imageSmoothingEnabled = false;
 				ctx.drawImage(sheet.img, (phase + (z.gold ? 3 : 0)) * sheet.cw, 0, sheet.cw, sheet.ch,
@@ -5426,7 +5426,7 @@ export class Renderer {
 				}
 			} else {
 				ctx.strokeStyle = z.gold ? ['#fffbde', '#fff28e', '#ffcf59'][phase] : ['#e4fbff', '#9deaff', '#67bfff'][phase];
-				ctx.lineWidth = (z.branch ? 3 : 7) - phase * .7;
+				ctx.lineWidth = (z.focused ? 10 : z.branch ? 3 : 7) - phase * .7;
 				ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(length * .45, -height * .2);
 				ctx.lineTo(length * .55, height * .2); ctx.lineTo(Math.max(3, length), 0); ctx.stroke();
 			}

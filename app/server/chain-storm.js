@@ -3,6 +3,8 @@ import { later } from './arsenal-effects.js';
 import { position, round } from './smithy-native.js';
 import { CHAIN_STORM } from '../public/shared/weapon-paths.js';
 
+const THUNDER_POWER = .74;
+
 export const chainTargets = rank => CHAIN_STORM.targets[rank];
 
 export const shapedStorm = paths => paths?.chainStorm || paths?.forkedStorm || paths?.thunderclap;
@@ -61,7 +63,7 @@ function thunder(c, centers, damage, src) {
 		for (const e of room.grid.query(at.x, at.y, radius + room.maxEnemyR, [])) {
 			const n = hits.get(e.id) ?? 0;
 			if (n >= 2 || e.dead || Math.hypot(at.x - e.x, at.y - e.y) > radius + e.r * .5) continue;
-			if (room.hurtEnemy(e, damage * .74, h, src, e.x - at.x, e.y - at.y) > 0) {
+			if (room.hurtEnemy(e, damage * THUNDER_POWER, h, src, e.x - at.x, e.y - at.y) > 0) {
 				hits.set(e.id, n + 1);
 				bodies.push(e.id);
 			}
@@ -69,11 +71,26 @@ function thunder(c, centers, damage, src) {
 	}
 }
 
+function focusedPower(c, routes, held, damage) {
+	const { forkedStorm, chainStorm, thunderclap = 0 } = c.h.smithy.paths;
+	if (!forkedStorm || routes.length !== 1 || routes[0].targets.length !== 1) return 0;
+	// Удержанная цепь набирает звенья постепенно: одно звено ещё не означает, что вокруг пусто.
+	const { from, targets: [target] } = routes[0];
+	if (held && c.room.grid.query(from.x, from.y, c.range + c.room.maxEnemyR, []).some(e =>
+		e !== target && !e.dead && !(e.immuneT > c.room.time) && Math.hypot(e.x - from.x, e.y - from.y) <= c.range)) return 0;
+
+	// Из бюджета одного ствола вычитаем уже обещанные той же цели раскат и обратный проход.
+	const budget = [0, 1.12, 1.12, 1.4][forkedStorm] - .1 * thunderclap;
+	const promised = damage * (1 + (thunderclap ? THUNDER_POWER : 0) + (chainStorm === 3 ? CHAIN_STORM.repeat : 0));
+	return Math.max(0, c.power * c.mul * budget - promised);
+}
+
 export function chainStrike(c, src, routes, held = false) {
 	const { h, room } = c, rank = h.smithy.paths.chainStorm;
 	const { forkedStorm = 0, thunderclap = 0 } = h.smithy.paths;
 	const gold = !!h.pathFlash || forkedStorm === 3 || c.kind === 'path';
 	const damage = c.power * c.mul * [1, .7, .6, .45][forkedStorm];
+	const refund = focusedPower(c, routes, held, damage);
 	const hit = (from, e, amount, style = 0) => {
 		const end = position(e);
 		if (room.hurtEnemy(e, amount, h, src, e.x - from.x, e.y - from.y) <= 0) return false;
@@ -89,7 +106,7 @@ export function chainStrike(c, src, routes, held = false) {
 		const branch = [];
 		let prev = from;
 		for (const e of targets) {
-			const fx = hit(prev, e, damage, index && thin ? 4 : 0);
+			const fx = hit(prev, e, damage + refund, refund ? 8 : index && thin ? 4 : 0);
 			if (!fx) continue;
 			prev = position(e);
 			branch.push({ e, at: prev, fx });

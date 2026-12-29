@@ -393,3 +393,107 @@ test('Снимок сохраняет все контакты Раската и 
 	assert.equal(sent.length, contacts.size);
 	assert.deepEqual(decoded.stormDrops.filter((_, i) => i % 2 === 0), [extra.id]);
 });
+
+for (const camera of [1, 2]) for (const key of [false, true]) {
+	test('Два ствола сходятся на последней доступной цели · камера ' + camera + ' · ключ ' + key, () => {
+		const { r, h, foes, fire, wire } = field(0, camera);
+		const { game, net } = connect(r, camera);
+		h.smithy.paths.forkedStorm = 2;
+		h.mods.critChance = 0;
+		for (const foe of foes.slice(2)) foe.dead = true;
+		r.time = 10;
+		fire();
+		assert.ok(r.fx.filter(ev => ev[0] === 'zap').every(ev => !(ev[8] & 8)));
+		r.snapshot(); net.receive(wire.at(-1));
+		game.view.tm = 10; game.applyEffects();
+		foes[1].immuneT = 20;
+		foes[0].hp = 1;
+		r.time = 10.035;
+		fire();
+		assert.ok(foes[0].dead);
+		const [zap] = r.fx.filter(ev => ev[0] === 'zap');
+		assert.equal(zap[7], foes[0].id);
+		if (key) r.needKey.add(camera);
+		r.time = 10.1; r.snapshot(); net.receive(wire.at(-1));
+		game.view.tm = 10.099; game.applyEffects();
+		assert.ok(!game.zaps.some(z => z.focused));
+		game.view.tm = 10.1; game.applyEffects();
+		net.receive(wire.at(-1)); game.applyEffects();
+		const focused = game.zaps.filter(z => z.focused);
+		assert.equal(focused.length, 1);
+		assert.deepEqual(focused[0].pts, zap.slice(1, 5));
+		assert.equal(focused[0].by, h.pid);
+		assert.ok(Math.abs(focused[0].t - .065) < 1e-8);
+		const widths = [];
+		const ctx = { save(){}, restore(){}, translate(){}, rotate(){}, beginPath(){}, moveTo(){}, lineTo(){}, stroke(){widths.push(this.lineWidth);} };
+		Renderer.prototype.drawChainStorm.call({ sprites: { get: () => null } }, ctx, { ...game, zaps: focused });
+		assert.deepEqual(widths, [10]);
+	});
+}
+
+for (const camera of [1, 2]) for (const key of [false, true]) {
+	test('Подтверждённое эхо по боссу в очереди снимков · камера ' + camera + ' · ключ ' + key, () => {
+		const { r, h, foes, wire, fire } = field(0, camera, 'herald');
+		const { game, net } = connect(r, camera);
+		h.smithy.paths.bellEcho = 3;
+		h.x = 99998;
+		r.heroes.get(2).x = 99970;
+		for (const e of foes) e.dead = true;
+		r.time = 10;
+		const boss = r.spawnEnemy('ram', [h], 1, [h.x - 50, h.y]);
+		r.rebuildGrid();
+		fire();
+		let echo;
+		for (let i = 0; i < 30 && !echo; i++) {
+			r.time += 1/30;
+			tickArsenal(r, 1/30);
+			echo = h.arsenalState.evo.waves.find(q => q.soloBoss);
+		}
+		assert.equal(echo?.soloBoss, boss);
+		const waves = () => game.latest().pMap.get(h.pid)[16][8][1];
+		const start = Math.round(echo.start * 100);
+		r.time = echo.start - .03;
+		r.snapshot(); net.receive(wire.at(-1));
+		assert.ok(!waves().some(w => w[4] === 4 && w[2] === start));
+		boss.hp = 1;
+		r.time = echo.start + .01;
+		tickArsenal(r, 1/30);
+		assert.ok(boss.dead);
+		r.onPos(1, {x:100016,y:h.y,fx:1,fy:0});
+		assert.equal(h.x, 100000);
+		r.time += .06;
+		if (key) r.needKey.add(camera);
+		r.snapshot();
+		const packet = wire.at(-1);
+		net.receive(packet);
+		const snap = game.latest();
+		assert.ok(!snap.eIdx.has(boss.id));
+		const replies = waves().filter(w => w[4] === 4 && w[2] === start);
+		assert.equal(replies.length, 1);
+		assert.deepEqual(replies[0][5], [[Math.round(boss.x), Math.round(boss.y), Math.round((echo.start + .01) * 100), boss.id]]);
+		game.view.tm = snap.tm - .0001; game.applyEffects();
+		assert.ok(!snap.applied);
+		game.view.tm = snap.tm; game.applyEffects();
+		assert.ok(snap.applied);
+		const count = game.snaps.length;
+		net.receive(packet); game.applyEffects();
+		assert.equal(game.snaps.length, count);
+	});
+}
+
+test('Свободные стволы возвращают часть урона одинокому рядовому на каждой ступени', () => {
+	for (const rank of [1, 2, 3]) {
+		const { r, h, foes, fire } = field(0);
+		h.smithy.paths.forkedStorm = rank;
+		h.mods.critChance = 0;
+		const target = foes[0];
+		fire();
+		const split = target.maxHp - target.hp;
+		assert.ok(split > 0);
+		for (const other of foes.slice(1)) other.immuneT = r.time + 5;
+		const hp = target.hp;
+		fire();
+		const solo = hp - target.hp;
+		assert.ok(solo > split && solo < split * [0,2,3,5][rank]);
+	}
+});
