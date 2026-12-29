@@ -372,3 +372,58 @@ test('Смена условий на отсчёте, уход прежнего �
 		assert.equal(last(2).weaponPaths, undefined);
 	} finally { clientProto.delete(3); }
 });
+
+for (const enabled of [false, true]) test('Старая вкладка пропала перед запланированным стартом, ' + (enabled ? 'хост оставил пути' : 'хост отключил пути'), async () => {
+	const { Hub } = await import('./game.js');
+	const { PROTO, clientProto } = await import('./snapshot-codec.js');
+	const events = [], gone = new Set();
+	const hub = new Hub((pid, msg) => { if (pid === 1 && ['lobby', 'start'].includes(msg.t)) events.push(msg); }, flags);
+	hub.isConnected = pid => !gone.has(pid);
+	for (const pid of [1, 2, 3]) hub.addPlayer(pid, String(pid));
+	hub.handle(1, { t: 'create', hero: 'smith' });
+	const room = hub.players.get(1).room;
+	hub.handle(1, { t: 'weapon-paths', enabled: true });
+	try {
+		clientProto.set(3, PROTO - 1);
+		hub.handle(2, { t: 'join', code: room.code, hero: 'herald' });
+		hub.handle(3, { t: 'join', code: room.code, hero: 'knight' });
+		for (const pid of [2, 3]) hub.handle(pid, { t: 'ready', v: true });
+		assert.equal(events.at(-1).weaponPaths, undefined);
+		assert.ok(hub.scheduleStart(room, 1, 10000));
+		gone.add(3);
+		events.length = 0;
+		hub.tick(0, 10000);
+		assert.equal(room.size, 2);
+		assert.equal(room.state, 'lobby');
+		assert.ok(events.every(m => m.t === 'lobby'));
+		assert.ok(events.at(-1).weaponPaths);
+		assert.equal(events.at(-1).startsAt, null);
+		assert.ok(events.at(-1).players.every(p => !p.ready));
+		hub.tick(0, 10001);
+		assert.equal(room.state, 'lobby');
+		if (!enabled) hub.handle(1, { t: 'weapon-paths', enabled: false });
+		hub.handle(2, { t: 'ready', v: true });
+		assert.ok(hub.scheduleStart(room, 1, 20000));
+		hub.tick(0, 20000);
+		assert.equal(room.state, 'play');
+		assert.equal(events.findLast(m => m.t === 'start').weaponPaths, enabled || undefined);
+	} finally { clientProto.delete(3); }
+});
+
+test('Пропавшая вкладка той же версии не отменяет запланированный старт', async () => {
+	const { Hub } = await import('./game.js');
+	const gone = new Set();
+	const hub = new Hub(() => {}, flags);
+	hub.isConnected = pid => !gone.has(pid);
+	for (const pid of [1, 2]) hub.addPlayer(pid, String(pid));
+	hub.handle(1, { t: 'create', hero: 'smith' });
+	const room = hub.players.get(1).room;
+	hub.handle(1, { t: 'weapon-paths', enabled: true });
+	hub.handle(2, { t: 'join', code: room.code, hero: 'herald' });
+	hub.handle(2, { t: 'ready', v: true });
+	assert.ok(hub.scheduleStart(room, 1, 10000));
+	gone.add(2);
+	hub.tick(0, 10000);
+	assert.equal(room.size, 1);
+	assert.equal(room.state, 'play');
+});

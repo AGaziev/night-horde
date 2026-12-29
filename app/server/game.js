@@ -9666,12 +9666,12 @@ export class Hub {
 				room.tick(dt);
 				continue;
 			}
+			const startsAt = room.startsAt;
 			for (const pid of room.members.keys()) if (!this.isConnected(pid)) this.leaveRoom(pid);
-			if (room.size > 0) {
+			if (room.size === 0) this.dropRoom(room);
+			else if (room.startsAt === startsAt) { // a leaver can change the rules and cancel the countdown
 				room.start();
 				started = true;
-			} else {
-				this.dropRoom(room);
 			}
 		}
 		if (started) this.pushRooms();
