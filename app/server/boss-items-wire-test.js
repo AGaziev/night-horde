@@ -210,10 +210,11 @@ test('Запасной лист чужой вещи запрашивается �
 	for (const [id, key] of [['salt', 'salt_ring'], ['smoke', 'item_smoke'], ['camp', 'item_horn'], ['fall', 'item_horn']]) {
 		for (const blocked of [false, true]) {
 			const calls = [], warmed = new Set();
-			const sprites = { manifest, warm: group => warmed.add(group), get(sheet) {
+			const loaded = new Set(['boss:fall']); // Группа уже запрошена после первого кадра.
+			const sprites = { manifest, warm(group) { warmed.add(group); loaded.add(group); }, get(sheet) {
 				if (blocked && sheet.startsWith('bi_')) return null;
 				const { load, cell: [cw, ch], frames } = manifest[sheet] ?? bossSheets[sheet];
-				return load && !warmed.has(load) ? null : { img: sheet, cw, ch, frames, body: 32 };
+				return load && !loaded.has(load) ? null : { img: sheet, cw, ch, frames, body: 32 };
 			} };
 			const field = { id, key: 1, pid: 1, x: 20, y: 30, start: 2, end: 3 };
 			const draw = () => drawBossFields({ ...soft, save() {}, restore() {}, globalAlpha: 1, drawImage: img => calls.push(img) },
@@ -244,4 +245,112 @@ test('Карточки, пояс и итоги обращаются к вось�
 			assert.ok(drawn, sheet.file + ' ' + frame);
 		}
 	}
+});
+
+for (const key of [false, true]) test('Два падения на камере напарника, повтор снимка, ключ ' + key, () => {
+	const room = new Room('FALL', () => {}, { smithy:true, forgeItems:true, forgeLevels:true });
+	room.addPlayer(1, '1', 'knight'); room.addPlayer(2, '2', 'witch'); room.start();
+	const [viewer, ally] = [...room.heroes.values()];
+	room.time = 10;
+	room.downHero(viewer, 'offline');
+	ally.x = 99990; ally.y = 0;
+	const spawn = (type, x) => room.spawnEnemy(type, [ally], 1, [x, 0]);
+	const edge = spawn('brute', 99800), outside = spawn('brute', 99801);
+	const immune = spawn('ram', 99420);
+	immune.immuneT = 99;
+	const first = room.spawnBoss('brood', [ally]), second = room.spawnBoss('gunner', [ally]);
+	Object.assign(first, {x:99400, y:0}); Object.assign(second, {x:99320, y:0});
+	const enc = new SnapshotEncoder({e:6,g:4,z:4,tr:6,it:4}), dec = new SnapshotDecoder();
+	function packet(isKey) {
+		const s = enc.encode(room.snapshot());
+		room.fx.length = 0;
+		return dec.decode(JSON.parse(JSON.stringify(isKey ? s.key() : s.delta)));
+	}
+	const g = new Game({}); g.me = viewer.pid; g.begin(room.startMsg());
+	g.onSnapshot(packet(true));
+	assert.ok(g.spectateStep(1)); assert.equal(g.spectate, ally.pid);
+	room.time = 10.02; room.killEnemy(first, ally);
+	assert.ok(edge.stunT > room.time);
+	assert.ok(!(outside.stunT > room.time) && !(immune.stunT > room.time));
+	room.time = 10.07; room.killEnemy(second, ally);
+	edge.x = 50000; ally.x = 100000;
+	room.time = 10.1;
+	const msg = packet(key);
+	g.onSnapshot(msg);
+	const [a,b] = g.snaps;
+	assert.ok(a.eIdx.has(first.id) && a.eIdx.has(second.id) && !b.eIdx.has(first.id) && !b.eIdx.has(second.id));
+	assert.ok(a.eIdx.has(edge.id) && !b.eIdx.has(edge.id) && b.eIdx.has(outside.id));
+	const art = {img:'bi_fx_fall', cw:800, ch:800, frames:4};
+	const bounds = { vx0:99690, vx1:100970, vy0:-360, vy1:360 };
+	function paint(tm, blocked = false, vx0 = bounds.vx0) {
+		Object.assign(g.view, {a,b,tm,t:(tm-a.tm)/(b.tm-a.tm)});
+		g.applyEffects();
+		const calls = [];
+		const sprites = {get: id => id === 'bi_fx_fall' && !blocked ? art :
+			id === 'item_horn' ? {img:id,cw:1364,ch:1364,frames:3} : null};
+		drawBossFields({...soft, save(){}, restore(){}, globalAlpha:1, drawImage(img,sx,sy,sw,sh,x,y,w,h) {
+			assert.ok(w <= sw && h <= sh, 'исходные пиксели не увеличены');
+			calls.push({img,sx,sy,sw,x:Math.round(x+w/2),w});
+		}}, {...bounds,vx0,sprites}, g);
+		return calls;
+	}
+	assert.deepEqual(paint(10.019), []);
+	assert.deepEqual(paint(10.02).map(c => [c.sx,c.x,c.w]), [[800,99400,800],[2112,99400,32]],
+		'в первом кадре видны дальний край и вспышка у тела');
+	const both = paint(10.1);
+	assert.deepEqual(both.filter(c=>c.sw===512).map(c=>c.x), [99400,99320], 'средняя поза у обоих боссов');
+	g.onSnapshot(msg);
+	assert.deepEqual(paint(10.1), both);
+	assert.equal(g.rings.filter(r=>r.r1===160).length, 0, 'сундук не добавляет вторую волну');
+	assert.equal(paint(10.29)[0].w,800);
+	assert.deepEqual(paint(10.3,true).map(c=>c.img), ['item_horn','item_horn','item_horn']);
+	const visible = paint(10.29,false,99800);
+	assert.deepEqual(visible.filter(c=>c.sw===800).map(c=>[c.sx,c.x,c.w]),
+		[[2400,99400,800],[0,99400,800],[800,99400,800]], 'на краю только первый удар, с хвостом и бронзой');
+	const flying = tm => paint(tm,false,99800).filter(c=>c.sw===24);
+	assert.deepEqual(new Set(flying(10.29).map(c=>c.sx)),new Set([2112,2136,2160]), 'лист, монета и искра ещё летят');
+	assert.ok(flying(10.46).length>0 && flying(10.46).length<flying(10.29).length, 'частицы гаснут порознь');
+	assert.deepEqual(paint(10.29,false,99801), []);
+	assert.deepEqual(paint(10.57), []);
+});
+
+test('Гребень занимает полосу у края 400, бронза сохраняет контур при угасании', async () => {
+	const manifest = JSON.parse(readFileSync(new URL('../public/sprites/manifest.json', import.meta.url)));
+	const sheet = manifest.bi_fx_fall;
+	assert.equal(sheet.load, 'boss:fall');
+	assert.ok(!bossSheets.bi_fx_fall, 'нет запроса при входе');
+	const png = readFileSync(new URL('../public/sprites/' + sheet.file, import.meta.url));
+	assert.ok(png.length <= 120000); assert.equal(png[25],3);
+	const {decodePng} = await import('./test-png.js');
+	const {width,height,px} = decodePng(png);
+	assert.deepEqual([width,height], [3200,800]);
+	const sectors = new Set();
+	const profiles = Array.from({length:360}, () => []);
+	let dirtyCentre = 0;
+	let inside = 0, outside = 0, bronzeMismatch = 0, edge = 0;
+	for (let y=0; y<800; y++) for (let x=0; x<800; x++) {
+		const i = 4*(y*width+x), bronze = i+3200;
+		const r = Math.hypot(x-399.5,y-399.5);
+		const sector = Math.floor((Math.atan2(y-399.5,x-399.5)+Math.PI)*180/Math.PI);
+		if (px[i+3] || px[i+3*800*4+3]) {
+			profiles[sector].push(r);
+			if (r*r < 400**2 * 2/3) dirtyCentre++;
+		}
+		if (px[i+3] !== px[bronze+3]) bronzeMismatch++;
+		if (px[bronze+3] && px[bronze]>0 && px[bronze]<=px[bronze+2]) bronzeMismatch++;
+		if (!px[i+3]) continue;
+		if (r<367) inside++;
+		if (r>400) outside++;
+		if (r>=399) edge++;
+		sectors.add(sector);
+	}
+	assert.equal(inside+outside,0); assert.ok(edge>0);
+	assert.equal(sectors.size,360); assert.equal(bronzeMismatch,0);
+	assert.equal(dirtyCentre,0, 'две трети площади круга прозрачны');
+	// Берём тело без единичных отлетевших листьев по краям профиля.
+	const widths = profiles.map(samples => {
+		samples.sort((a,b)=>a-b);
+		return samples[Math.floor(samples.length*.95)] - samples[Math.floor(samples.length*.05)];
+	}).sort((a,b)=>a-b);
+	assert.ok(widths[180]>=28 && widths[180]<=44, 'толщина тела гребня в единицах поля: '+widths[180]);
 });
