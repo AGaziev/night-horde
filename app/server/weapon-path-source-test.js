@@ -8,7 +8,7 @@ const dt = 1 / 30;
 
 // Цель за краем следующего удара появляется после добивания, пока горит запал.
 function strikeBloater(path, charged) {
-	const hero = { thunderclap: 'stormcaller', chainStorm: 'stormcaller', heavyHammer: 'smith', bellEcho: 'herald', belfry: 'herald', cleave: 'knight', longBlade: 'knight', splashes: 'alchemist', boiling: 'alchemist' }[path];
+	const hero = { thunderclap: 'stormcaller', chainStorm: 'stormcaller', heavyHammer: 'smith', bellEcho: 'herald', belfry: 'herald', cleave: 'knight', longBlade: 'knight', splashes: 'alchemist', boiling: 'alchemist', ricochet:'ranger' }[path];
 	const room = new Room('PATH', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	room.addPlayer(1, 'Первый', hero);
 	room.addPlayer(2, 'Второй', 'knight');
@@ -47,12 +47,15 @@ function strikeBloater(path, charged) {
 		room.updateTimers();
 		tickArsenal(room, dt);
 		if (hero === 'alchemist') room.updatePuddles(dt);
+		if (hero === 'ranger') room.updateProjectiles(dt);
 	};
 	const source = room.srcOf(h.startWeapon);
 	castArsenal(room, h, h.startWeapon, { t: 0 }, dt, 1, source);
 	const castArea = h.arsenalArea;
-	h.bossItems.flames = !charged && ['knight','alchemist'].includes(hero) ? 4 : 0;
-	if (path === 'splashes') {
+	h.bossItems.flames = !charged && ['knight','alchemist','ranger'].includes(hero) ? 4 : 0;
+	if (path === 'ricochet') {
+		bloater = spawn('bloater', 58, 65 * castArea, 1);
+	} else if (path === 'splashes') {
 		bloater = spawn('bloater', 60, 89 * castArea, 1);
 	} else if (path === 'boiling') {
 		bloater = spawn('bloater', 60, 90 * castArea, 1);
@@ -75,7 +78,7 @@ function strikeBloater(path, charged) {
 	assert.ok(bloater.dead);
 	assert.equal(lastHit.owner, h);
 	assert.equal(lastHit.src.weapon, h.startWeapon);
-	if (['heavyHammer', 'bellEcho', 'cleave', 'splashes', 'boiling'].includes(path)) assert.equal(lastHit.src.arsenalEffect, path);
+	if (['heavyHammer', 'bellEcho', 'cleave', 'splashes', 'boiling', 'ricochet'].includes(path)) assert.equal(lastHit.src.arsenalEffect, path);
 	assert.equal(h.kills, 1);
 	const blast = room.blasts.find(b => b.kind === 1);
 	assert.equal(blast.owner, h);
@@ -90,7 +93,7 @@ function strikeBloater(path, charged) {
 	return { damage: lastHit.damage, boosted: !!lastHit.src.lampBoost, souls: h.bossItems.souls, hp: h.hp };
 }
 
-for (const path of ['thunderclap', 'chainStorm', 'heavyHammer', 'bellEcho', 'belfry', 'longBlade', 'cleave', 'splashes', 'boiling']) {
+for (const path of ['thunderclap', 'chainStorm', 'heavyHammer', 'bellEcho', 'belfry', 'longBlade', 'cleave', 'splashes', 'boiling', 'ricochet']) {
 	test(path + ' сохраняет автора и усиление исходного удара до добивания', () => {
 		const base = strikeBloater(path, false), charged = strikeBloater(path, true);
 		assert.equal(charged.boosted, true);

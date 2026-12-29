@@ -1,3 +1,4 @@
+import { drawRicochet, drawCatch } from './ranger-path.js';
 import { brewTiming } from '/shared/weapon-paths.js';
 import { brewGround, brewSplashes, brewTouches, drawBottleBreak } from './alchemist-paths.js';
 import { kitAt } from './boss-items.js';
@@ -478,6 +479,7 @@ export class Renderer {
 			this.drawEnemies(ctx, view, now);
 			if (game.lobs?.size) this.drawLobs(ctx, game, now, true);
 			if (view.b.brews || view.b.brewBursts) brewSplashes(ctx, this.sprites, view.b, tm);
+			if (view.b.knifeRows) drawRicochet(ctx, this.sprites, view.b.knifeRows, tm);
 			if (view.b.brewTouches) brewTouches(ctx, this.sprites, view.b, tm, game);
 			if (game.findField) findFlags(ctx, this, game);
 			if (game.forgeLevels) this.drawFirecrackers(ctx, game.rings, tm, true);
@@ -522,6 +524,7 @@ export class Renderer {
 				this.drawPlayers(ctx, game, now, true);
 				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
 			}
+			if (view.b.knifeRows) drawCatch(ctx, this.sprites, view.b.knifeRows, tm, game);
 			if (drawCall) {
 				const hearth = this.sprites?.get('ground_call');
 				if (hearth) blit(ctx, hearth, 0, call.x, call.y + 12, 1, false);
@@ -2689,7 +2692,7 @@ export class Renderer {
 	drawProjectiles(ctx, game, now) {
 		if (!game.shots.size) return;
 		const shots = [];
-		for (const s of game.shots.values()) if (s.show && this.visible(s.x, s.y)) shots.push(s);
+		for (const s of game.shots.values()) if (s.show && !s.ricochet && this.visible(s.x, s.y)) shots.push(s);
 		if (!shots.length) return;
 		// v20 «Шаровая молния»: a big crackling ball under the usual spark.
 		for (const s of shots) {

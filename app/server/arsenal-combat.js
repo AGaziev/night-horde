@@ -1,5 +1,6 @@
 // #672. A cast snapshots its gear and source. Only a native attack can leave an
 // anchor, start a return or copy itself. Secondary strikes can still light powder.
+import { armRicochet, knifeSlot } from './ranger-path.js';
 import { ENEMIES, FORGE_BOSS_DAMAGE, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
 import { GUARD, specs, HAMMER_REACH } from '../public/shared/arsenal.js';
 import { castCdMul, fullChase } from './hero-verbs.js';
@@ -225,6 +226,8 @@ function fromImpact(c, e) {
 
 function missile(c, start, dir, mul, primary) {
 	const { room, h, id, b, s, area, range } = c;
+	const rank = id === 'knives' && h.smithy?.paths?.ricochet;
+	if (rank && !knifeSlot(room, h)) return null;
 	const spear = id === 'spear',
 		bolt = id === 'bolt';
 	const speed = spear ? 700 : bolt ? 453 : 600;
@@ -254,6 +257,7 @@ function missile(c, start, dir, mul, primary) {
 		shot.onEnd = lodge;
 		shot.onHit = lodge;
 	}
+	if (rank) armRicochet(room, shot, rank, area);
 	return shot;
 }
 

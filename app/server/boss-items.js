@@ -1,3 +1,4 @@
+import { armRicochet, knifeSlot } from './ranger-path.js';
 import { brewRanks, brewVolley } from './alchemist-paths.js';
 import { chainLayout, wristSpan, chainRepeat } from '../public/shared/boss-chain.js';
 import { randomUUID } from 'node:crypto';
@@ -681,6 +682,7 @@ export function recordBossAttack(c) {
 		attack.knightPaths = { cleave, longBlade };
 		attack.lamp = c.lamp;
 	}
+	if (id === 'knives' && h.smithy?.paths?.ricochet) attack.ricochet = h.smithy.paths.ricochet;
 	if (id === 'flask' && h.smithy?.paths) attack.brew = brewRanks(h);
 	if (b.ids.includes('face')) (b.echoes ??= []).push({...attack, at:room.time+shadeDelay});
 	if (b.ids.includes('pipes')) {
@@ -716,7 +718,9 @@ function repeatWeapon(room,h,attack,item) {
 		const speed = id==='bolt' ? 453 : id==='spear' ? 700 : 600;
 		for (let i=0;i<count;i++) {
 			const dir = a + (pipes ? i*2*Math.PI/count : (i-(count-1)/2)*.22);
-			room.addProjectile(h,shotKind[id],dir,speed,damage,id==='spear'?Infinity:1,range/speed,null,0,{...p,src,r:(id==='knives'?5:10)*area});
+			if (attack.ricochet && !pipes && !knifeSlot(room, h)) break;
+			const shot = room.addProjectile(h,shotKind[id],dir,speed,damage,id==='spear'?Infinity:1,range/speed,null,0,{...p,src,r:(id==='knives'?5:10)*area});
+			if (attack.ricochet && !pipes) armRicochet(room, shot, attack.ricochet, area);
 		}
 	} else if (id === 'flask') {
 		if (attack.brew && !pipes) {

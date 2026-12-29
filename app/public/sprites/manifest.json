@@ -7,6 +7,8 @@
   "path_peal_far": {"file": "path_peal_far.png", "cell": [750, 2250], "frames": 3, "fps": 0, "anchor": [375, 375], "bodyRadius": 0, "load": "hero:herald"},
   "path_peal_outer": {"file": "path_peal_outer.png", "cell": [1500, 4500], "frames": 2, "fps": 0, "anchor": [750, 750], "bodyRadius": 0, "load": "hero:herald"},
   "path_peal_strike": {"file": "path_peal_strike.png", "cell": [88, 48], "frames": 2, "fps": 0, "anchor": [44, 24], "bodyRadius": 0, "load": "hero:herald"},
+  "path_ranger": {"file":"path_ranger.png","cell":[48,48],"frames":3,"fps":0,"anchor":[24,24],"bodyRadius":0,"load":"hero:ranger"},
+  "path_cards_ranger": {"file":"path_cards_ranger.png","cell":[252,56],"frames":1,"fps":0,"anchor":[126,28],"bodyRadius":0,"load":"cards:ranger"},
   "path_alchemist": {"file": "path_alchemist.png", "cell": [56, 56], "frames": 6, "fps": 0, "anchor": [28, 28], "bodyRadius": 0, "load": "hero:alchemist"},
   "path_alchemist_burst": {"file": "path_alchemist_burst.png", "cell": [192, 192], "frames": 1, "fps": 0, "anchor": [96, 96], "bodyRadius": 0, "load": "hero:alchemist"},
   "path_cards_alchemist": {"file": "path_cards_alchemist.png", "cell": [252, 112], "frames": 1, "fps": 0, "anchor": [126, 56], "bodyRadius": 0, "load": "cards:alchemist"},

@@ -422,3 +422,32 @@ test('#687 An early wave of ordinary enemies is enough for both moves', t => {
 	assert(f.stats().rangerBare >= 3, JSON.stringify(f.stats()));
 	assert(f.stats().rangerSheaf >= 1, JSON.stringify(f.stats()));
 });
+
+for (const move of ['rangerHeads', 'rangerSheaf']) test('Отскок III сохраняет приём ' + move, t => {
+	seeded(t, 90201);
+	const f = fight([move]);
+	f.h.smithy.paths = {ricochet:3};
+	let bounces = 0;
+	const hurt = f.room.hurtEnemy.bind(f.room);
+	f.room.hurtEnemy = (e, amount, h, src, ...rest) => {
+		const dealt = hurt(e, amount, h, src, ...rest);
+		if (dealt > 0 && src.arsenalEffect === 'ricochet') bounces++;
+		return dealt;
+	};
+	if (move === 'rangerHeads') {
+		pack(f);
+		f.run(.1, -1);
+		assert.ok(f.dash(-1, 0));
+		f.run(2.4, -1);
+		assert.ok(f.seen(10) && f.seen(12));
+		assert.ok(held(f.h, move).length);
+	} else {
+		for (let i=0; i<9; i++) f.foe(130+25*(i%3), -25+25*Math.floor(i/3)).rootT = 99;
+		f.circle();
+		f.run(.3, -1);
+		assert.ok(f.seen(20));
+		assert.ok(held(f.h, move).length >= 6);
+		assert.ok(f.rows.at(-1)[6]);
+	}
+	assert.ok(bounces > 0);
+});

@@ -40,6 +40,7 @@ export function fire(c, src, api) {
 	const mul = c.mul * (b.teeth ? .78 : 1);
 	for (let j = -sides; j <= sides; j++) {
 		const shot = api.missile(c, p, c.a + step * j, mul, j === 0);
+		if (!shot) continue;
 		if (b.pierce) shot.pierce = 2;
 		const lodge = shot.onHit;
 		if (lodge || j === 0) shot.onHit = (q, enemy) => {

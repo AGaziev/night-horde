@@ -769,3 +769,33 @@ for (const mouse of [false, true]) test('Алхимик · шесть карт �
 	room.handle(1,sent[0]);
 	assert.equal(h.smithy.paths[path],1);
 });
+
+for (const mouse of [false, true]) test('Следопыт · три карты Отскока и выбор ' + (mouse ? 'мышью' : 'клавишей'), t => {
+	const { hud, key, get, sent } = scene(t, { ...start, players: [{pid:1, hero:'ranger'}] });
+	const room = new Room('CARD', (pid, m) => {
+		if (pid === 1 && m.t === 'smithy') hud.receive(structuredClone(m));
+	}, {smithy:true, forgeItems:true, forgeLevels:true});
+	room.addPlayer(1, 'Герой', 'ranger');
+	room.handle(1, {t:'weapon-paths', enabled:true});
+	assert.ok(room.start());
+	const h = room.heroes.get(1);
+	assert.ok(!h.pathDraft);
+	const path='ricochet';
+	for (let rank=1; rank<=3; rank++) {
+		const button = hud.option({choice:{id:'step'}}, path + ':' + rank, 0);
+		const art = button.children.find(c => c.className === 'path-card-art');
+		assert.equal(art.style.backgroundSize, '300% 100%');
+		assert.equal(art.style.backgroundPosition, (rank-1)*50 + '% 0%');
+		assert.match(art.style.backgroundImage, /path_cards_ranger/);
+		assert.equal(art.children[0].style.visibility, 'var(--path_cards_ranger-icon, visible)');
+	}
+	initPaths(room,h);
+	room.addXp(h,room.xpNeed(h));
+	const index = h.smithyChoice.options.indexOf(path+':1');
+	assert.ok(index>=0);
+	if (mouse) get('smithy-options').children[index].click();
+	else key('Digit'+(index+1));
+	assert.equal(sent.length,1);
+	room.handle(1,sent[0]);
+	assert.equal(h.smithy.paths[path],1);
+});

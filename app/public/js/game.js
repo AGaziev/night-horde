@@ -220,6 +220,23 @@ export function groundCallAt({ a, b, tm }) {
 	return a.groundCall;
 }
 
+// Две соседние посылки могут содержать части одного полёта. Клиент выбирает
+// отрезок по времени поля, в том числе когда за один пакет нож успел повернуть.
+function readRicochet(snap, previous) {
+	const before = previous?.tm ?? snap.tm;
+	const rows = (previous?.knifeRows ?? []).filter(e => knifeEndTime(e) >= before - .01);
+	for (const e of snap.fx) {
+		if (e?.[0] === 'knifeTravel' || e?.[0] === 'knifeRest' || e?.[0] === 'pathContact' && e[2] === 'ricochet') rows.push(e);
+	}
+	if (rows.length) snap.knifeRows = rows;
+}
+
+function knifeEndTime(e) {
+	if (e[0] === 'knifeTravel') return e[2] / 1000;
+	if (e[0] === 'knifeRest') return e[2] / 1000 + .17;
+	return e[3] / 1000 + .14;
+}
+
 // Оба края интервала хранят свои лужи. Досрочное вытеснение в середине
 // пакета закрывает рисунок в момент вытеснения, даже если его уже нет в z.
 function readBrews(snap, previous, restored) {
@@ -1113,6 +1130,7 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		if (last?.knifeRows || snap.fx.some(e => e?.[0] === 'knifeTravel' || e?.[0] === 'knifeRest' || e?.[2] === 'ricochet')) readRicochet(snap, last);
 		if (last?.brews || last?.brewBursts || last?.brewTouches || msg.brews || snap.fx.some(ev =>
 			ev?.[0] === 'brewPool' || ev?.[6] === 'boiling' || ev?.[2] === 'potion')) readBrews(snap, last, msg.brews);
 		for (const [i, ev] of snap.fx.entries()) {
@@ -1940,7 +1958,7 @@ export class Game {
 			this.resumedFan.set(ev[1], false);
 			return;
 		}
-		this.sound?.shot(ev, this);
+		if (!(ev[0] === 'shot' && ev[10] === 'ricochet')) this.sound?.shot(ev, this);
 		switch (ev[0]) {
 			case 'cancel': {
 				const id = ev[2];
@@ -2019,6 +2037,11 @@ export class Game {
 			case 'elite':
 				this.eliteAffix.set(ev[1], ev[2] | 0);
 				break;
+			case 'knifeSkin': {
+				const s = this.shots.get(ev[1]);
+				if (s) s.ricochet = true;
+				break;
+			}
 			case 'ptgt': {
 				const s = this.shots.get(ev[1]);
 				if (s) s.retarget = { tm: +ev[3] || 0, target: ev[2] | 0 };
