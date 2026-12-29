@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v110');
+assert.equal(GAME_VERSION, 'v111');
 assert.equal(PROTO, 72); // Выбор предмета за босса.
 
 // --- 1. schedule ---
