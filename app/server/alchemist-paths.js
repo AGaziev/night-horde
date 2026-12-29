@@ -1,5 +1,6 @@
 // Ранги, центр и источник принадлежат броску до самого последнего всплеска.
 import { effectSource, usable } from './arsenal-effects.js';
+import { brewTiming } from '../public/shared/weapon-paths.js';
 import { TICK_HZ } from '../public/shared/content.js';
 import { ordinary } from './evo-common.js';
 import { distance, point, round } from './smithy-native.js';
@@ -12,6 +13,11 @@ export function brewRanks(h) {
 	return splashes || boiling ? { splashes, boiling } : null;
 }
 
+function canRecoil(e, time) {
+	return ordinary(e, time) && !e.hold && !e.hornCarrier && !(e.nail?.end > time || e.anchorUntil > time ||
+		e.stunT > time || e.sandUntil > time);
+}
+
 function strike(c, at, radius, damage, src, seen, bossDamage = damage) {
 	const { room, h } = c, time = milli(room.time), contacts = [], ids = [];
 	for (const e of room.grid.query(at.x, at.y, radius + room.maxEnemyR, [])) {
@@ -19,13 +25,14 @@ function strike(c, at, radius, damage, src, seen, bossDamage = damage) {
 		if (e.dead || d > radius + e.r || (e.boss && seen?.has(e.id))) continue;
 		const hp = e.hp, dx = e.x - at.x, dy = e.y - at.y;
 		const power = e.boss ? bossDamage : damage;
-		const dealt = room.hurtEnemy(e, power, h, src, dx, dy, time);
+		const free = canRecoil(e, room.time);
+		const dealt = room.hurtEnemy(e, power, h, src, -dx, -dy, time);
 		if (!(dealt > 0) || (!e.dead && e.hp >= hp)) continue;
 		if (e.boss) seen?.add(e.id);
 		const k = d ? Math.min(1, radius / d) : 0;
 		ids.push(e.id);
 		contacts.push(round(at.x + dx*k), round(at.y + dy*k));
-		if (!e.hold && ordinary(e, room.time))
+		if (free && canRecoil(e, room.time))
 			room.knock(e, at.x, at.y, 14);
 	}
 	if (contacts.length) {
@@ -34,12 +41,12 @@ function strike(c, at, radius, damage, src, seen, bossDamage = damage) {
 	room.breakAround(at.x, at.y, radius, h);
 }
 
-function toss(c, from, at, flight, appearance, land) {
+function toss(c, from, at, flight, appearance, land, delay = 0, airTime = flight) {
 	const { room, h } = c;
 	if ((h.brewFlights ?? 0) >= BOTTLES) return;
 	h.brewFlights = (h.brewFlights ?? 0) + 1;
 	room.fx.push(['lob', room.nextId++, round(from.x), round(from.y), round(at.x), round(at.y),
-		flight, milli(room.time), 4 + appearance, 1]);
+		airTime, milli(room.time + delay), 4 + appearance, 1]);
 	room.after(flight, () => {
 		h.brewFlights--;
 		if (usable(room, h)) land();
@@ -78,7 +85,7 @@ export function brewVolley(c, spot, ranks, damage, primary = {}) {
 	const central = primary.hit ?? c.src;
 	const launch = (at, radius, power, center) => {
 		const src = center ? central : effectSource(c.src, 'splashes');
-		toss(c, c.p, at, .24, center ? primary.appearance ?? 0 : 0, () => {
+		toss(c, center ? c.p : spot, at, .24, center ? primary.appearance ?? 0 : 0, () => {
 			strike(c, at, radius, power, src, seen);
 			const wet = effectSource(c.src, center ? 'potion' : 'splashes');
 			const z = pool(c, at, radius, power, 2.97, center ? boiling : 0, wet, center && primary.first, center, center ? primary.appearance : 0);
@@ -86,7 +93,7 @@ export function brewVolley(c, spot, ranks, damage, primary = {}) {
 				primary.landed?.(z);
 				if (boiling) z.onEmpty = () => boilOver(c, at, boiling, power);
 			}
-		});
+		}, center ? 0 : brewTiming.bottle, splashes ? (center ? brewTiming.bottle : brewTiming.drop) : .24);
 	};
 	launch(spot, 51 * c.area, damage, true);
 	const count = splashes >= 2 ? 4 : splashes ? 2 : 0;

@@ -282,7 +282,7 @@ test('При отказе PNG Алхимика доступны прежние �
 	const { atlas, requests } = scene(t);
 	const decode = atlas.decode;
 	atlas.decode = async (id, m, url) => {
-		if (id === 'path_alchemist' || id === 'path_cards_alchemist') {
+		if (['path_alchemist','path_alchemist_burst','path_cards_alchemist'].includes(id)) {
 			requests.push(url);
 			throw Error('404');
 		}
@@ -292,7 +292,7 @@ test('При отказе PNG Алхимика доступны прежние �
 	atlas.warm('cards:alchemist');
 	await atlas.load();
 	await settle();
-	for (const id of ['path_alchemist','path_cards_alchemist']) {
+	for (const id of ['path_alchemist','path_alchemist_burst','path_cards_alchemist']) {
 		assert.ok(requests.includes('/sprites/' + id + '.png'));
 		assert.equal(atlas.get(id),null);
 	}

@@ -1,4 +1,5 @@
 import { stamp } from './evo-sprites.js';
+import { brewTiming } from '/shared/weapon-paths.js';
 import { P } from './game.js';
 
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -49,6 +50,14 @@ export function flask(ctx, sprites, l, u) {
 	const sheet = brew || sprites.get('evo_quick');
 	if (!sheet) return false;
 	const x = l.x0 + (l.x1 - l.x0) * u;
+	// Короткое плечо начинается в точке, где разбилась центральная склянка.
+	if (l.brew && l.fuse === brewTiming.drop) {
+		const dy = l.y1 - l.y0, dx = l.x1 - l.x0;
+		const y = l.y0 + dy * u - 23 * Math.sin(u * Math.PI);
+		const angle = Math.atan2(dy - 23 * Math.PI * Math.cos(u * Math.PI), dx);
+		stamp(ctx, sheet, brew ? 4 : 3, x, y, 24 - 5*u, 13 + 3*u, 1, angle - .45);
+		return true;
+	}
 	const y = l.y0 + (l.y1 - l.y0) * u - 53 * Math.sin(u * Math.PI);
 	const size = l.kind === 4 ? 36 : 49;
 	stamp(ctx, sheet, brew ? 3 : l.kind - 1, x, y, size, size, 1, (u - .5) * 3);

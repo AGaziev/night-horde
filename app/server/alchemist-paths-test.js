@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { ST } from '../public/shared/content.js';
 import { Room } from './game.js';
 import { heroVerbTick } from './hero-verbs.js';
 import { brewVolley } from './alchemist-paths.js';
-import { brewGround, brewTouches } from '../public/js/alchemist-paths.js';
 
 const hooks = registerHooks({ resolve(id, context, next) {
 	return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
@@ -12,6 +12,7 @@ const hooks = registerHooks({ resolve(id, context, next) {
 const { Game, E_STRIDE } = await import('../public/js/game.js');
 const { Net } = await import('../public/js/net.js');
 const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
+const { brewGround, brewSplashes, brewTouches } = await import('../public/js/alchemist-paths.js');
 hooks.deregister();
 
 function paint(draw, snap, time, blocked = false) {
@@ -21,7 +22,7 @@ function paint(draw, snap, time, blocked = false) {
 		save() {}, restore() {}, translate(x,y) { origin = [x,y]; },
 		drawImage(img, sx) { images.push([img,sx/56,...origin]); },
 	};
-	const art = { get(id) { return blocked && id === 'path_alchemist' ? null : {img:id,cw:56,ch:56}; } };
+	const art = { get(id) { return blocked && id.startsWith('path_alchemist') ? null : {img:id,cw:56,ch:56}; } };
 	draw(ctx, art, snap, time);
 	return images;
 }
@@ -207,7 +208,9 @@ test('Кипение III · в ключе пузырь до взрыва, в д�
 	const n=game.numbers.length;
 	game.view.tm=at; game.applyEffects();
 	assert.equal(game.numbers.length,n+2);
-	assert.deepEqual(paint(brewGround,snap,at),[['path_alchemist',2,120,0]]);
+	assert.deepEqual(paint(brewGround,snap,at),[['path_alchemist',0,120,0]]);
+	assert.deepEqual(paint(brewSplashes,snap,at),[['path_alchemist_burst',0,120,0]]);
+	assert.equal(paint(brewSplashes,snap,at,true)[0][0],'evo_tide');
 	assert.equal(paint(brewTouches,snap,at).length,2);
 	assert.equal(paint(brewGround,snap,at,true)[0][0],'evo_tide');
 	net.receive(packet);
@@ -238,4 +241,180 @@ test('Серия одновременных бросков ограничена 
 	}
 	assert.ok(room.fx.some(ev=>ev[0]==='brewEnd'));
 	assert.ok(!room.fx.some(ev=>ev[0]==='buildring'));
+});
+
+test('Отскок только у свободной цели, урон у удерживаемых тот же', () => {
+	const room = new Room('HELD',()=>{}, {smithy:true,forgeItems:true,forgeLevels:true});
+	room.addPlayer(1,'Герой','alchemist');
+	room.addPlayer(2,'Напарник','knight');
+	assert.ok(room.start());
+	const [h,ally] = room.heroes.values();
+	Object.assign(h, {x:0,y:0});
+	Object.assign(ally, {x:-250,y:0});
+	const states = [{}, {hornCarrier:ally.pid}, {chain:ally.pid}, {nail:{end:2}}, {anchorUntil:2}, {hold:{h:ally}}];
+	const targets = states.map(state => Object.assign(room.spawnEnemy('ghoul',[h],1,[108,0]),
+		state, {hp:10000,maxHp:10000}));
+	room.rebuildGrid();
+	brewVolley({room,h,p:h,area:1,a:0,src:room.srcOf('flask')},{x:100,y:0},{boiling:1},10);
+	room.time=.25;
+	room.updateTimers();
+	const [free,...held] = targets;
+	assert.ok(free.x>108 && free.hp<10000);
+	for (const e of held) {
+		assert.deepEqual([e.x,e.y,e.hp],[108,0,free.hp]);
+		assert.ok(!e.knockT);
+	}
+	const contact = room.fx.find(e=>e[0]==='pathContact');
+	assert.deepEqual(new Set(contact[4]),new Set(targets.map(e=>e.id)));
+});
+
+test('Брызги III · склянка выпускает четыре капли, защита босса до центра сохраняет удар капли', () => {
+	const room = new Room('RETRY',()=>{}, {smithy:true,forgeItems:true,forgeLevels:true});
+	room.addPlayer(1,'Герой','alchemist');
+	assert.ok(room.start());
+	const h = room.heroes.get(1);
+	const boss = room.spawnEnemy('ram',[h],1,[160,0]);
+	Object.assign(boss,{hp:1e5,maxHp:1e5,r:80,immuneT:.30});
+	const spot={x:150,y:0}, src=room.srcOf('flask');
+	room.rebuildGrid();
+	brewVolley({room,h,p:{x:0,y:0},area:1,a:0,src},spot,{splashes:3},20);
+	const [bottle,...drops] = room.fx.filter(e=>e[0]==='lob');
+	assert.deepEqual(bottle.slice(2,8),[0,0,150,0,.13,0]);
+	assert.equal(drops.length,4);
+	for (const drop of drops) {
+		assert.deepEqual(drop.slice(2,4),bottle.slice(4,6));
+		assert.deepEqual(drop.slice(6,8),[.11,.13]);
+	}
+	// Снимаем защиту между двумя попаданиями одного залпа.
+	const callbacks=room.timers.splice(0);
+	room.time=.25;
+	callbacks[0].fn();
+	assert.equal(boss.hp,1e5);
+	assert.ok(!room.fx.some(e=>e[0]==='pathContact'));
+	boss.immuneT=0;
+	for (const timer of callbacks.slice(1)) timer.fn();
+	assert.ok(boss.hp<1e5);
+	const marks=room.fx.filter(e=>e[0]==='pathContact').flatMap(e=>e[4]);
+	assert.deepEqual(marks,[boss.id]);
+});
+
+test('Лужа · первый тик после защиты, отметка только за урон, падение к центру', () => {
+	const room = new Room('WET',()=>{}, {smithy:true,forgeItems:true,forgeLevels:true});
+	room.addPlayer(1,'Герой','alchemist');
+	assert.ok(room.start());
+	const h=room.heroes.get(1), spot={x:130,y:0}, src=room.srcOf('flask');
+	brewVolley({room,h,p:h,area:1,a:0,src},spot,{boiling:1},100,{first:src});
+	room.time=.25;
+	room.updateTimers();
+	const z=room.puddles[0];
+	const boss=Object.assign(room.spawnEnemy('ram',[h],1,[130,12]),{immuneT:1,hp:1e5});
+	const dead=Object.assign(room.spawnEnemy('ghoul',[h],1,[155,0]),{hp:1});
+	room.rebuildGrid();
+	room.time=.75;
+	room.updatePuddles(.5);
+	assert.ok(dead.dead && z.firstTick.seen.has(dead.id));
+	assert.ok(!z.firstTick.seen.has(boss.id));
+	assert.deepEqual(room.fx.find(ev=>ev[0]==='die').slice(4,6),[-127,0]);
+	assert.deepEqual(room.fx.filter(e=>e[0]==='pathContact').flatMap(e=>e[4]),[dead.id]);
+	room.time=1.25;
+	room.updatePuddles(.5);
+	assert.ok(z.firstTick.seen.has(boss.id) && boss.hp<1e5);
+	assert.deepEqual(room.fx.filter(e=>e[0]==='pathContact').at(-1)[4],[boss.id]);
+});
+
+test('Угасание сжимает окрашенную заливку, на краю цели остаётся нарисованная капля', async () => {
+	const {readFileSync} = await import('node:fs');
+	const {decodePng} = await import('./test-png.js');
+	const root=new URL('../public/sprites/',import.meta.url);
+	const manifest=JSON.parse(readFileSync(new URL('manifest.json',root)));
+	const art={get(id) {
+		const [cw,ch]=manifest[id].cell;
+		return {img:id,cw,ch};
+	}};
+	const draws=[];
+	const ctx={globalAlpha:1,save(){},restore(){},translate(){},
+		drawImage(img,sx,sy,sw,sh,dx,dy,w,h){draws.push({img,sx,sw,sh,w,h});}};
+	const snap={brewSites:[[[1,0,0,51,0,1,0]]]};
+	let last=Infinity;
+	for(const time of [0,.70,.85,.96,.999]){
+		brewGround(ctx,art,snap,time);
+		const {sx,w,h}=draws.at(-1);
+		assert.equal(sx,0);
+		assert.ok(w>0 && w<last && w===h);
+		last=w;
+	}
+	const tile=decodePng(readFileSync(new URL('path_alchemist.png',root)));
+	const pixel=(x,y)=>[...tile.px.subarray((y*tile.width+x)*4,(y*tile.width+x)*4+4)];
+	// Один и тот же заполненный кадр от начала до конца высыхания.
+	const [red,green,blue,alpha]=pixel(manifest.path_alchemist.cell[0]/2,manifest.path_alchemist.cell[1]/2);
+	assert.ok(blue>red && red>green && alpha>200);
+	const contact={brewTouches:[['pathContact',1,'potion',500,[12],[50,0]]]};
+	brewTouches(ctx,art,contact,.50);
+	const drop=draws.at(-1);
+	assert.ok(pixel(drop.sx+drop.sw/2,drop.sh/2)[3]>200);
+	const burst={brewBursts:[['buildring',0,0,95,3,0,'boiling',1]]};
+	brewSplashes(ctx,art,burst,1);
+	assert.equal(draws.at(-1).img,'path_alchemist_burst');
+	assert.equal(draws.at(-1).w,190);
+	assert.ok(draws.at(-1).sw>=190);
+	draws.length=0;
+	brewSplashes(ctx,art,burst,1.25);
+	assert.equal(draws.length,0);
+});
+
+test('Перекрытые лужи смешиваются до единственного наложения на траву', t => {
+	const stamps=[],composites=[];
+	const layer={globalAlpha:1,resetTransform(){},setTransform(){},clearRect(){},
+		save(){},restore(){},translate(){},drawImage(){stamps.push(this.globalCompositeOperation);}};
+	const Original=Object.getOwnPropertyDescriptor(globalThis,'OffscreenCanvas');
+	Object.defineProperty(globalThis,'OffscreenCanvas',{configurable:true,value:class {
+		constructor(width,height){ Object.assign(this,{width,height}); layer.canvas=this; }
+		getContext(){return layer;}
+	}});
+	t.after(()=>Original ? Object.defineProperty(globalThis,'OffscreenCanvas',Original) : delete globalThis.OffscreenCanvas);
+	const ctx={globalAlpha:1,canvas:{width:1280,height:720},save(){},restore(){},resetTransform(){},getTransform(){return {};},
+		drawImage(img){composites.push([img,this.globalAlpha]);}};
+	const sites=[[[1,0,0,51,0,3,0]],[[2,40,0,51,0,3,0]]];
+	brewGround(ctx,{get:id=>({img:id,cw:64,ch:64})},{brewSites:sites},1);
+	assert.deepEqual(stamps,['lighten','lighten']);
+	assert.deepEqual(composites,[[layer.canvas,.5]]);
+});
+
+test('Пятно следует только за подтверждённой живой целью и исчезает при превращении', () => {
+	const contacts=[['pathContact',1,'potion',500,[10,20,30],[1,2,3,4,5,6]]];
+	const snap={brewTouches:contacts,eIdx:new Map([[10,0],[20,6]]),e:[10,0,1,2,1,0,20,0,3,4,1,0]};
+	const game={enemyPos(id,pos){return id===30 ? null : Object.assign(pos,{x:77,y:55});}};
+	let pos;
+	const stamps=[];
+	const ctx={save(){},restore(){},translate(x,y){pos=[x,y];},drawImage(){stamps.push(pos);}};
+	const art={get:id=>({img:id,cw:64,ch:64})};
+	snap.e[11]=ST.gold;
+	brewTouches(ctx,art,snap,.65,game);
+	assert.equal(stamps.length,1);
+	assert.equal(stamps[0][0],77);
+	brewTouches(ctx,art,snap,.91,game);
+	assert.equal(stamps.length,1);
+});
+
+test('Защита на тике одной лужи не съедает урон соседней после снятия защиты', () => {
+	const room=new Room('SEAM',()=>{}, {smithy:true,forgeItems:true,forgeLevels:true});
+	room.addPlayer(1,'Герой','alchemist');
+	assert.ok(room.start());
+	const h=room.heroes.get(1), spot={x:140,y:0};
+	brewVolley({room,h,p:h,area:1,a:0,src:room.srcOf('flask')},spot,{splashes:3},100);
+	room.time=.25;
+	room.updateTimers();
+	const boss=Object.assign(room.spawnEnemy('ram',[h],1,[140,22]),{immuneT:.81,hp:1e5});
+	room.rebuildGrid();
+	const [first,next]=room.puddles;
+	first.t=.01;
+	next.t=.05;
+	room.time=.80;
+	room.updatePuddles(.02);
+	assert.equal(boss.hp,1e5);
+	room.time=.84;
+	room.updatePuddles(.04);
+	assert.ok(boss.hp<1e5);
+	const marks=room.fx.filter(e=>e[0]==='pathContact').flatMap(e=>e[4]);
+	assert.deepEqual(marks,[boss.id]);
 });

@@ -1,4 +1,4 @@
-import { trialPathHeroes } from '/shared/weapon-paths.js';
+import { brewTiming, trialPathHeroes } from '/shared/weapon-paths.js';
 import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
@@ -228,7 +228,7 @@ function readBrews(snap, previous, restored) {
 	for (const [id, row] of previous?.brews ?? []) if (row[5] > before) pools.set(id, row);
 	for (const row of restored ?? []) pools.set(row[0], row);
 	for (const fx of previous?.brewBursts ?? []) if (fx[7] + .32 > before) bursts.push(fx);
-	for (const fx of previous?.brewTouches ?? []) if (fx[3] / 1000 + .14 > before) touches.push(fx);
+	for (const fx of previous?.brewTouches ?? []) if (fx[3] / 1000 + brewTiming.stain > before) touches.push(fx);
 	for (const ev of snap.fx) {
 		if (ev[0] === 'brewPool') pools.set(ev[1], ev.slice(1));
 		if (ev[0] === 'brewEnd' && pools.has(ev[1])) {
@@ -2107,7 +2107,10 @@ export class Game {
 				s.y = s.sand.y + s.vy * flight;
 			}
 		}
-		for (const [id, l] of this.lobs) if (vt > l.st + l.fuse + 0.05) this.lobs.delete(id);
+		for (const [id, l] of this.lobs) {
+			const tail = l.brew && l.fuse === brewTiming.bottle ? brewTiming.drop : .05;
+			if (vt > l.st + l.fuse + tail) this.lobs.delete(id);
+		}
 		for (const [id, o] of this.orbs) {
 			const k = vt - o.st;
 			if (k > o.life) {

@@ -8821,6 +8821,7 @@ export class Room {
 				z.t = z.tick;
 				this.grid.query(z.x, z.y, z.r + MAX_ENEMY_R, near);
 				if (z.dmg > 0) {
+					let stained, points;
 					for (const e of near) {
 						const rr = z.r + e.r * 0.5;
 						if (e.dead || dist2(e.x, e.y, z.x, z.y) >= rr * rr) continue;
@@ -8843,11 +8844,21 @@ export class Room {
 							this.hurtEnemy(e, z.dmg * 2.4, z.owner, inheritOrigin(SRC_CHARGED, z.src), 0, 1); // wakes no perks (DESIGN: perks only from weapon hits)
 						}
 						let src = z.src ?? (z.heal ? SRC.censer : SRC.flask);
-						if (z.firstTick && !z.firstTick.seen.has(e.id)) {
-							z.firstTick.seen.add(e.id);
+						const first = z.firstTick && !z.firstTick.seen.has(e.id);
+						if (first) {
 							src = z.firstTick.src;
+							if (!z.brew) z.firstTick.seen.add(e.id);
 						}
-						this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src, undefined, undefined, z.brew ? round3(this.time) : undefined);
+						const hp = e.hp;
+						const dealt = this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src,
+							z.brew ? z.x - e.x : undefined, z.brew ? z.y - e.y : undefined, z.brew ? round3(this.time) : undefined);
+						// Невредимый босс может выйти из защиты до тика соседней лужи.
+						if (z.brew && e.boss && e.immuneT > this.time) e.mixtureTicks.delete(z.owner.pid);
+						if (z.brew && dealt > 0 && (e.dead || e.hp < hp)) {
+							if (first) z.firstTick.seen.add(e.id);
+							(stained ??= []).push(e.id);
+							(points ??= []).push(Math.round(e.x), Math.round(e.y));
+						}
 						if (z.burn && !e.dead) this.burn(e, z.owner, z.burn, z.burnDur ?? 2, undefined, z.src);
 						if (z.resonance && !e.dead) { e.resonanceT = this.time + 1; e.resonancePower = z.resonance; e.resonanceWeapon = z.src.weapon; }
 						if (z.drag && !e.dead && !e.boss) {
@@ -8858,6 +8869,7 @@ export class Room {
 							e.markT = Math.max(e.markT, this.time + z.tick + 0.3);
 						}
 					}
+					if (stained) this.fx.push(['pathContact', z.owner.pid, 'potion', Math.round(this.time * 1000), stained, points]);
 					this.breakAround(z.x, z.y, z.r, z.owner);
 				}
 			}

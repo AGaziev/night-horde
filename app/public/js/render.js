@@ -1,4 +1,5 @@
-import { brewGround, brewTouches } from './alchemist-paths.js';
+import { brewTiming } from '/shared/weapon-paths.js';
+import { brewGround, brewSplashes, brewTouches, drawBottleBreak } from './alchemist-paths.js';
 import { kitAt } from './boss-items.js';
 import { findContactPose, findFlags, findGround, findHeroes, mapRadar } from './map-finds.js';
 // Canvas 2D renderer: everything is procedural.
@@ -475,7 +476,9 @@ export class Renderer {
 			else this.drawAuras(ctx, game, now);
 			this.entranceBoss = null;
 			this.drawEnemies(ctx, view, now);
-			if (view.b.brewTouches) brewTouches(ctx, this.sprites, view.b, tm);
+			if (game.lobs?.size) this.drawLobs(ctx, game, now, true);
+			if (view.b.brews || view.b.brewBursts) brewSplashes(ctx, this.sprites, view.b, tm);
+			if (view.b.brewTouches) brewTouches(ctx, this.sprites, view.b, tm, game);
 			if (game.findField) findFlags(ctx, this, game);
 			if (game.forgeLevels) this.drawFirecrackers(ctx, game.rings, tm, true);
 			if (game.saltSparks?.length) this.drawSaltSparks(ctx, game);
@@ -507,7 +510,7 @@ export class Renderer {
 			this.drawCones(ctx, game);
 			this.drawColdWaves(ctx, game);
 			this.drawCrescents(ctx, game);
-			this.drawLobs(ctx, game, now);
+			this.drawLobs(ctx, game, now, false);
 			this.drawEventSky(ctx, game, now);
 			this.drawEffects(ctx, game);
 			this.drawHordeCombatFx(ctx, game);
@@ -3800,11 +3803,16 @@ export class Renderer {
 		}
 	}
 
-	drawLobs(ctx, game, now) {
+	drawLobs(ctx, game, now, brewOnly) {
 		if (!game.lobs.size) return;
 		const vt = game.view.tm;
 		for (const l of game.lobs.values()) {
+			if (brewOnly !== undefined && !!l.brew !== brewOnly) continue;
 			const k = (vt - l.st) / l.fuse;
+			if (l.brew && l.fuse === brewTiming.bottle && k >= 1) {
+				drawBottleBreak(ctx, this.sprites, l, vt);
+				continue;
+			}
 			if (k < 0 || k > 1.05) continue;
 			const kk = Math.min(1, k);
 			if (l.kind >= 4 && l.kind <= 6 && drawFlask(ctx, this.sprites, l, kk)) continue;
