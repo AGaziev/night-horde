@@ -5664,7 +5664,13 @@ export class Room {
 		if (e.boss) this.runLog?.bossHit(this, e, dealt, h);
 		if (e.finLord && h) e.by.set(h.pid, (e.by.get(h.pid) ?? 0) + dealt);
 		this.lastCrit = crit;
-		let fallAt = contactAt;
+		// Момент контакта принадлежит удару, даже когда в пакете нет места для числа.
+		const itemContact = !src.dot && (src.bossItem || h?.bossItems?.arc?.start === now ||
+			(e.nail?.field?.start === now && e.nail.field.pid === h?.pid));
+		const hitAt = contactAt ?? (itemContact ? now : undefined);
+		const pathKill = e.hp <= 0 && hitAt !== undefined && h?.smithy?.paths &&
+			(src.weapon === h.startWeapon || src.weapon === 'face') && Object.keys(h.smithy.paths).length;
+		const fallAt = pathKill ? hitAt : contactAt;
 		if (src.living) {
 			const batch = h.liveHits ??= new Map();
 			const hit = batch.get(e);
@@ -5675,7 +5681,7 @@ export class Room {
 		} else if (crit && this.critFx < MAX_CRIT_FX) {
 			this.critFx++;
 			const hit = ['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 1, h.pid];
-			if (contactAt !== undefined) hit.push(contactAt, src.weapon);
+			if (fallAt !== undefined) hit.push(fallAt, src.weapon);
 			this.fx.push(hit);
 		} else if (this.hitFx < MAX_HIT_FX) {
 			this.hitFx++;
@@ -5683,14 +5689,7 @@ export class Room {
 			if (src.dot) this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 2]);
 			else {
 				const hit = ['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg))];
-				if (contactAt !== undefined || src.bossItem || h?.bossItems?.arc?.start === this.time ||
-					(e.nail?.field.start === this.time && e.nail.field.pid === h?.pid)) {
-					const at = contactAt ?? this.time;
-					hit.push(0, h.pid, at, src.weapon);
-					// Число родного удара или его копии мог датировать предмет босса.
-					if (e.hp <= 0 && (src.weapon === h.startWeapon || src.weapon === 'face') &&
-						h.smithy?.paths && Object.keys(h.smithy.paths).length) fallAt = at;
-				}
+				if (hitAt !== undefined) hit.push(0, h.pid, hitAt, src.weapon);
 				this.fx.push(hit);
 			}
 		}
@@ -5700,7 +5699,7 @@ export class Room {
 				fallX = e.x - h.x;
 				fallY = e.y - h.y;
 			}
-			this.killEnemy(e, h, src, fallX, fallY, fallAt);
+			this.killEnemy(e, h, src, fallX, fallY, fallAt, reaction.statueShards);
 			if (burning && !src.bossItem) this.spreadAsh(e, ashHeat);
 			if (!src.bossItem && e.heat > 0) this.jumpHeat(e);
 			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage, src)) this.spreadAsh(e);
@@ -5819,7 +5818,7 @@ export class Room {
 			dmg *= REACT.shatterMul;
 			e.frozenT = now;
 			e.thawT = now + FREEZE_IMMUNE;
-			breakStatue(this, e); // #231 «Ледяная крепость»: anyone's physical hit shatters the statue
+			reaction.statueShards = breakStatue(this, e); // #231 «Ледяная крепость»: anyone's physical hit shatters the statue
 			this.reacted('shatter', e.x, e.y, REACT.shatterR);
 			this.splash(e.x, e.y, REACT.shatterR, dmg * REACT.shatterFrac, h, this.reactionSource(e, SRC_R.shatter, src, dmg), e);
 		}
@@ -5979,10 +5978,14 @@ export class Room {
 		timedControl(e, 'slow', slow, dur, owner, this.time);
 	}
 
-	killEnemy(e, h, src = SRC_NONE, fallX = 0, fallY = 0, fallAt) {
-		breakStatue(this, e);
+	killEnemy(e, h, src = SRC_NONE, fallX = 0, fallY = 0, fallAt, statueShards) {
+		statueShards ??= breakStatue(this, e);
 		if (e.dead) return;
 		e.dead = true;
+		if (fallAt !== undefined) {
+			statueShards?.push(fallAt);
+			if (e.glass) e.glass.fallAt = fallAt;
+		}
 		if (e.nail?.end > this.time) e.nail.field.end = this.time;
 		if (this.forgeLevels) { skinOnDeath(this, h, e, src); dollDeath(this, e, src); }
 		if (h?.arsenal?.ash && !src.bossItem) leaveEmbers(this, h, e, src);
@@ -6008,6 +6011,8 @@ export class Room {
 			if (fallAt !== undefined) {
 				if (ev.length === 4) ev.push(0, 0);
 				ev.push(fallAt, e.id);
+				// Облик мог измениться уже после предыдущего снимка.
+				if (statueShards || e.glass || e.goldUntil > this.time) ev.push(1);
 			}
 			if (this.dieFx < MAX_DIE_FX) {
 				this.dieFx++;
