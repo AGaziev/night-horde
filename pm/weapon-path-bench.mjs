@@ -7,7 +7,7 @@ import { tickArsenal } from '../app/server/arsenal-combat.js';
 import { heroVerbTick } from '../app/server/hero-verbs.js';
 import { dealt, gearOf } from '../app/public/shared/arsenal.js';
 import { evolutionCards } from '../app/public/shared/evolutions.js';
-import { PATH_LEVELS, knightCardPaths, takeStep, weaponPaths } from '../app/public/shared/weapon-paths.js';
+import { PATH_LEVELS, alchemistCardPaths, knightCardPaths, takeStep, weaponPaths } from '../app/public/shared/weapon-paths.js';
 import { enemyHpScale } from '../app/public/shared/content.js';
 
 export const builds = {
@@ -36,6 +36,12 @@ export const builds = {
 		{ ordinary: "spring ice teeth knightSpringboard ice knightAcrobats sink pawl knightOle scythe ratchet stop rime shutter boots knightHares spring spool ratchet width pawl ratchet ash dash ice sink cord width cord reach spur boots flint ash edge cord",
 			trial: "longBlade:1 cleave:1 longBlade:2 longBlade:3 cleave:2" },
 	],
+	alchemist: [
+		{ ordinary: "spring ice stop sink ratchet fuel grip reach quicksilver edge flint alchemistGlass ice hammer spring alchemistSalamander pawl scythe dash special teeth pawl width cord blast ash dash hold cordWeight width rime grip ash edge spring cord",
+			trial: "splashes:1 splashes:2 splashes:3 boiling:1 boiling:2" },
+		{ ordinary: "spring ice teeth alchemistGlass ice alchemistShatter sink pawl fuel scythe ratchet stop rime shutter boots alchemistSalamander spring spool ratchet width pawl ratchet ash dash ice sink cord width cord reach spur boots flint ash edge cord",
+			trial: "boiling:1 splashes:1 boiling:2 boiling:3 splashes:2" },
+	],
 };
 
 export const checkpoints = [
@@ -47,7 +53,8 @@ const dt = 1 / 30;
 const seconds = 24;
 
 export function benchPaths(hero) {
-	return weaponPaths[hero].filter(p => !p.move && (hero !== 'knight' || knightCardPaths.includes(p.id)));
+	const partial = {knight: knightCardPaths, alchemist: alchemistCardPaths}[hero];
+	return weaponPaths[hero].filter(p => !p.move && (!partial || partial.includes(p.id)));
 }
 
 function equip(h, record, path, point) {
@@ -81,12 +88,12 @@ function equip(h, record, path, point) {
 function scene(hero, sample, path, point, kind) {
 	const room = new Room('BENCH', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	room.setMode('lunch');
-	const party = ['stormcaller', 'smith', hero === 'knight' ? hero : 'herald'];
+	const party = ['stormcaller', 'smith', ['knight','alchemist'].includes(hero) ? hero : 'herald'];
 	for (const [index, id] of party.entries()) room.addPlayer(index + 1, id, id);
 	if (path !== null) room.handle(1, { t: 'weapon-paths', enabled: true });
 	assert.ok(room.start());
 	const h = [...room.heroes.values()].find(h => h.hero === hero);
-	if (hero === 'knight' && path !== null) initPaths(room, h);
+	if (['knight','alchemist'].includes(hero) && path !== null) initPaths(room, h);
 	for (const ally of room.heroes.values()) if (ally !== h) ally.offline = true;
 	const { level, time, chests } = checkpoints[point];
 	Object.assign(h, { x: 84, y: 0, level, smithyPower: .12 * chests[sample] });

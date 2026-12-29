@@ -5526,7 +5526,7 @@ export class Room {
 	}
 
 	// The single damage entry point: mark → crit → reactions → armor → hp → burn.
-	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt) {
+	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt, timedFall = false) {
 		this.lastCrit = false;
 		if (e.dead || dmg <= 0) return 0;
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
@@ -5694,7 +5694,7 @@ export class Room {
 				fallX = e.x - h.x;
 				fallY = e.y - h.y;
 			}
-			this.killEnemy(e, h, src, fallX, fallY);
+			this.killEnemy(e, h, src, fallX, fallY, timedFall ? contactAt : undefined);
 			if (burning && !src.bossItem) this.spreadAsh(e, ashHeat);
 			if (!src.bossItem && e.heat > 0) this.jumpHeat(e);
 			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage, src)) this.spreadAsh(e);
@@ -5973,7 +5973,7 @@ export class Room {
 		timedControl(e, 'slow', slow, dur, owner, this.time);
 	}
 
-	killEnemy(e, h, src = SRC_NONE, fallX = 0, fallY = 0) {
+	killEnemy(e, h, src = SRC_NONE, fallX = 0, fallY = 0, fallAt) {
 		breakStatue(this, e);
 		if (e.dead) return;
 		e.dead = true;
@@ -5999,6 +5999,10 @@ export class Room {
 			if ((fallX || fallY) && !e.boss && !e.def.special && !e.elite) {
 				const scale = 127 / Math.hypot(fallX, fallY);
 				ev.push(Math.round(fallX * scale), Math.round(fallY * scale));
+			}
+			if (fallAt !== undefined) {
+				if (ev.length === 4) ev.push(0, 0);
+				ev.push(fallAt, e.id);
 			}
 			this.fx.push(ev);
 		}
@@ -7358,6 +7362,10 @@ export class Room {
 		if (pool) {
 			pool.anchorExtended = true;
 			pool.life += 1.6;
+			if (pool.brew) {
+				pool.brew[5] = round3(pool.brew[5] + 1.6);
+				this.fx.push(['brewEnd', pool.id, pool.brew[5]]);
+			}
 		}
 		return true;
 	}
@@ -7834,6 +7842,7 @@ export class Room {
 		for (const p of this.puddles) if (p.owner === h && p.tag === tag) mine++;
 		if (mine > max) {
 			const [oldest] = this.puddles.splice(this.puddles.findIndex((p) => p.owner === h && p.tag === tag), 1);
+			if (oldest.brew) this.fx.push(['brewEnd', oldest.id, round3(this.time)]);
 			if (tag === 'embers') (this.emberTimes ??= []).push(oldest.id, oldest.emberBorn, round3(this.time));
 		}
 		return z;
@@ -8806,7 +8815,8 @@ export class Room {
 				if (z.tag === 'embers' && z.emberUntil !== round3(this.time)) {
 					(this.emberTimes ??= []).push(z.id, z.emberBorn, round3(this.time));
 				}
-				z.onEmpty?.();
+				if (z.brew && z.brew[5] !== round3(this.time)) this.fx.push(['brewEnd', z.id, round3(this.time)]);
+				if (!z.brew || this.time >= z.brew[5] - .001) z.onEmpty?.();
 				continue;
 			}
 			if (z.slow > 0) this.slowInPuddle(z);
@@ -8815,6 +8825,7 @@ export class Room {
 				z.t = z.tick;
 				this.grid.query(z.x, z.y, z.r + MAX_ENEMY_R, near);
 				if (z.dmg > 0) {
+					let stained, points;
 					for (const e of near) {
 						const rr = z.r + e.r * 0.5;
 						if (e.dead || dist2(e.x, e.y, z.x, z.y) >= rr * rr) continue;
@@ -8837,11 +8848,23 @@ export class Room {
 							this.hurtEnemy(e, z.dmg * 2.4, z.owner, inheritOrigin(SRC_CHARGED, z.src), 0, 1); // wakes no perks (DESIGN: perks only from weapon hits)
 						}
 						let src = z.src ?? (z.heal ? SRC.censer : SRC.flask);
-						if (z.firstTick && !z.firstTick.seen.has(e.id)) {
-							z.firstTick.seen.add(e.id);
+						const first = z.firstTick && !z.firstTick.seen.has(e.id);
+						if (first) {
 							src = z.firstTick.src;
+							if (!z.brew) z.firstTick.seen.add(e.id);
 						}
-						this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src);
+						const glassDebt = first ? (e.glass?.owed.length ?? 0) : 0;
+						const hp = e.hp;
+						const dealt = this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src,
+							z.brew ? z.x - e.x : undefined, z.brew ? z.y - e.y : undefined, z.brew ? round3(this.time) : undefined, !!z.brew);
+						// Невредимый босс может выйти из защиты до тика соседней лужи.
+						if (z.brew && e.boss && e.immuneT > this.time) e.mixtureTicks.delete(z.owner.pid);
+						// Захват возвращает принятый урон, свежее Стекло записывает его в долг.
+						if (z.brew && first && (dealt > 0 || e.glass?.owed.length > glassDebt)) z.firstTick.seen.add(e.id);
+						if (z.brew && dealt > 0 && (e.dead || e.hp < hp)) {
+							(stained ??= []).push(e.id);
+							(points ??= []).push(Math.round(e.x), Math.round(e.y));
+						}
 						if (z.burn && !e.dead) this.burn(e, z.owner, z.burn, z.burnDur ?? 2, undefined, z.src);
 						if (z.resonance && !e.dead) { e.resonanceT = this.time + 1; e.resonancePower = z.resonance; e.resonanceWeapon = z.src.weapon; }
 						if (z.drag && !e.dead && !e.boss) {
@@ -8852,6 +8875,7 @@ export class Room {
 							e.markT = Math.max(e.markT, this.time + z.tick + 0.3);
 						}
 					}
+					if (stained) this.fx.push(['pathContact', z.owner.pid, 'potion', Math.round(this.time * 1000), stained, points]);
 					this.breakAround(z.x, z.y, z.r, z.owner);
 				}
 			}
@@ -9376,6 +9400,10 @@ export class Room {
 		let zLooks;
 		for (const pz of this.puddles) {
 			const seen = !pz.hidden && visible(pz.x, pz.y);
+			if (pz.brew) {
+				if (seen && pz.outOfView) this.fx.push(['brewPool', ...pz.brew]);
+				pz.outOfView = !seen;
+			}
 			if (pz.tag === 'embers') {
 				if (seen && pz.outOfView) (this.emberTimes ??= []).push(pz.id, pz.emberBorn, pz.emberUntil);
 				pz.outOfView = !seen;
@@ -9553,6 +9581,8 @@ export class Room {
 					const sandShots = sandRows(this);
 					if (sandShots.length) full.sandShots = sandShots;
 					const active = this.puddles.filter(z => z.tag === 'embers' && !z.outOfView);
+					const brews = this.puddles.filter(z => z.brew && !z.outOfView);
+					if (brews.length) full.brews = brews.map(z => z.brew);
 					if (active.length) full.emberTimes = [...(msg.emberTimes ?? []), ...active.flatMap(z => [z.id, z.emberBorn, z.emberUntil])];
 					return full;
 				};

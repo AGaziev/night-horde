@@ -14,7 +14,7 @@ for (const hero of Object.keys(builds)) {
 			const median = values => values.length === 2 ? mean(values) : [...values].sort((a, b) => a - b)[1];
 			const ratio = median(damage) / regular;
 			assert.ok(ratio >= .95 && ratio <= 1.15, 'Урон по боссу: ' + ratio);
-			if (hero === 'knight') assert.ok(Math.min(...damage) >= .85 * Math.max(...damage), 'Разрыв путей: ' + damage);
+			if (hero === 'knight' || hero === 'alchemist') assert.ok(Math.min(...damage) >= .85 * Math.max(...damage), 'Разрыв путей: ' + damage);
 			const solo = paths.findIndex(p => p.id === 'forkedStorm' || p.id === 'bellEcho');
 			if (solo >= 0) {
 				const others = damage.filter((_, index) => index !== solo);
@@ -25,11 +25,15 @@ for (const hero of Object.keys(builds)) {
 			}
 			const kills = paths.map(p => mean(samples(p.id, 'pack')) / pack);
 			for (const [i, p] of paths.entries()) assert.ok(kills[i] <= 1.25, p.name + ' · убийства рядовых: ' + kills[i]);
+			if (hero === 'alchemist') {
+				for (const d of damage) assert.ok(d >= regular*.95 && d <= regular*1.15, 'Одиночная цель: ' + d/regular);
+				if (level >= 28) for (const k of kills) assert.ok(k >= .80 && k <= 1.10, 'Поздняя толпа: ' + k);
+			}
 			if (hero === 'knight' && level >= 28) {
 				const cleave = kills[paths.findIndex(path => path.id === 'cleave')];
 				assert.ok(cleave >= .80 && cleave <= 1.10, 'Рассечение в поздней толпе: ' + cleave);
 			}
-			if (hero === 'knight') assert.ok(Math.min(...kills) >= .85 * Math.max(...kills), 'Разрыв в толпе: ' + kills);
+			if (hero === 'knight' || hero === 'alchemist') assert.ok(Math.min(...kills) >= .85 * Math.max(...kills), 'Разрыв в толпе: ' + kills);
 			const usual = samples(null, 'life'), trial = samples(paths[0].id, 'life');
 			for (const stat of ['maxHp', 'armor', 'regen', 'life']) {
 				const ratio = mean(trial.map(h => h[stat])) / mean(usual.map(h => h[stat]));

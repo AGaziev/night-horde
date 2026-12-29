@@ -2,6 +2,8 @@
 export const trialPathHeroes = ['stormcaller', 'smith', 'herald'];
 export const PATH_LEVELS = [2, 4, 7, 10, 13, 16, 19, 22, 25, 28];
 export const CHAIN_STORM = { targets: [3, 5, 7, 7], jump: 116, repeat: .7, delay: .26 };
+export const brewTiming = { bottle: .13, drop: .11, stain: .40 };
+export const alchemistCardPaths = ['splashes', 'boiling'];
 export const knightCardPaths = ['cleave', 'longBlade'];
 export const KNIGHT_CUT = { extension: [0, 51, 111, 111], travel: [0, 155, 300, 300],
 	spread: Math.PI * 25 / 180, width: 27, duration: .23, shove: 110 };
@@ -206,11 +208,11 @@ export const weaponPaths = {
 		weapon("splashes", "Брызги",
 			["Рядом ложатся две малые лужи", "2 × 50%"],
 			["Вокруг ложатся четыре лужи", "4 × 50%"],
-			["Все пять луж большие", "радиус 51, сила 70%"],
+			["Боковые лужи накрывают соседние ряды", "радиус 51, сила 70%"],
 		),
 		weapon("boiling", "Кипение",
-			["Лужа взрывается под конец", "радиус 51"],
-			["Взрыв вдвое шире лужи", "51 → 95"],
+			["Лужа вскипает перед исчезновением", "радиус 51"],
+			["Взрыв бьёт за край лужи", "радиус 51 → 95"],
 			["Из взрыва летят три склянки", "малые, без нового взрыва"],
 		),
 		weapon("largeFlask", "Большая колба",

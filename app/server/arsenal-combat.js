@@ -13,6 +13,7 @@ import * as witch from './evo-witch.js';
 import * as spearmaiden from './evo-spearmaiden.js';
 import { chainStrike, shapedStorm, stormRoutes } from './chain-storm.js';
 import * as stormcaller from './evo-stormcaller.js';
+import { brewRanks, brewVolley } from './alchemist-paths.js';
 import * as alchemist from './evo-alchemist.js';
 import { loosen } from './evo-alchemist-glass.js';
 import * as knight from './evo-knight.js';
@@ -93,6 +94,7 @@ function build(room, h, source, scale = 1) {
 			lord: (lord[n] / lane[n]) * (n === 0 && id === 'aura' ? 1.25 : 1),
 		},
 	};
+	if (h.mods.pathPackMul) src.smithy.pack *= h.mods.pathPackMul;
 	if (h.mods.pathBossMul) {
 		src.smithy.boss *= h.mods.pathBossMul;
 		src.smithy.lord *= h.mods.pathBossMul;
@@ -425,6 +427,15 @@ function fire(model, from, kind, mul = 1) {
 			break;
 		case 'flask': {
 			const spot = position(target);
+			const ranks = brewRanks(h);
+			if (ranks) {
+				const dose = alchemist.pour(c, false);
+				brewVolley(c, spot, ranks, c.power * mul, {
+					hit: src, first: sourceFor(c), appearance: dose?.charge ? (dose.charge.gold ? 2 : 1) : 0,
+					landed: z => alchemist.land(c, dose, z, c.power * mul),
+				});
+				break;
+			}
 			flask(c, spot, false);
 			if (b.teeth) for (const j of [-1, 1]) flask(c, point(spot, a + Math.PI / 2, 58 * j), true);
 			break;
