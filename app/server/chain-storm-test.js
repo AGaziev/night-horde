@@ -4,6 +4,8 @@ import { registerHooks } from 'node:module';
 import { specs } from '../public/shared/arsenal.js';
 import { tickArsenal } from './arsenal-combat.js';
 import { Room } from './game.js';
+import { enemyFrame } from './test-enemy-frame.js';
+import { tickBossFields } from './boss-items.js';
 import { smithyTick } from './smithy.js';
 
 const hooks = registerHooks({ resolve(name, ctx, next) {
@@ -147,9 +149,13 @@ for (const me of [1,2]) for (const key of [false,true]) test('Очередь с�
 	const oldState = prev.e[prev.eIdx.get(struck.id) + 5];
 	assert.equal(snap.beforeBreakEnemies[snap.eIdx.get(struck.id) + 5], oldState);
 	assert.notEqual(snap.e[snap.eIdx.get(struck.id) + 5], oldState);
-	game.view.tm = 10.0999; game.applyEffects();
-	assert.equal(game.zaps.length, 0);
-	game.view.tm = 10.1; game.applyEffects();
+	const before = enemyFrame(Renderer, game, prev, snap, 10.0999);
+	assert.ok(before.standing.has(foes[1].id));
+	assert.deepEqual([game.zaps.length, game.numbers.length, game.enemyFalls.length], [0,0,0]);
+	const frame = enemyFrame(Renderer, game, prev, snap, 10.1);
+	assert.ok(!frame.standing.has(foes[1].id) && frame.images.includes('fall_ghoul'));
+	assert.ok(game.numbers.length > 0);
+	assert.deepEqual(game.enemyFalls.map(f => f.id), [foes[1].id]);
 	const links = game.zaps.filter(z => z.born !== undefined);
 	assert.equal(links.length, confirmed.length);
 	for (const [i,z] of links.entries()) {
@@ -346,10 +352,13 @@ for (const attack of ['stormcaller', 'smith', 'herald', 'longChain']) for (const
 		assert(stale >= 0);
 		assert.equal(rows[stale+4],oldHealth);
 		assert(rows.some((x,i) => i % E_STRIDE === 0 && x === dying.id));
-		game.view.tm = current.tm - .0001; game.applyEffects();
-		assert(!current.applied);
-		game.view.tm = current.tm; game.applyEffects();
-		assert(current.applied);
+		const beforeFrame = enemyFrame(Renderer, game, previous, current, current.tm - .0001);
+		assert(!current.applied && beforeFrame.standing.has(dying.id));
+		assert.deepEqual([game.numbers.length, game.enemyFalls.length], [0,0]);
+		const frame = enemyFrame(Renderer, game, previous, current, current.tm);
+		assert(current.applied && !frame.standing.has(dying.id) && frame.images.includes('fall_ghoul'));
+		assert.ok(game.numbers.length > 0);
+		assert.deepEqual(game.enemyFalls.map(f => f.id), [dying.id]);
 		if (hero !== 'herald') {
 			const flash = game.forgeFx.get(1).find(f => f.data[0] === (hero === 'smith' ? 1 : 71));
 			assert(flash.start < current.tm && flash.start > previous.tm);
@@ -497,3 +506,47 @@ test('Свободные стволы возвращают часть урона
 		assert.ok(solo > split && solo < split * [0,2,3,5][rank]);
 	}
 });
+
+for (const [hero, path] of [['smith', 'heavyHammer'], ['stormcaller', 'chainStorm'], ['herald', 'greatBell']]) {
+	test('Личина · ' + path + ' · смертельное число копии между снимками', () => {
+		const { r, h, foes, fire, wire } = field(0, 2, hero);
+		const { game, net } = connect(r, 2);
+		h.smithy.paths[path] = 2;
+		h.bossItems.ids = ['face'];
+		h.mods.critChance = 0;
+		r.time = 10;
+		fire();
+		for (let i=1; i<45; i++) {
+			r.time = 10 + i/30;
+			tickArsenal(r, 1/30);
+		}
+		const [dead, neighbour] = foes;
+		dead.hp = 1;
+		neighbour.x = dead.x + 1;
+		r.rebuildGrid();
+		r.snapshot(); net.receive(wire.at(-1));
+		const previous = game.latest();
+		game.view.tm = previous.tm; game.applyEffects();
+		const numbers = game.numbers.length;
+		r.time = 11.5;
+		tickBossFields(r, 1/30);
+		for (let i=0; i<=5; i++) {
+			r.time = 11.5 + i/30;
+			tickArsenal(r, 1/30);
+		}
+		const hit = r.fx.find(ev => ev[0] === 'hit' && ev[7] === 'face' && ev[1] === Math.round(dead.x));
+		assert.ok(hit && dead.dead && !neighbour.dead);
+		const at = hit[6];
+		r.time = 11.7;
+		r.snapshot(); net.receive(wire.at(-1));
+		const snap = game.latest();
+		const before = enemyFrame(Renderer, game, previous, snap, at - .001);
+		assert.ok(before.standing.has(dead.id));
+		assert.equal(game.numbers.length, numbers);
+		const frame = enemyFrame(Renderer, game, previous, snap, at);
+		assert.ok(!frame.standing.has(dead.id) && frame.standing.has(neighbour.id));
+		assert.ok(frame.images.includes('fall_ghoul') && !frame.images.includes('ghoul'));
+		assert.ok(game.numbers.length > numbers);
+		assert.deepEqual(game.enemyFalls.map(f => [f.id, f.born]), [[dead.id, at]]);
+	});
+}
