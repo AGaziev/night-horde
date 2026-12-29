@@ -110,9 +110,9 @@ export function takeBossItem(room, h, msg) {
 		if (h.st === 1) activateAegis(room, h);
 	}
 	sendBossHand(room, h);
-	room.updateFrozen();
 }
 
+// Бой на выборе предмета идёт и в соло. Пауза останавливает и бой, и отсчёт руки.
 export function tickBossHands(room, dt) {
 	for (const h of room.heroes.values()) {
 		const b = h.bossItems;
@@ -121,14 +121,12 @@ export function tickBossHands(room, dt) {
 			if (b.hand && !b.suspended) {
 				b.suspended = true;
 				sendBossHand(room, h);
-				room.updateFrozen();
 			}
 			continue;
 		}
 		if (b.suspended) {
 			b.suspended = false;
 			sendBossHand(room, h);
-			room.updateFrozen();
 		}
 		if (b.hand) {
 			b.hand.left -= dt;
@@ -137,8 +135,6 @@ export function tickBossHands(room, dt) {
 		if (b.hand || !b.queue.length || h.smithy.stage < b.catchupStage) continue;
 		b.hand = draw(room, h, b.queue.shift());
 		sendBossHand(room, h);
-		room.smithyOpen = false;
-		room.updateFrozen();
 	}
 }
 
@@ -226,12 +222,17 @@ export function stopTime(room, h, before) {
 		}
 	}
 	for (const s of room.hostile) if (s.life > 0 && near(h, s, 450)) {
+		s.sandAt = room.time;
 		s.sandUntil = room.time + 3;
 		room.fx.push(['sandshot', s.id, s.x, s.y, room.time, s.sandUntil, s.life]);
 	}
 	h.hp = Math.max(1, h.hp);
 	return true;
 }
+
+// Место, скорость и остаток полёта выстрелов, которых коснулись часы.
+export const sandRows = room => room.hostile.filter(s => s.sandUntil && s.life > 0)
+	.map(s => [s.id, s.x, s.y, s.vx, s.vy, s.r ?? 0, s.sandUntil, s.life, s.sandAt]);
 
 export function bossDash(room, h) {
 	// До ускорения рывка Шпора снимала 0,24 с за ранг с базовых 12 с.

@@ -1071,10 +1071,15 @@ export class Game {
 				?? snap.bossHits?.filter(hit => hit[5] === field.pid && hit[6] === field.start);
 			return contacts?.length ? { ...field, contacts } : field;
 		});
-		for (const [id,x,y,vx,vy,r,until,life] of msg.sandShots ?? []) {
-			if (this.hostile.has(id)) continue;
-			this.hostile.set(id, { x0:x, y0:y, vx, vy, r, x, y, show:true, st:tm,
-				end:Math.max(tm,until)+life, sand:{x,y,at:tm,until:Math.max(tm,until)} });
+		// Ключ чинит и знакомый выстрел: пакет с остановкой мог потеряться. После остановки
+		// строка несёт текущее место, поэтому полёт продолжается отсюда.
+		for (const [id,x,y,vx,vy,r,until,life,since] of msg.sandShots ?? []) {
+			const known = this.hostile.get(id);
+			if (known?.sand?.at === since) continue;
+			const stopped = until > tm, at = stopped ? since : tm;
+			const sand = { x, y, at, until: stopped ? until : tm };
+			if (known) Object.assign(known, { sand, end: sand.until + life });
+			else this.hostile.set(id, { x0:x, y0:y, vx, vy, r, x, y, show:true, st:at, end:sand.until + life, sand });
 		}
 		snap.eIdx = indexFlat(snap.e, E_STRIDE);
 		snap.fallBodies = matchEnemyFalls(last, snap);

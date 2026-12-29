@@ -11,7 +11,7 @@ export function bossIcon(id) {
 export function bossPicker(net, game) {
 	const panel = document.getElementById('boss-picker'), options = panel.querySelector('div');
 	const timer = panel.querySelector('time');
-	let hand, end, clock;
+	let hand, clock;
 	const pick = (i, id = hand?.id) => {
 		if (!hand || hand.id !== id || !Number.isInteger(i) || !hand.options[i]) return false;
 		if (net.connected) net.send({ t: 'boss-pick', id: hand.id, i });
@@ -30,6 +30,7 @@ export function bossPicker(net, game) {
 			button.dataset.item = id;
 			if (next.index === i) button.classList.add('automatic');
 			const pic = bossIcon(id), name = document.createElement('strong');
+			pic.ariaHidden = 'true';
 			const line = document.createElement('span'), key = document.createElement('kbd');
 			name.textContent = item.name;
 			line.textContent = item.text;
@@ -44,8 +45,13 @@ export function bossPicker(net, game) {
 			button.onclick = () => pick(i, next.id);
 			return button;
 		}));
-		end = performance.now() + next.left * 1000;
-		const update = () => { timer.textContent = Math.max(0, Math.ceil((end - performance.now()) / 1000)) + ' с'; };
+		let left = next.left, seen = performance.now();
+		const update = () => {
+			const now = performance.now();
+			if (!game.frozen) left -= (now - seen) / 1000; // пауза в меню держит и отсчёт на сервере
+			seen = now;
+			timer.textContent = Math.max(0, Math.ceil(left)) + ' с';
+		};
 		update();
 		clock = setInterval(update, 125);
 	}
@@ -100,13 +106,30 @@ export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm)
 }
 
 // У общих запасных лент радиус тела указан в пикселях исходного рисунка.
-function fieldFallback(ctx, sprites, key, frame, x, y, radius) {
+function fieldFallback(ctx, sprites, key, frame, x, y, radius, tint) {
 	const s = sprites.get(key);
 	if (s) stamp(ctx, sprites, key, Math.min(frame, s.frames - 1), x, y, radius * s.cw / s.body);
 	else {
 		// Запасной лист принадлежит другой вещи и едет, только когда отказал основной.
 		const group = sprites.manifest?.[key]?.load;
 		if (group) sprites.warm(group);
+		haze(ctx, x, y, radius, tint);
+	}
+}
+
+// Рисунков ещё нет: мягкая дымка держит край действия на настоящем радиусе.
+const tints = { fall:'255,214,140', ward:'255,206,112', aegis:'255,206,112', salt:'226,238,244', smoke:'176,188,190',
+	camp:'255,178,92', anchor:'132,206,186', sand:'240,208,128', debt:'255,184,96' };
+function haze(ctx, x, y, radius, tint) {
+	for (let i = 0; i < 14; i++) {
+		const angle = i * Math.PI / 7 + .2 * Math.sin(i * 5), size = radius * (.27 + .05 * Math.sin(i * 3));
+		const px = x + Math.cos(angle) * (radius - size), py = y + Math.sin(angle) * (radius - size);
+		const cloud = ctx.createRadialGradient(px, py, 0, px, py, size);
+		cloud.addColorStop(0, `rgba(${tint},.5)`);
+		cloud.addColorStop(.6, `rgba(${tint},.22)`);
+		cloud.addColorStop(1, `rgba(${tint},0)`);
+		ctx.fillStyle = cloud;
+		ctx.fillRect(px - size, py - size, size * 2, size * 2);
 	}
 }
 
@@ -129,7 +152,7 @@ function shatter(ctx, sprites, field, age) {
 				y + Math.sin(angle) * radius * reach - height);
 		}
 	} else if (age < .5 && !sprites.get(key)) {
-		fieldFallback(ctx, sprites, 'item_horn', Math.floor(age * 8), x, y, radius);
+		fieldFallback(ctx, sprites, 'item_horn', Math.floor(age * 8), x, y, radius, tints[id]);
 	}
 	if (ward && age < .2) {
 		// Осколок касается тела в точке серверного попадания, даже если цель уже исчезла.
@@ -146,7 +169,7 @@ function drawAction(ctx, sprites, game, field, tm) {
 	switch (id) {
 		case 'fall': {
 			const frame = Math.min(3, Math.floor(age * 8));
-			if (!stamp(ctx, sprites, 'bi_wave', frame, x, y, 800)) fieldFallback(ctx, sprites, 'item_horn', frame, x, y, 400);
+			if (!stamp(ctx, sprites, 'bi_wave', frame, x, y, 800)) fieldFallback(ctx, sprites, 'item_horn', frame, x, y, 400, tints.fall);
 			break;
 		}
 		case 'ward':
@@ -155,13 +178,13 @@ function drawAction(ctx, sprites, game, field, tm) {
 			break;
 		case 'salt': {
 			const frame = left < .24 ? 2 : left < .6 ? 1 : 0;
-			if (!stamp(ctx, sprites, 'bi_fx_salt', frame, x, y)) fieldFallback(ctx, sprites, 'salt_ring', 5, x, y, 130);
+			if (!stamp(ctx, sprites, 'bi_fx_salt', frame, x, y)) fieldFallback(ctx, sprites, 'salt_ring', 5, x, y, 130, tints.salt);
 			break;
 		}
 		case 'camp': {
 			const flicker = Math.floor(age * 7);
 			if (!stamp(ctx, sprites, 'bi_fx_light', left < .45 ? 2 : flicker % 2, x, y)) {
-				fieldFallback(ctx, sprites, 'item_horn', 1, x, y, 150);
+				fieldFallback(ctx, sprites, 'item_horn', 1, x, y, 150, tints.camp);
 			}
 			if (!stamp(ctx, sprites, 'bi_fx_camp', left < .4 ? 3 : flicker % 3, x, y - 13)) {
 				stamp(ctx, sprites, 'campfire', flicker % 4, x, y - 12, 44);
@@ -170,18 +193,18 @@ function drawAction(ctx, sprites, game, field, tm) {
 		}
 		case 'smoke': {
 			const frame = left < .35 ? 3 : [0, 1, 2, 1][Math.floor(age * 5) % 4];
-			if (!stamp(ctx, sprites, 'bi_fx_smoke', frame, x, y)) fieldFallback(ctx, sprites, 'item_smoke', frame, x, y, 110);
+			if (!stamp(ctx, sprites, 'bi_fx_smoke', frame, x, y)) fieldFallback(ctx, sprites, 'item_smoke', frame, x, y, 110, tints.smoke);
 			break;
 		}
 		case 'anchor': {
 			const frame = age < .14 ? 0 : age < .25 ? 1 : left < .25 ? 3 : 2;
 			const lift = Math.max(0, 1 - age / .14) * 25;
-			if (!stamp(ctx, sprites, 'bi_fx_anchor', frame, x, y - 9 - lift)) stamp(ctx, sprites, 'bi_anchor', frame, x, y, 48);
+			if (!stamp(ctx, sprites, 'bi_fx_anchor', frame, x, y - 9 - lift)) stamp(ctx, sprites, 'bi_anchor', frame, x, y, 48) || haze(ctx, x, y, 34, tints.anchor);
 			break;
 		}
 		case 'sand': {
 			const frame = age < .18 ? 0 : left < .36 ? 3 : 1 + Math.floor(age * 6) % 2;
-			if (!stamp(ctx, sprites, 'bi_fx_sand', frame, x, y - 36)) stamp(ctx, sprites, 'bi_sand', frame, x, y - 36);
+			if (!stamp(ctx, sprites, 'bi_fx_sand', frame, x, y - 36)) stamp(ctx, sprites, 'bi_sand', frame, x, y - 36) || haze(ctx, x, y - 36, 26, tints.sand);
 			for (const shot of game.hostile.values()) {
 				if (shot.show && shot.sand?.at === start && shot.sand.until > tm) stamp(ctx, sprites, 'bi_sand_grain', 0, shot.x + 6, shot.y - 5, 6);
 			}
@@ -189,7 +212,7 @@ function drawAction(ctx, sprites, game, field, tm) {
 		}
 		case 'debt': {
 			const frame = Math.min(3, Math.floor(age * 12));
-			if (!stamp(ctx, sprites, 'bi_fx_debt', frame, x, y)) stamp(ctx, sprites, 'bi_blood_step', frame, x, y);
+			if (!stamp(ctx, sprites, 'bi_fx_debt', frame, x, y)) stamp(ctx, sprites, 'bi_blood_step', frame, x, y) || haze(ctx, x, y, 26, tints.debt);
 			break;
 		}
 	}

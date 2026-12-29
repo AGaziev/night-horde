@@ -25,7 +25,7 @@ for (const n of [1, 4, 8]) test('Четыре босса, независимые
 	for (let round = 1; round <= 4; round++) {
 		boss(room);
 		tickBossHands(room, .03);
-		assert.equal(room.frozen, n === 1);
+		assert.equal(room.frozen, false);
 		for (const h of room.heroes.values()) {
 			const { options } = h.bossItems.hand;
 			assert.equal(new Set(options).size, 3);
@@ -216,21 +216,24 @@ test('Догоняющие карты и эволюция имеют приор�
 });
 
 
-test('Старая вкладка продолжает начатую партию и получает автоматический выбор', async () => {
+test('Старую вкладку просят обновиться: остановленный выстрел она рисует не там', async () => {
 	const { Hub } = await import('./game.js');
-	const { clientProto } = await import('./snapshot-codec.js');
+	const { clientProto, PROTO } = await import('./snapshot-codec.js');
 	const messages=[];
 	const hub=new Hub((pid,m)=>messages.push(m),{smithy:true, forgeItems:true, forgeLevels:true});
 	hub.addPlayer(3001,'Герой');
-	hub.handle(3001,{t:'create',hero:'ranger'}); hub.handle(3001,{t:'start'});
-	const room=hub.players.get(3001).room, h=room.heroes.get(3001);
-	clientProto.set(3001,67);
+	hub.handle(3001,{t:'create',hero:'ranger'});
+	const room=hub.players.get(3001).room;
 	try {
-		hub.welcome(3001); assert.equal(messages.findLast(m=>m.t==='welcome').v,67);
-		boss(room); tickBossHands(room,.03);
-		tickBossHands(room,12);
-		assert.equal(h.bossItems.ids.length,1); assert.equal(room.frozen,false);
-		room.finish(true,1); assert.ok(messages.some(m=>m.t==='over'));
+		clientProto.set(3001,69); assert.ok(room.start());
+		assert.ok(!room.smithyClock,'своя партия старой вкладки идёт без кузни и предметов');
+		room.toLobby();
+		clientProto.set(3001,PROTO); assert.ok(room.start()); assert.ok(room.smithyClock.forgeLevels);
+		for (const version of [67,68,69]) {
+			clientProto.set(3001,version);
+			assert.equal(room.canResumeEvents(3001,version),false);
+			hub.welcome(3001); assert.equal(messages.findLast(m=>m.t==='welcome').v,PROTO);
+		}
 	} finally {clientProto.delete(3001);}
 });
 
@@ -373,4 +376,80 @@ test('Напарник в воздухе не зажигает костёр ка
 	assert.equal(r.camps.length, 0);
 	ally.st = 1; tickBossFields(r, 1 / 30);
 	assert.equal(r.camps.length, 1);
+});
+
+// Ниже только целые такты комнаты: порядок шагов внутри такта тоже проверяется.
+const DT = 1 / 30;
+const calm = room => { room.spawn = () => {}; room.enemies.length = room.hostile.length = 0; };
+let request = 0;
+const dash = (room, x) => room.handle(1, { t: 'dash', x, y: 0, run: room.runLog.id, request: ++request, expiresAt: Date.now() + 1500 });
+
+for (const n of [1, 3]) for (const seconds of [12, 8]) test(`Бой идёт, пока открыта рука: игроков ${n}, секунд ${seconds}`, () => {
+	const room = party(n), h = room.heroes.get(1);
+	room.time = seconds === 8 ? room.finPlan.lord - 10 : 125;
+	for (const o of room.heroes.values()) { o.iframes = 60; o.x = o.pid * 40; o.y = 0; }
+	boss(room);
+	calm(room);
+	room.step(DT);
+	const { hand } = h.bossItems, from = room.time;
+	assert.equal(hand.left, seconds);
+	assert.equal(room.frozen, false);
+	for (let i = 0; i < 30; i++) room.step(DT);
+	assert.ok(Math.abs(room.time - from - 1) < 1e-6);
+	assert.ok(Math.abs(hand.left - (seconds - 1)) < 1e-6);
+	const x = h.x;
+	room.handle(1, { t: 'pos', x: x + 6, y: h.y, fx: 1, fy: 0, epoch: h.moveEpoch ?? 0, run: room.runLog.id });
+	room.step(DT);
+	assert.ok(h.x > x, 'герой идёт');
+	const before = h.x;
+	h.dashReadyAt = 0;
+	dash(room, 1);
+	for (let i = 0; i < 10; i++) room.step(DT);
+	assert.ok(h.x > before + 60, 'рывок сработал');
+	assert.equal(h.bossItems.hand, hand);
+	while (room.time < from + seconds + .1) room.step(DT);
+	assert.equal(h.bossItems.hand, null);
+	assert.deepEqual(h.bossItems.ids, [hand.options[hand.index]]);
+});
+
+for (const seconds of [12, 8]) test('Меню в соло держит оставшееся время руки, секунд ' + seconds, () => {
+	const room = party(1), h = room.heroes.get(1);
+	room.time = seconds === 8 ? room.finPlan.lord - 10 : 125;
+	h.iframes = 60;
+	boss(room);
+	calm(room);
+	for (let i = 0; i < 31; i++) room.step(DT);
+	const { hand } = h.bossItems, { left } = hand, at = room.time;
+	room.handle(1, { t: 'pause', v: true });
+	for (let i = 0; i < 30 * 20; i++) room.step(DT);
+	assert.equal(room.time, at);
+	assert.equal(h.bossItems.hand, hand);
+	assert.equal(hand.left, left);
+	room.handle(1, { t: 'pause', v: false });
+	for (let i = 0; i < 30; i++) room.step(DT);
+	assert.ok(Math.abs(left - hand.left - 1) < .05);
+});
+
+test('Аегис успевает вернуть здоровье до взлёта и после посадки', () => {
+	const room = party(1), h = room.heroes.get(1);
+	room.handle(1, { t: 'evolution-ready' });
+	const at = nextMoment(room, h);
+	room.time = at - .5;
+	h.bossItems.ids.push('aegis');
+	h.iframes = 0;
+	calm(room);
+	room.hurtPlayer(h, 1e4, 'ghoul');
+	const { riseAt } = h.bossItems;
+	assert.equal(h.hp, 1);
+	while (!h.flight && room.time < at + 5) room.step(DT);
+	assert.ok(room.time >= riseAt, 'взлёт после подъёма');
+	assert.ok(h.hp >= h.maxHp * .6);
+	const { hp } = h;
+	room.handle(1, { t: 'evolution-pick', id: h.flight.id, i: 0 });
+	assert.equal(h.st, 0);
+	assert.ok(h.hp >= hp);
+	h.iframes = 0;
+	room.hurtPlayer(h, 3, 'ghoul');
+	assert.equal(h.st, 0);
+	assert.ok(h.hp > h.maxHp * .5);
 });

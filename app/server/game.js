@@ -49,7 +49,7 @@ import {
 	echoes, doublePos, netCharged, isNativeCard, reforgeCard, newVerb, verbRow,
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
-import { bossLoot, discardAbsentHands, sendBossHand, takeBossItem, tickBossHands, activateAegis, wardHit, tickRise, stopTime, tickBossFields, repayKill } from './boss-items.js';
+import { bossLoot, discardAbsentHands, sendBossHand, takeBossItem, tickBossHands, activateAegis, wardHit, tickRise, stopTime, sandRows, tickBossFields, repayKill } from './boss-items.js';
 import { castSmithy } from './smithy-combat.js';
 import { blow } from './evo-alchemist-glass.js';
 import { specs } from '../public/shared/arsenal.js';
@@ -65,7 +65,7 @@ import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyRe
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
-import { SnapshotEncoder, PROTO, EVENT_RESUME_PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
+import { SnapshotEncoder, PROTO, EVENT_RESUME_PROTO, BOSS_ITEM_PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
@@ -1441,7 +1441,7 @@ export class Room {
 		}
 		const solo = this.isSolo();
 		if (!solo) this.paused = this.smithyOpen = false;
-		const offer = solo && [...this.heroes.values()].some((h) => h.offer || (h.bossItems?.hand && !h.bossItems.suspended && (this.finPlan?.lord ?? Infinity) - this.time > 12));
+		const offer = solo && [...this.heroes.values()].some((h) => h.offer);
 		const away = this.heroes.size > 0 && [...this.heroes.values()].every((h) => h.offline);
 		const frozen = this.state === 'play' && (this.paused || this.smithyOpen || offer || away);
 		if (frozen === this.frozen) return;
@@ -3004,6 +3004,7 @@ export class Room {
 	// Вкладка предыдущего выпуска уже умеет читать все боевые строки этой комнаты.
 	canResumeEvents(pid, version) {
 		return version >= EVENT_RESUME_PROTO && version < PROTO && clientProto.get(pid) === version
+			&& !(version < BOSS_ITEM_PROTO && this.smithyClock?.forgeLevels)
 			&& this.ruleset === 'pve' && !this.daily && this.state === 'play' && this.heroes.has(pid);
 	}
 
@@ -3224,9 +3225,7 @@ export class Room {
 	step(dt) {
 		if (this.state !== 'play') return;
 		if (this.lateDrafts.size && !this.lateWindowOpen()) for (const h of [...this.lateDrafts.values()]) this.closeLate(h);
-		const wasFrozen = this.frozen;
-		if (wasFrozen) {
-			if (this.smithyClock?.forgeLevels) tickBossHands(this, dt);
+		if (this.frozen) {
 			this.updateFrozen();
 			if (this.frozen) {
 				if (this.needKey.size && this.isSolo() && this.needKey.has(this.heroes.keys().next().value)) this.snapshot();
@@ -3237,7 +3236,7 @@ export class Room {
 		// At 30 Hz, 27,000 additions of dt fall just short of 900 s. Snap only the final step.
 		if (this.time >= this.runLength - 1e-6) this.time = this.runLength;
 		if (this.smithyClock) smithyTick(this);
-		if (!wasFrozen && this.smithyClock?.forgeLevels) tickBossHands(this, dt);
+		if (this.smithyClock?.forgeLevels) tickBossHands(this, dt);
 		if (this.frozen) return;
 		this.controlCredited.clear();
 		resolveSwarm(this);
@@ -9234,8 +9233,8 @@ export class Room {
 					const full = { ...out.key(), relicField: this.resumeRelicField(msg.fx), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] };
 					if (this.mapFinds) full.findField = this.mapFinds.field();
 					// Возврат в бой восстанавливает и возраст уже горящих углей.
-					const sandShots = this.hostile.filter(s => s.sandUntil && s.life > 0);
-					if (sandShots.length) full.sandShots = sandShots.map(s => [s.id,s.x,s.y,s.vx,s.vy,s.r ?? 0,s.sandUntil,s.life]);
+					const sandShots = sandRows(this);
+					if (sandShots.length) full.sandShots = sandShots;
 					const active = this.puddles.filter(z => z.tag === 'embers' && !z.outOfView);
 					if (active.length) full.emberTimes = [...(msg.emberTimes ?? []), ...active.flatMap(z => [z.id, z.emberBorn, z.emberUntil])];
 					return full;

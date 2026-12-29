@@ -28,7 +28,7 @@ export function stepMoment(room, h) {
 		return true;
 	}
 	const at = nextMoment(room, h);
-	if (at === null || room.time + 1e-8 < at || h.st !== 0 || h.offline || h.bossItems?.riseAt > room.time) return false;
+	if (at === null || room.time + 1e-8 < at || h.st !== 0 || h.offline || h.bossItems?.riseAt) return false;
 	// После долгого падения выдаём один выбор, затем возвращаемся к ритму отряда.
 	do { h.momentIndex++; } while (nextMoment(room, h) !== null && nextMoment(room, h) <= room.time);
 	const options = evolutionPairs(h.hero).map(pair => pair.find(id => !h.arsenal[id])).filter(Boolean);
