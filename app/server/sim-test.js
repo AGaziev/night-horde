@@ -5,7 +5,7 @@ import { Hub, Room } from './game.js';
 import { RUN_ID_RE, runStore, logText, summarize } from './runlog.js';
 import { heroVerbTick } from './hero-verbs.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
-import { spawn } from 'node:child_process';
+import { startTestServer } from './test-support/start-server.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1895,15 +1895,10 @@ let stressTickMs;
 	assert.ok(enemyDmgScale(600, 4) > enemyDmgScale(600, 2));
 
 	// HTTP: a fresh server loads the stored runs from disk.
-	const port = 3600 + Math.floor(Math.random() * 300);
-	const srv = spawn(process.execPath, [new URL('./server.js', import.meta.url).pathname], { env: { ...process.env, PORT: String(port), HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, stdio: 'ignore' });
+	const { child: srv, ready, closed } = startTestServer({ ...process.env, HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' });
 	try {
-		const get = async (p) => {
-			for (let i = 0; i < 50; i++) {
-				try { return await fetch(`http://127.0.0.1:${port}${p}`); } catch { await new Promise((ok) => setTimeout(ok, 100)); }
-			}
-			throw new Error('server did not start');
-		};
+		const { port } = await ready;
+		const get = p => fetch(`http://127.0.0.1:${port}${p}`);
 		const list = await (await get('/api/runs')).json();
 		assert.ok(list.runs.some((x) => x.id === log.id && x.win === true && x.players[0].name === 'Аня'), 'list');
 		const one = await get(`/api/runs/${log.id}`);
@@ -1916,7 +1911,7 @@ let stressTickMs;
 		const busy = await (await get('/api/busy')).json();
 		assert.deepEqual(busy, { playing: 0, players: 0, online: 0, scheduled: 0, v: GAME_VERSION, storage: false }, '/api/busy: idle server, no storage key');
 	} finally {
-		srv.kill();
+		srv.kill(); await closed;
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 	{

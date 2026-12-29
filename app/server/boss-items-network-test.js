@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fork } from 'node:child_process';
+import { startTestServer } from './test-support/start-server.js';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { registerHooks } from 'node:module';
 import { setTimeout as pause } from 'node:timers/promises';
 import WebSocket from 'ws';
@@ -19,7 +18,6 @@ const { Game } = await import('../public/js/game.js');
 const { Net } = await import('../public/js/net.js');
 hook.deregister();
 const nativeFetch = globalThis.fetch;
-const path = name => fileURLToPath(new URL(name,import.meta.url));
 
 async function until(read) {
 	for (let i=0; i<200; i++) {
@@ -31,17 +29,15 @@ async function until(read) {
 }
 async function server(t) {
 	const dir = mkdtempSync(join(tmpdir(),'horde-boss-items-'));
-	const child = fork(path('./server.js'),[],{
-		execArgv:['--import',path('../../pm/test-runtime.mjs'),'--import',path('./test-support/boss-items-network.mjs')],
-		env:{...process.env,VIBE_APP_KEY:'',HORDE_RUNS_DIR:dir,HORDE_SMITHY:'1',HORDE_FORGE_ITEMS:'1',HORDE_FORGE_LEVELS:'1'},
-		stdio:['ignore','ignore','inherit','ipc'],
-	});
-	const closed = once(child,'exit'), connections = [];
+	const { child, ready, closed } = startTestServer({
+		...process.env, VIBE_APP_KEY: '', HORDE_RUNS_DIR: dir, HORDE_SMITHY: '1', HORDE_FORGE_ITEMS: '1', HORDE_FORGE_LEVELS: '1',
+	}, [new URL('./test-support/boss-items-network.mjs', import.meta.url)]);
+	const connections = [];
 	t.after(async () => {
 		try { for (const close of connections) await close(); }
 		finally { child.kill(); await closed; rmSync(dir,{recursive:true,force:true}); }
 	});
-	const {port} = await Promise.race([once(child,'message').then(([m])=>m),closed.then(()=>assert.fail('Сервер завершился'))]);
+	const { port } = await ready;
 	return {
 		origin:'http://127.0.0.1:'+port, connections,
 		async inspect(command = {}) {

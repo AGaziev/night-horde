@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { startTestServer } from './test-support/start-server.js';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,37 +11,16 @@ import { PROTO } from './snapshot-codec.js';
 
 test('real WebSocket horde purchases stay private and survive director reconnect without replaying payment', { timeout: 20_000 }, async (t) => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'horde-transport-'));
-	const preload = path.join(dir, 'listen.mjs');
-	fs.writeFileSync(preload, `import { Server } from 'node:http';
-const listen = Server.prototype.listen;
-Server.prototype.listen = function (...args) {
- if (typeof args[0] === 'number') {
-  args[0] = 0;
-  this.once('listening', () => console.log('TEST_LISTENING:' + this.address().port));
- }
- return listen.apply(this, args);
-};`);
 	const clients = [];
-	let output = '', port, origin;
-	const child = spawn(process.execPath, ['--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname, '--import', preload, new URL('./server.js', import.meta.url).pathname], {
-		env: { ...process.env, PORT: '3000', HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'],
-	});
-	const exited = once(child, 'exit');
-	child.stdout.on('data', (data) => { output += data; port = Number(output.match(/TEST_LISTENING:(\d+)/)?.[1]); });
-	child.stderr.on('data', (data) => { output += data; });
+	const { child, closed, ready, output } = startTestServer({ ...process.env, HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' });
 	t.after(async () => {
 		for (const client of clients) client.socket.terminate();
-		child.kill(); await exited;
+		child.kill(); await closed;
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
-	let healthy = false;
-	for (let i = 0; i < 60; i++) {
-		if (port) { origin = `http://127.0.0.1:${port}`; healthy = await fetch(origin + '/health', { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false); }
-		if (healthy) break;
-		await setTimeout(50);
-	}
-	assert.ok(healthy, output);
-
+	const { port } = await ready;
+	const origin = `http://127.0.0.1:${port}`;
+	assert.ok((await fetch(origin + '/health', { signal: AbortSignal.timeout(2000) })).ok);
 	async function connect(sid = null, version = PROTO) {
 		if (!sid) sid = (await (await fetch(origin + '/api/session')).json()).sid;
 		const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?sid=${encodeURIComponent(sid)}&v=${version}`);
@@ -113,5 +92,5 @@ Server.prototype.listen = function (...args) {
 	const over = await hero.wait((m) => m.t === 'over');
 	assert.equal(over.reason, 'director-left'); assert.equal(over.win, true); assert.equal(over.directorWin, false);
 	assert.equal(over.card, null); assert.ok(over.stats.every((s) => !('ach' in s)));
-	assert.doesNotMatch(output, /handle error|TypeError|ReferenceError/);
+	assert.doesNotMatch(output(), /handle error|TypeError|ReferenceError/);
 });

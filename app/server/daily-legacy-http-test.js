@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { startTestServer } from './test-support/start-server.js';
 import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import WebSocket from 'ws';
@@ -13,31 +13,13 @@ import { Readable } from 'node:stream';
 
 async function openServer(t, { holdReady = false } = {}) {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-legacy-'));
-	const preload = path.join(dir, 'listen.mjs');
-	fs.writeFileSync(preload, `import { Server } from 'node:http';
-const listen = Server.prototype.listen;
-Server.prototype.listen = function (...args) {
- if (typeof args[0] === 'number') {
-  args[0] = 0;
-  this.once('listening', () => process.send(this.address().port));
- }
- return listen.apply(this, args);
-};`);
-	let output = '';
-	const readyFixture = holdReady ? ['--import', new URL('./test-support/hold-ready.mjs', import.meta.url).pathname] : [];
-	const server = spawn(process.execPath, [...readyFixture, '--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname, '--import', preload, new URL('./server.js', import.meta.url).pathname], {
-		env: { ...process.env, PORT: '3000', HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-	});
-	const exit = once(server, 'exit'); const sockets = [];
-	server.stdout.on('data', data => { output += data; });
-	server.stderr.on('data', data => { output += data; });
-	t.after(async () => { for (const ws of sockets) ws.terminate(); server.kill(); await exit; fs.rmSync(dir, { recursive: true, force: true }); });
-	const port = await Promise.race([
-		once(server, 'message', { signal: t.signal }).then(([value]) => value),
-		exit.then(() => { throw Error('Сервер завершился: ' + output); }),
-	]);
+	const preloads = holdReady ? [new URL('./test-support/hold-ready.mjs', import.meta.url)] : [];
+	const { child: server, closed, ready } = startTestServer({ ...process.env, HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, preloads);
+	const sockets = [];
+	t.after(async () => { for (const ws of sockets) ws.terminate(); server.kill(); await closed; fs.rmSync(dir, { recursive: true, force: true }); });
+	const { port } = await ready;
 	const url = 'http://127.0.0.1:' + port;
-	assert.ok((await fetch(url + '/health', { signal: AbortSignal.timeout(2000) })).ok, output);
+	assert.ok((await fetch(url + '/health', { signal: AbortSignal.timeout(2000) })).ok);
 	async function connection(sid, protocol, tab = 0) {
 		const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?sid=${sid}&v=${protocol}${tab ? `&tab=${tab}` : ''}`), messages = [];
 		sockets.push(ws); ws.on('error', () => {}); ws.on('message', raw => messages.push(JSON.parse(raw.toString())));

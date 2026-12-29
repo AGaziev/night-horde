@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
+import { startTestServer } from './test-support/start-server.js';
 import { on, once } from 'node:events';
 import { createServer } from 'node:http';
 import WebSocket from 'ws';
@@ -228,23 +228,17 @@ test('портальная Лавка при входе и обновлении 
 	platform.listen(0, '127.0.0.1');
 	await once(platform, 'listening');
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'horde-bud-shop-'));
-	const server = spawn(process.execPath, [
-		'--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname,
-		'--import', new URL('../../pm/lobby-platform-fixture.mjs', import.meta.url).pathname,
-		new URL('./server.js', import.meta.url).pathname,
-	], {
-		env: { ...process.env, HORDE_STORAGE_PREFIX: '', HORDE_RUNS_DIR: dir, VIBE_APP_KEY: 'fixture',
-			HORDE_TEST_PLATFORM_URL: `http://127.0.0.1:${platform.address().port}` },
-		stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
-	});
-	const closed = once(server, 'close');
+	const { child: server, ready, closed } = startTestServer({
+		...process.env, HORDE_STORAGE_PREFIX: '', HORDE_RUNS_DIR: dir, VIBE_APP_KEY: 'fixture',
+		HORDE_TEST_PLATFORM_URL: `http://127.0.0.1:${platform.address().port}`,
+	}, [new URL('../../pm/lobby-platform-fixture.mjs', import.meta.url)]);
 	t.after(async () => {
 		server.kill();
 		await closed;
 		await new Promise(resolve => platform.close(resolve));
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
-	const [{ port }] = await once(server, 'message', { signal: t.signal });
+	const { port } = await ready;
 	server.send({ t: 'freeze-test-clock', now: Date.parse(day + 'T12:00:00Z') });
 	await once(server, 'message', { signal: t.signal });
 	const { sid } = await (await fetch(`http://127.0.0.1:${port}/api/session`, { headers: { 'X-Vibe-User-Id': uid } })).json();
