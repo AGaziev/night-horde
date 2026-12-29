@@ -101,6 +101,7 @@ net.on('status', ({connected}) => { if (!connected) input.reset(); });
 // #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
 input.spaceOnCards = () => !game.frozen && !!game.offer;
 net.on('dash', msg => game.acceptDash(msg));
+net.on('dash-hold', msg => game.confirmDashHold(msg));
 $('hud-dash').addEventListener('pointerdown', e => {
 	if (e.pointerType === 'mouse' && e.button !== 0) return;
 	e.preventDefault(); e.stopPropagation();
@@ -1683,7 +1684,10 @@ function frame(now) {
 		if (ui.screen === 'game') {
 			if (firstControlFrame && (game.isDirector() || game.myRow()) && game.latest() && !game.frozen && !game.awaitingSnapshot && !(game.offer && game.solo())) {
 				firstControlFrame = false;
-				requestAnimationFrame(() => sprites.afterFirstFrame());
+				requestAnimationFrame(() => {
+					sprites.afterFirstFrame();
+					sprites.warm('boss:fall');
+				});
 			}
 			if (game.ruleset === 'living') live.update(game.latest());
 			announceRescue();

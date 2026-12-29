@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { HAMMER_REACH, gearOf, specs } from '../public/shared/arsenal.js';
 import { evolutionCards, evolutionPairs } from '../public/shared/evolutions.js';
 import { heavy } from './evo-common.js';
+import { endDash } from './mobility.js';
 import { releaseAll } from './evo-puppet.js';
 
 export const AIRBORNE = 2;
@@ -37,7 +38,7 @@ export function stepMoment(room, h) {
 	if (!options.length) return false;
 	if (h.trap) room.releaseTrap(h, 'evolution');
 	h.st = AIRBORNE;
-	h.dash = h.dashPath = null;
+	endDash(room, h);
 	h.mvx = h.mvy = 0;
 	releaseAll(h, null, 'lost');
 	h.arsenalState = null;

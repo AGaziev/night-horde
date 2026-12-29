@@ -1,4 +1,11 @@
 {
+  "bi_fx_fall": {
+    "load": "boss:fall",
+    "file": "bi_fx_fall.png",
+    "cell": [800, 800],
+    "frames": 4,
+    "anchor": [400, 400]
+  },
   "forge_firecracker": {
     "file": "forge_firecracker.png",
     "cell": [96, 96],

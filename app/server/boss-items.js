@@ -189,10 +189,10 @@ export function activateAegis(room, h) {
 	return true;
 }
 
-export function wardHit(room, h, damage, strike) {
+export function wardHit(room, h, damage, strike, source) {
 	const b = h.bossItems;
 	if (!hasItem(h, 'ward') || b.ready.ward > room.time) return damage;
-	if (!(b.nextRune > room.time)) {
+	if (!source?.bossItem && !(b.nextRune > room.time)) {
 		b.nextRune = room.time + .4;
 		if (++b.runes === 5) {
 			b.runes = 0;
@@ -378,6 +378,7 @@ export function tickBossFields(room, dt) {
 		}
 		if (b.missiles) landMissiles(room,h);
 		if (b.ids.includes('pin-doll') && !h.offline && !h.st) bindDoll(room,h);
+		if (h.ropeOffer?.until < room.time) delete h.ropeOffer;
 		if (b.spirit) stepSpirit(room, h, dt);
 		if (b.wave) stepSouls(room, h);
 		if (b.throws) stepThrows(room, h, dt);
@@ -437,7 +438,7 @@ function stepSouls(room, h) {
 }
 
 function ferryDestination(h, ally, dash) {
-	const other = ally.dash;
+	const other = ally.dash ?? ally.ropeOffer;
 	if (other?.ferry === h.pid || other?.held && other.at === dash.at && other.x*dash.x+other.y*dash.y < -.86 && hasItem(ally,'rope')) {
 		return {x:other.startX, y:other.startY};
 	}
@@ -465,6 +466,13 @@ export function ropeAim(room, h) {
 
 export function finishItemDash(room, h, d) {
 	const b = h.bossItems;
+	if (d.horns?.length) {
+		const strike = nativeItemStrike(room,h);
+		const flight = { dx:d.x, dy:d.y, left:160, row:d.horns, ...strike };
+		for (const {e} of flight.row) e.hornImpacts = new Set();
+		flight.src.weapon = 'horns';
+		(h.bossItems.throws ??= []).push(flight);
+	}
 	if (d.ferry) {
 		const ally = room.heroes.get(d.ferry);
 		if (ally && !ally.offline && (d.endX === undefined || (h.x === d.endX && h.y === d.endY))) {
@@ -473,13 +481,6 @@ export function finishItemDash(room, h, d) {
 			if (ally.st === 1 && near(h,ally,60)) b.lifting = { pid: ally.pid, down: ally.downT };
 		}
 		return;
-	}
-	if (d.horns?.length) {
-		const strike = nativeItemStrike(room,h);
-		const flight = { dx:d.x, dy:d.y, left:160, row:d.horns, ...strike };
-		for (const {e} of flight.row) e.hornImpacts = new Set();
-		flight.src.weapon = 'horns';
-		(h.bossItems.throws ??= []).push(flight);
 	}
 	if (d.startX === undefined) return;
 	if (b.souls >= 10 && ready(room, h, 'lantern')) {
@@ -493,7 +494,21 @@ export function finishItemDash(room, h, d) {
 	if (!d.held || !ready(room, h, 'rope')) return;
 	const ally = ropeTarget(room, h, d);
 	if (!ally) return;
-	const dest = ferryDestination(h,ally,d);
+	// До ответа игрок свободно ходит и сохраняет заряд.
+	h.ropeOffer = { x:d.x, y:d.y, at:d.at, startX:d.startX, startY:d.startY,
+		ferry:ally.pid, until:room.time+1 };
+	room.send(h.pid, {t:'dash-hold', run:room.runLog.id, request:h.dashAcceptedRequest});
+}
+
+export function confirmRope(room, h, msg) {
+	const offer = h?.ropeOffer;
+	if (!offer || msg.run !== room.runLog?.id || msg.request !== h.dashAcceptedRequest) return;
+	delete h.ropeOffer;
+	const ally = room.heroes.get(offer.ferry);
+	if (room.state !== 'play' || room.frozen || h.st || h.offline || h.trap || h.stunT > room.time ||
+		h.dash || offer.until < room.time || !ally || !ready(room,h,'rope') || ropeTarget(room,h,offer) !== ally) return;
+	const b = h.bossItems;
+	const dest = ferryDestination(h,ally,offer);
 	const dx = dest.x - h.x, dy = dest.y - h.y, distance = Math.hypot(dx,dy);
 	const duration = distance * DASH.duration / DASH.distance;
 	if (!duration) {
@@ -501,7 +516,7 @@ export function finishItemDash(room, h, d) {
 		b.ready.rope = room.time+8;
 		return;
 	}
-	h.dash = { x: dx/distance, y: dy/distance, left: duration, plain: true, ferry: ally.pid, endX:dest.x, endY:dest.y, startX:d.startX, startY:d.startY };
+	h.dash = { x: dx/distance, y: dy/distance, left: duration, plain: true, ferry: ally.pid, endX:dest.x, endY:dest.y, startX:offer.startX, startY:offer.startY };
 	h.fx = h.dash.x; h.fy = h.dash.y;
 	h.moveEpoch++;
 	b.ready.rope = room.time + 8;
@@ -524,10 +539,11 @@ export function steerSpirit(room, h, msg) {
 
 function stepSpirit(room, h, dt) {
 	const s = h.bossItems.spirit;
-	if (h.st !== 1 || h.offline || room.time >= s.start + 12) {
+	if (h.st !== 1 || room.time >= s.start + 12) {
 		delete h.bossItems.spirit;
 		return;
 	}
+	if (h.offline) return;
 	if (s.until >= room.time) {
 		s.x = Math.max(-100000, Math.min(100000, s.x + 200*dt*s.dx));
 		s.y = Math.max(-100000, Math.min(100000, s.y + 200*dt*s.dy));
@@ -561,6 +577,7 @@ export function interceptBat(room,h,at,x,y) {
 export function carryHorns(room,h,d,path) {
 	if (!hasItem(h,'horns') || d.ferry || d.startX === undefined) return;
 	const row = d.horns ??= [];
+	const alreadyCarried = row.length;
 	const seen = d.touched ??= new Set();
 	let stop = Infinity;
 	const contacts = [];
@@ -590,6 +607,7 @@ export function carryHorns(room,h,d,path) {
 			row.push({e, side});
 		}
 	}
+	if (row.length > alreadyCarried) recordHornContact(room, true, row.slice(alreadyCarried));
 	if (stop < Infinity) {
 		const t = Math.min(stop,Math.hypot(path.moveX,path.moveY));
 		h.x = path.x + d.x*t; h.y = path.y + d.y*t;
@@ -602,6 +620,25 @@ export function carryHorns(room,h,d,path) {
 		e.x = h.x + (22+i%3*7)*d.x-side*d.y;
 		e.y = h.y + (22+i%3*7)*d.y+side*d.x;
 	}
+}
+
+function recordHornContact(room, carried, row) {
+	(room.hornContacts ??= []).push([room.time, carried, ...row.map(({e}) => e.id)]);
+}
+
+export function releaseHornBodies(room, row) {
+	if (!row?.length) return;
+	recordHornContact(room, false, row);
+	for (const {e} of row) {
+		delete e.hornCarrier;
+		delete e.hornImpacts;
+	}
+}
+
+export function discardHornThrows(room, h) {
+	if (!h.bossItems?.throws) return;
+	for (const flight of h.bossItems.throws) releaseHornBodies(room, flight.row);
+	delete h.bossItems.throws;
 }
 
 function stepThrows(room,h,dt) {
@@ -623,10 +660,7 @@ function stepThrows(room,h,dt) {
 			}
 		}
 		flight.left -= travel;
-		if (flight.left <= 0) for (const {e} of flight.row) {
-			delete e.hornCarrier;
-			delete e.hornImpacts;
-		}
+		if (flight.left <= 0) releaseHornBodies(room, flight.row);
 	}
 	b.throws = b.throws.filter(f => f.left>0);
 	if (!b.throws.length) delete b.throws;

@@ -26,7 +26,7 @@ import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE,
 import { drawRamSpear, drawRamTurf, ramPose } from './evo-spearmaiden.js';
 import { airPose, drawEvolutionLanding, drawEyeFlares, drawFlightPlume, flightAt, flightMotion, stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
-import { Squad, dress, harmless, toneOf, warm } from './squad-clarity.js';
+import { Squad, dress, harmless, hornStateAt, toneOf, warm } from './squad-clarity.js';
 import { bendBellGrass } from './evo-herald.js';
 import { collectSkins, drawWeapons } from './evo-weapons.js';
 import { signals, drawHeroSigns, drawFlagLink } from './arsenal-signs.js';
@@ -1288,7 +1288,7 @@ export class Renderer {
 					j === undefined ? p.y : before[j+3],e[i+2],e[i+3],p);
 			}
 			if (!this.visible(p.x, p.y) && !BOSS_SET.has(type)) continue;
-			const st = e[i + 5] | 0;
+			const st = hornStateAt(view, e[i], e[i + 5] | 0);
 			if (st & ST.elite) {
 				elites.push({ type, x: p.x, y: p.y, h: e[i + 4], id: e[i], dx: this.facing(e[i], p.dx, view.b.tm), st });
 				continue;
