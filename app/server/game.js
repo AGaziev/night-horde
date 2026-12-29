@@ -194,6 +194,11 @@ const BLINK_EVERY = 3;
 const BLINK_DIST = 120;
 const VOLATILE_R = 90;
 const ITEM_PICK_R = PLAYER_RADIUS + 16;
+function groundCallReachable(fin, x, y) {
+	// В прологе путь должен остаться доступным после открытия кольца, в бою действует текущая стена.
+	const radius = fin.lord ? fin.r : fin.r1;
+	return dist2(x, y, fin.cx, fin.cy) < (radius - PLAYER_RADIUS + ITEM_PICK_R) ** 2;
+}
 function groundCallInWarning(x, y, [kind, ax, ay, a, b, width]) {
 	if (kind === 'warn') return dist2(x, y, ax, ay) <= (a + PLAYER_RADIUS) ** 2;
 	return movingCircleImpact(ax, ay, a, b, x, y, x, y, width / 2 + PLAYER_RADIUS) !== null;
@@ -3327,9 +3332,12 @@ export class Room {
 			if (this.eventSlots) this.eventSlots.tick(alive, dt);
 			else this.events.tick(alive);
 			if (this.routes) tickRoute(this,alive);
-			if (this.fin?.groundCallPending && !this.fin.lord && alive.some(h => !h.offline) && !this.groundCallBlocked()) {
-				this.fin.groundCallPending = false;
-				this.placeGroundCall(alive);
+			if (this.fin?.groundCallPending) {
+				if (this.fin.lord || round3(this.time) >= this.finPlan.lord) this.fin.groundCallPending = false;
+				else if (alive.some(h => !h.offline) && !this.groundCallBlocked()) {
+					this.fin.groundCallPending = false;
+					this.placeGroundCall(alive);
+				}
 			}
 			if (anchors.length) this.spawn(dt, anchors, alive);
 		}
@@ -3824,10 +3832,7 @@ export class Room {
 		const far = Math.max(0, ...all.map((h) => Math.hypot(h.x - c.x, h.y - c.y)));
 		this.fin = { rescueUsed: false, hold: null, heart: null, cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, phase: 1, shown: 0, phaseAt: [], rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null,
 			hits: [], pools: [], tele: [], combos: 0, midnight: 0, lastWaltz: 0, floorTold: false };
-		if (this.forgeLevels) {
-			this.fin.groundCallPending = true;
-			this.items = this.items.filter(it => !it.groundCall || dist2(it.x, it.y, this.fin.cx, this.fin.cy) <= (r1 - PLAYER_RADIUS) ** 2);
-		}
+		if (this.forgeLevels) this.fin.groundCallPending = true;
 		this.fx.push(['fin', 1]);
 		this.runLog?.finStart(this);
 	}
@@ -6310,7 +6315,7 @@ export class Room {
 				}
 			}
 			if (taker) this.useItem(taker, it, alive);
-			else this.items[j++] = it;
+			else if (!it.groundCall || !this.fin || groundCallReachable(this.fin, it.x, it.y)) this.items[j++] = it;
 		}
 		this.items.length = j;
 	}
@@ -9208,6 +9213,7 @@ export class Room {
 		}
 		this.grade = grade;
 		this.resultReason = this.isHorde ? reason ?? (win ? 'time' : 'wipe') : null;
+		if (this.fin && this.forgeLevels) this.items = this.items.filter(it => !it.groundCall);
 		this.snapshot();
 		this.state = 'over';
 		this.smithyOpen = false;

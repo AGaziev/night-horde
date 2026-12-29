@@ -7,7 +7,7 @@ import { Room } from './game.js';
 import { tickBossHands } from './boss-items.js';
 import { generator } from '../public/shared/arsenal.js';
 import { icefortressTick } from './duo-wave1.js';
-import { BREAK_DROPS, DUOS, ITEMS, ITEM_TYPES, orbitAngle, MAX_GEMS, PLAYER_RADIUS } from '../public/shared/content.js';
+import { BREAK_DROPS, DUOS, ITEMS, ITEM_TYPES, orbitAngle, MAX_GEMS, PLAYER_RADIUS, TICK_HZ } from '../public/shared/content.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 
 const hooks = registerHooks({ resolve(id, context, next) {
@@ -17,8 +17,9 @@ const { Game, groundCallAt } = await import('../public/js/game.js');
 const { Renderer } = await import('../public/js/render.js');
 hooks.deregister();
 
-function battle(count = 2) {
+function battle(count = 2, mode = 'night') {
 	const room = new Room('GROUND', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	room.setMode(mode);
 	for (const [i, hero] of ['knight', 'witch', 'ranger', 'herald', 'smith', 'stormcaller'].slice(0, count).entries()) {
 		room.addPlayer(i + 1, 'Герой ' + (i + 1), hero);
 	}
@@ -477,12 +478,7 @@ test('Очаг указывает путь до такта подбора. Вс�
 	}
 });
 
-test('Очаг остаётся на радаре и у края экрана вдали от отряда, обе метки исчезают при подборе', t => {
-	const { room, heroes: [h] } = battle(1);
-	stock(room, [h]);
-	room.placeGroundCall([h]);
-	const [it] = room.items;
-	h.x = it.x + 4500;
+function markerView(t, room, h, camX) {
 	const game = new Game({});
 	game.begin(room.startMsg());
 	game.me = h.pid;
@@ -492,26 +488,44 @@ test('Очаг остаётся на радаре и у края экрана в
 	globalThis.window = { devicePixelRatio: 1 };
 	t.after(() => { if (previousWindow) globalThis.window = previousWindow; else delete globalThis.window; });
 	const renderer = Object.assign(Object.create(Renderer.prototype), {
-		w: 1280, h: 720, zoom: 1, camX: h.x, camY: h.y, tmp: {},
+		w: 1280, h: 720, zoom: 1, camX, camY: h.y, tmp: {},
 		overlay: { mm: { style: {}, clientWidth: 120, getContext: () => ctx } },
 		arrowBuf: [], allyArrows: [], itemArrows: [], updateArrowBox() {},
 		edgeArrow: (target, options) => options, glideArrows() {},
 		sprites: { get: id => ({ img: id, cw: 48, ch: 48, ax: 24, ay: 44 }) },
 	});
-	const markers = () => {
-		game.onSnapshot(room.snapshot());
-		Object.assign(game.view, { b: game.latest(), tm: room.time });
+	const decoder = new SnapshotDecoder();
+	room.needKey.add(h.pid);
+	room.send = (pid, msg, json) => {
+		if (pid === h.pid && msg.t === 's') game.onSnapshot(decoder.decode(JSON.parse(json)));
+	};
+	return () => {
+		room.snapshot();
+		const b = game.latest();
+		Object.assign(game.view, { a: game.snaps.at(-2) ?? b, b, et: 1, tm: b.tm });
 		images.length = 0;
 		renderer.updateMinimap(game, room.time, true);
-		return renderer.arrowList(game, room.time).filter(a => a.id === 'groundcall');
+		return { map: [...images], arrows: renderer.arrowList(game, room.time).filter(a => a.id === 'groundcall'),
+			call: groundCallAt(game.view) };
 	};
-	assert.equal(markers()[0].name, 'Зов углей · 4500 ед.');
-	assert.deepEqual(images, ['ground_call']);
+}
+
+test('Очаг остаётся на радаре и у края экрана вдали от отряда, обе метки исчезают при подборе', t => {
+	const { room, heroes: [h] } = battle(1);
+	stock(room, [h]);
+	room.placeGroundCall([h]);
+	const [it] = room.items;
+	h.x = it.x + 4500;
+	const markers = markerView(t, room, h, h.x);
+	const before = markers();
+	assert.equal(before.arrows[0].name, 'Зов углей · 4500 ед.');
+	assert.deepEqual(before.map, ['ground_call']);
 	h.x = it.x; h.y = it.y;
 	room.time += 1;
 	room.updateItems(.1, [h]);
-	assert.deepEqual(markers(), []);
-	assert.deepEqual(images, []);
+	const after = markers();
+	assert.deepEqual(after.arrows, []);
+	assert.deepEqual(after.map, []);
 });
 
 for (const [label, flight, missed] of [
@@ -695,4 +709,227 @@ test('Пролог дожидается приземления, если вес�
 	room.tick(1 / 30);
 	assert.ok(heroes.every(h => !h.flight));
 	assert.equal(room.items.filter(it => it.groundCall).length, 1);
+});
+
+const dt = 1 / TICK_HZ;
+
+function finaleBattle(t, count = 3, mode = 'lunch') {
+	t.mock.method(Math, 'random', generator(481));
+	const { room, heroes } = battle(count, mode);
+	room.bossIdx = room.bossAt.length - 1;
+	room.eventSlots.index = room.eventSlots.slots.length;
+	room.nextGroundCall = Infinity;
+	for (const h of heroes) h.iframes = 100;
+	stock(room, heroes);
+	return { room, heroes };
+}
+
+function tickAt(room, time) {
+	room.time = time - dt;
+	room.tick(dt);
+}
+
+for (const [takeoff, landing, expected] of [[807, 817, true], [815 - 2 * dt, 824.933, true], [815, 825, false], [815 + dt, 825.033, false]]) {
+	test('Полная ночь втроём · посадка в ' + landing + ' с', t => {
+		const { room, heroes } = finaleBattle(t, 3, 'night');
+		for (const [i, h] of heroes.entries()) {
+			h.y = [0, 80, -80][i];
+			room.handle(h.pid, { t: 'evolution-ready' });
+			h.momentIndex = 3;
+		}
+		tickAt(room, takeoff);
+		assert.ok(heroes.every(h => h.flight?.until === landing));
+		let firstCall, landed, spawned;
+		const ms = () => Math.round(room.time * 1000);
+		for (let i = 0; i < 560 && ms() < 825100; i++) {
+			room.tick(dt);
+			if (heroes.every(h => !h.flight)) landed ??= ms();
+			if (room.fin?.lord) spawned ??= ms();
+			const call = room.items.find(it => it.groundCall);
+			if (!call) continue;
+			assert.ok(expected && ms() >= landing * 1000);
+			firstCall ??= { ms: ms(), id: call.id };
+			assert.equal(call.id, firstCall.id);
+		}
+		assert.equal(landed, landing * 1000);
+		assert.equal(spawned, 825033);
+		assert.equal(firstCall?.ms, expected ? landing * 1000 : undefined);
+	});
+}
+
+function startRage(room) {
+	tickAt(room, room.finPlan.lord);
+	assert.ok(room.fin.lord);
+	room.fin.lord.bs = 0;
+	tickAt(room, 585);
+	assert.equal(room.fin.phase, 3);
+	assert.equal(room.fin.r1, 221);
+}
+
+test('Ярость снимает предмет, метку, мини-карту и указатель на первом недостижимом такте', t => {
+	const { room, heroes: [h] } = finaleBattle(t);
+	h.arsenal.reach = 2;
+	room.recalcMods(h);
+	tickAt(room, room.finPlan.pre);
+	const [call] = room.items;
+	assert.ok(call.groundCall);
+	assert.deepEqual([call.x, call.y, room.fin.r1], [250, 0, 490]);
+	const markers = markerView(t, room, h, -900);
+	const before = markers();
+	assert.equal(before.call.id, call.id);
+	assert.equal(before.arrows.length, 1);
+	assert.ok(before.map.includes('ground_call'));
+	startRage(room);
+	let removed = false;
+	for (let i = 0; i < 60; i++) {
+		room.tick(dt);
+		const gap = 250 - (room.fin.r - PLAYER_RADIUS);
+		assert.equal(room.items.includes(call), gap < 30);
+		if (gap < 30 || removed) continue;
+		removed = true;
+		const after = markers();
+		assert.ok(!after.call);
+		assert.deepEqual(after.arrows, []);
+		assert.ok(!after.map.includes('ground_call'));
+	}
+	assert.ok(removed);
+	assert.equal(room.fin.r, 221);
+	assert.equal(room.items.filter(it => it.groundCall).length, 0);
+	assert.equal(room.xpCool, 0);
+	assert.ok(room.gems.some(g => g.cool));
+});
+
+for (const [gap, reachable] of [[29, true], [30, false], [31, false]]) {
+	test('Соло · прежний очаг на краю будущего кольца, зазор ' + gap, t => {
+		const { room, heroes: [h] } = finaleBattle(t, 1);
+		room.placeGroundCall([h]);
+		const [call] = room.items;
+		assert.ok(call.groundCall);
+		call.x = 440 - PLAYER_RADIUS + gap;
+		call.y = 0;
+		room.gems.length = 0; // Пролог не заменяет прежнюю цель.
+		tickAt(room, room.finPlan.pre);
+		assert.equal(room.fin.r1, 440);
+		assert.equal(room.items.includes(call), reachable);
+	});
+}
+
+test('Очаг подбирается один раз в такт сжатия, пока от стены до него меньше 30', t => {
+	const { room, heroes } = finaleBattle(t);
+	tickAt(room, room.finPlan.pre);
+	const [call] = room.items;
+	startRage(room);
+	for (let i = 0; i < 60 && room.fin.r - PLAYER_RADIUS >= call.x; i++) room.tick(dt);
+	const r = room.fin.r;
+	heroes[0].x = call.x;
+	room.tick(dt);
+	assert.ok(room.fin.r < r);
+	assert.equal(heroes[0].x, room.fin.r - PLAYER_RADIUS);
+	assert.ok(call.x - heroes[0].x < 30);
+	assert.ok(!room.items.includes(call));
+	assert.equal(room.xpCool, 5 * room.xpMul);
+	room.tick(dt);
+	assert.equal(room.xpCool, 5 * room.xpMul);
+	assert.ok(!room.items.some(it => it.groundCall));
+});
+
+for (const gap of [29, 30]) test('На последнем такте сжатия зазор до очага равен ' + gap, t => {
+	const { room, heroes: [h] } = finaleBattle(t);
+	tickAt(room, room.finPlan.pre);
+	const [call] = room.items;
+	startRage(room);
+	call.x = 221 - PLAYER_RADIUS + gap;
+	for (let i = 0; i < 60 && room.fin.r > 221; i++) room.tick(dt);
+	assert.equal(room.fin.r, 221);
+	assert.equal(room.items.includes(call), gap < 30);
+	h.x = call.x;
+	room.tick(dt);
+	assert.equal(h.x, 207);
+	assert.equal(room.xpCool, gap < 30 ? 5 * room.xpMul : 0);
+	assert.ok(!room.items.some(it => it.groundCall));
+});
+
+test('Упавший у очага забирает его после подъёма', t => {
+	const { room, heroes: [h, helper] } = finaleBattle(t, 2);
+	tickAt(room, room.finPlan.pre);
+	tickAt(room, room.finPlan.lord);
+	const [call] = room.items;
+	Object.assign(h, { x: call.x, y: call.y });
+	room.downHero(h, 'contact');
+	helper.x = call.x - 45;
+	helper.y = call.y;
+	h.rev = 99.99;
+	room.tick(dt);
+	assert.equal(h.st, 0);
+	assert.equal(helper.revives, 1);
+	assert.ok(room.items.includes(call));
+	assert.equal(room.xpCool, 0);
+	room.tick(dt);
+	assert.equal(room.xpCool, 5 * room.xpMul);
+	assert.ok(!room.items.some(it => it.groundCall));
+});
+
+test('Соло · после возврата в сеть бой продолжается с прежним очагом', t => {
+	const { room, heroes: [h] } = finaleBattle(t, 1);
+	tickAt(room, room.finPlan.pre);
+	tickAt(room, room.finPlan.lord);
+	const [call] = room.items;
+	room.setOffline(h.pid, true);
+	h.x = call.x; h.y = call.y;
+	const time = room.time;
+	room.tick(dt);
+	assert.equal(room.time, time);
+	assert.ok(room.items.includes(call));
+	room.setOffline(h.pid, false);
+	room.tick(dt);
+	assert.equal(room.xpCool, 5 * room.xpMul);
+	assert.ok(!room.items.some(it => it.groundCall));
+});
+
+test('Напарник вернулся после сжатия и получил ключевой снимок без прежней цели', t => {
+	const { room, heroes: [h] } = finaleBattle(t);
+	tickAt(room, room.finPlan.pre);
+	const [call] = room.items;
+	assert.ok(call.groundCall);
+	room.setOffline(h.pid, true);
+	startRage(room);
+	for (let i = 0; i < 60; i++) room.tick(dt);
+	assert.ok(!room.items.includes(call));
+	room.setOffline(h.pid, false);
+	room.resync(h.pid);
+	let key;
+	room.send = (pid, msg, json) => {
+		if (pid === h.pid && msg.t === 's') key = JSON.parse(json);
+	};
+	for (let i = 0; i < 6 && !key; i++) room.tick(dt);
+	assert.ok(key?.K);
+	const game = new Game({});
+	game.begin(room.startMsg());
+	game.onSnapshot(new SnapshotDecoder().decode(key));
+	assert.ok(!game.latest().groundCall);
+	assert.equal(room.xpCool, 0);
+});
+
+for (const ending of ['рассвет', 'Владыка побеждён', 'гибель отряда']) test('В последнем снимке очаг снят · ' + ending, t => {
+	const { room, heroes } = finaleBattle(t, 2);
+	tickAt(room, room.finPlan.pre);
+	tickAt(room, room.finPlan.lord);
+	const [call] = room.items;
+	assert.ok(call.groundCall);
+	let last;
+	room.send = (pid, msg) => { if (pid === 1 && msg.t === 's') last = msg; };
+	if (ending === 'рассвет') tickAt(room, room.runLength);
+	else if (ending === 'Владыка побеждён') {
+		room.killEnemy(room.fin.lord, heroes[0]);
+		room.tick(dt);
+	} else {
+		for (const h of heroes) room.downHero(h, 'contact');
+		room.tick(dt);
+	}
+	assert.equal(room.state, 'over');
+	assert.equal(room.overMsg.win, ending !== 'гибель отряда');
+	assert.ok(!last.it.some((id, i) => i % 4 === 0 && id === call.id));
+	assert.equal(room.xpCool, 0);
+	room.tick(dt);
+	assert.ok(!room.items.some(it => it.groundCall));
 });
