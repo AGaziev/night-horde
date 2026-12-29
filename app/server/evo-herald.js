@@ -164,7 +164,7 @@ function echoFrom(c, v, q, e) {
 		q.forks = (q.forks ?? 0) + 1;
 	}
 	volley.echoes++;
-	const echo = pulse(v, e, c.room.time + .18, 68 * c.area, FORK, q.damage * .68, effectSource(c.src, 'bellEcho'));
+	const echo = pulse(v, e, c.room.time + .18, 68 * c.area, FORK, q.damage * .68, effectSource(q.src, 'bellEcho'));
 	volley.replyAt ??= echo.start;
 	Object.assign(echo, {
 		volley, echoRank: q.echoRank, originId: e.id, generation: (q.generation ?? 0) + 1,

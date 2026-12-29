@@ -344,3 +344,28 @@ for (const attack of ['stormcaller', 'smith', 'herald', 'longChain']) for (const
 		assert.equal(game.forgeFx.get(1)?.length ?? 0,count);
 	});
 }
+
+test('Снимок сохраняет все контакты Раската и передаёт только связанные с ними самоцветы', () => {
+	const { r, h, foes, fire, wire } = field(0);
+	h.smithy.paths.thunderclap = 3;
+	const extra = foes[3], unrelated = foes.at(-1);
+	extra.x = foes[1].x;
+	extra.y = foes[1].y + 51;
+	extra.hp = unrelated.hp = 1;
+	r.rebuildGrid();
+	fire();
+	r.hurtEnemy(unrelated, 5, r.heroes.get(2), r.srcOf('whip'));
+	const zaps = r.fx.filter(f => f[0] === 'zap');
+	const geometry = zaps.map(f => f.slice(0, 10));
+	const contacts = new Set(zaps.flatMap(f => [f[7], ...f[10]]));
+	assert.ok(contacts.has(extra.id) && !contacts.has(unrelated.id));
+	assert.ok(zaps.some(f => f[10].includes(f[7])));
+	r.snapshot();
+	const decoded = new SnapshotDecoder().decode(JSON.parse(wire.at(-1)));
+	const hits = decoded.fx.filter(f => f[0] === 'zap');
+	assert.deepEqual(hits.map(f => f.slice(0, 10)), geometry);
+	const sent = hits.flatMap(f => [f[7], ...(f[10] ?? [])]);
+	assert.deepEqual(new Set(sent), contacts);
+	assert.equal(sent.length, contacts.size);
+	assert.deepEqual(decoded.stormDrops.filter((_, i) => i % 2 === 0), [extra.id]);
+});

@@ -47,6 +47,22 @@ function mirror(img, cw, ch, frames) {
 	return c;
 }
 
+// У симметричного звона в PNG хранится нижняя правая четверть каждой фазы.
+// Собираем лист один раз, чтобы в бою рисовать целый гребень за один вызов.
+function expandQuarters(img, { cell: [cw, ch], quarters }) {
+	const sheet = canvas(cw * quarters.length, ch);
+	const ctx = ctx2d(sheet);
+	for (const [col, r] of quarters.entries()) {
+		for (let y = 0; y < ch; y += cw) {
+			for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+				ctx.setTransform(dx, 0, 0, dy, col * cw + r, y + r);
+				ctx.drawImage(img, col * cw / 2, y / 2, r, r, 0, 0, r, r);
+			}
+		}
+	}
+	return sheet;
+}
+
 // Drops small detached blobs touching a cell's side edge: slivers of a neighbouring frame left by slicing.
 function cleanEdges(img, cw, ch, frames) {
 	const W = cw * frames;
@@ -286,7 +302,7 @@ export class Sprites {
 		// У одиночной позы с маской весь рисунок помещается в единственном кадре.
 		const poses = mask ? Math.max(1, frames - 1) : frames;
 		const box = mask ? opaqueBox(clean, cw, ch, poses) : null;
-		const img = await bitmap(clean);
+		const img = await bitmap(m.quarters ? expandQuarters(clean, m) : clean);
 		const flip = !radial && frames > 1 ? await bitmap(mirror(img, cw, ch, frames)) : img;
 		return {
 			id, img, mask, cw, ch, frames, box,

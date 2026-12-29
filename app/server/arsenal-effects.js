@@ -18,7 +18,11 @@ export function later(c, delay, run) {
 // A shot retains the selected ranks and damage multiplier it left with. Do not retain
 // the entire room in a monster status: barbs expire independently of future casts.
 export function effectSource(src, from) {
-	return { weapon: src.weapon, echo: src.echo, perk: true, smithy: src.smithy, tags: [], arsenalEffect: from };
+	const effect = { weapon: src.weapon, echo: src.echo, perk: true, smithy: src.smithy, tags: [], arsenalEffect: from };
+	if (src.lampBoost) effect.lampBoost = true;
+	if (src.bossItem) effect.bossItem = true;
+	if (src.raw) effect.raw = true;
+	return effect;
 }
 
 function status(e, h) {

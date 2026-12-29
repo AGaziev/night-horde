@@ -1,5 +1,6 @@
 import { MapFinds } from './map-finds.js';
 import { fieldBarrier } from './field-barrier.js';
+import { pathContacts } from './path-snapshot.js';
 import { randomUUID } from 'node:crypto';
 import { LIVING, CARDS } from '../public/shared/living.js';
 import { LIVING_STATS, livingDashCooldown } from '../public/shared/living-stats.js';
@@ -9171,11 +9172,9 @@ export class Room {
 			this.landingPushes = null;
 		}
 		if (flights.length) msg.flights = flights.map(h => h.flightPose);
-		if (this.enemyDrops) {
-			// Удержанную цель мог добить напарник в том же пакете. Клиент выберет ID своей видимой цепи.
-			if (this.smithyClock?.weaponPaths || this.fx.some(ev => ev[0] === 'forgefx' && ev[2] === 74 || ev[0] === 'zap' && ev.length >= 9)) msg.stormDrops = this.enemyDrops;
-			this.enemyDrops = null;
-		}
+		if (this.smithyClock?.weaponPaths) pathContacts(msg, ps, this.enemyDrops);
+		else if (this.enemyDrops && this.fx.some(ev => ev[0] === 'forgefx' && ev[2] === 74)) msg.stormDrops = this.enemyDrops;
+		this.enemyDrops = null;
 		if (zLooks) msg.zLooks = zLooks;
 		if (this.emberTimes) {
 			msg.emberTimes = this.emberTimes;
