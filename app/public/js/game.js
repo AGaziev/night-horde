@@ -1439,7 +1439,7 @@ export class Game {
 		const rev = down ? mine[P.rev] || 0 : 0, lifting = this.beingRevived;
 		this.beingRevived = down && (rev > this.revivePrev || (this.beingRevived && rev === this.revivePrev && rev > 0));
 		this.revivePrev = rev;
-		if (!down) { this.spectate = null; this.spectateBack = null; }
+		if (!down || snap.bossItems?.[this.me]?.spirit) { this.spectate = null; this.spectateBack = null; }
 		else if (this.beingRevived) {
 			if (!lifting) this.spectateBack = this.spectate;
 			if (this.spectate !== null) this.cameraGlide++;
@@ -1455,7 +1455,7 @@ export class Game {
 	}
 
 	canSpectate() {
-		return this.running && !this.isDirector() && !this.beingRevived && this.myRow()?.[P.st] === 1 && this.spectateTargets.length > 0;
+		return this.running && !this.isDirector() && !this.beingRevived && !this.latest()?.bossItems?.[this.me]?.spirit && this.myRow()?.[P.st] === 1 && this.spectateTargets.length > 0;
 	}
 
 	// Cycles the watched ally; the first step from the own body picks the first (or last) living ally.

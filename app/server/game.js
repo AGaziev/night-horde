@@ -3942,8 +3942,13 @@ export class Room {
 					continue;
 				}
 				let best = null, bd = Infinity, crown = null, crownDistance = Infinity;
+				let swarmOwner, ownerDistance = Infinity;
 				for (const p of alive) {
-					if (ignoresBat(p,e)) continue;
+					if (ignoresBat(p,e)) {
+						const d = dist2(e.x, e.y, p.x, p.y);
+						if (d < ownerDistance) { swarmOwner = p; ownerDistance = d; }
+						continue;
+					}
 					if (e.outpost && dist2(p.x, p.y, e.outpost.x, e.outpost.y) > OUTPOST.pursuit ** 2) continue;
 					if (e.caravan && dist2(p.x, p.y, e.caravan.x, e.caravan.y) > CARAVAN.pursuit ** 2) continue;
 					const d = dist2(e.x, e.y, p.x, p.y);
@@ -3953,7 +3958,12 @@ export class Room {
 						best = p;
 					}
 				}
-				if (!best && e.def === ENEMIES.bat && !e.elite && !e.outpost && !e.caravan) continue;
+				const circling = !best && swarmOwner && !e.outpost && !e.caravan;
+				if (circling) {
+					const angle = e.phase + now * .45;
+					best = { x: swarmOwner.x + 82 * Math.cos(angle), y: swarmOwner.y + 82 * Math.sin(angle) };
+					bd = dist2(e.x, e.y, best.x, best.y);
+				}
 				if (!this.isHorde && !e.outpost && !e.caravan && bd > FAR_DIST2 && e.ai !== 'flee') {
 					[e.x, e.y] = this.randomRingPos(alive);
 					if (e.dashMotion) e.dashMotion.warped = true;
@@ -4073,7 +4083,8 @@ export class Room {
 					if (e.fuseT <= 0) this.killEnemy(e, e.fuseBy, SRC_BLAST);
 					continue;
 				}
-				if (e.zig && !led) {
+				if (circling && !led) speed *= .4;
+				if (e.zig && !led && !circling) {
 					const s = Math.sin(now * 5 + e.phase) * 0.9;
 					const zx = dx - dy * s, zy = dy + dx * s;
 					const l = Math.hypot(zx, zy) || 1;
@@ -5259,7 +5270,10 @@ export class Room {
 							prev.x+(h.x-prev.x)*to,prev.y+(h.y-prev.y)*to,rad);
 						entry = hit === null ? null : start+hit*step;
 					}
-					if (entry !== null) events.push({at:entry,s,h,id:s.id,kind:-1,resolve:()=>interceptBat(this,h,entry)});
+					if (entry !== null) {
+						const x = ox + (entry - start) * s.vx, y = oy + (entry - start) * s.vy;
+						events.push({at:entry,s,h,id:s.id,kind:-1,resolve:()=>interceptBat(this,h,entry,x,y)});
+					}
 				}
 				const radius = (s.r ?? HOSTILE_R) + PLAYER_RADIUS;
 				let at;

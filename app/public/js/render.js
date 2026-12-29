@@ -12,6 +12,8 @@ import { verbFrac } from '/shared/verb-gauge.js';
 import { smithyOrbitRadius } from '/shared/smithy-weapons.js';
 import { GUARD } from '/shared/arsenal.js';
 
+const gearAboveCrowd = new Set(['cursed-crown','strange-hide','duo-chain','coffin-nail','pin-doll','catcher-glove']);
+
 // #151 wave 2: a dropped item is drawn with its atlas icon (the same picture as in the HUD).
 const iconAtlas = typeof Image === 'function' ? Object.assign(new Image(), { src: ICON_ATLAS_FILE }) : null;
 // Уменьшенный первый кадр насыпи виден и при недоступном сетевом атласе.
@@ -434,7 +436,10 @@ export class Renderer {
 			this.drawPuddles(ctx, view.b, now, game);
 			if (game.enemyFalls?.length || (!view.b.applied && view.b.fallBodies?.size)) this.drawEnemyFalls(ctx, game, now);
 			this.drawItemZones(ctx, game, now);
-			if (view.a?.bossFields?.length || view.b?.bossFields?.length || view.a?.bossItems || view.b?.bossItems) this.bossFields?.(ctx, this, game);
+			const bossKits = view.b?.bossItems ?? view.a?.bossItems;
+			const itemWarnings = bossKits && Object.values(bossKits).some(kit => kit.ids?.some(id => gearAboveCrowd.has(id)));
+			const swarm = bossKits && Object.values(bossKits).some(kit => kit.bats != null);
+			if (view.a?.bossFields?.length || view.b?.bossFields?.length || bossKits) this.bossFields?.(ctx, this, game, false);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
 			this.lightningLift?.clear();
@@ -476,8 +481,12 @@ export class Renderer {
 			if (game.ruleset === 'pve' && (view.b.route || view.a?.route || view.b.routeArt || view.b.sealLink || view.a?.sealLink || view.a?.routeArt?.won || view.b.huntGift || view.a?.huntGift)) {
 				drawRouteScene(ctx, game, this.sprites);
 			}
+			if (bossKits) {
+				this.bossFields?.(ctx, this, game, true);
+				this.bossCompanions?.(ctx, this, game);
+			}
 			if (this.guard) this.drawGuards(ctx, this.guard);
-			if (!this.lordFrame && !game.findField) this.drawWarnEdges(ctx, game, now);
+			if (!this.lordFrame && !game.findField && !swarm && !itemWarnings) this.drawWarnEdges(ctx, game, now);
 			if (game.lordCasts?.length) drawLordCasts(ctx, this.sprites, game);
 			this.drawPlayers(ctx, game, now);
 			if (!this.apart) this.drawWaltzHeroes(ctx, game, now);
@@ -499,10 +508,11 @@ export class Renderer {
 				this.drawPlayers(ctx, game, now, true);
 				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
 			}
+			if (swarm) this.bossSwarm?.(ctx, this, game);
 			if (game.findField) {
 				findHeroes(ctx, this, game);
-				if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			}
+			if (!this.lordFrame && (game.findField || swarm || itemWarnings)) this.drawWarnEdges(ctx, game, now);
 			this.drawHostile(ctx, game, now); // #701: over every friendly effect and damage number
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
 			this.drawMidnight(ctx, game, now, vx0, vy0, vx1, vy1);
@@ -1345,6 +1355,22 @@ export class Renderer {
 		}
 		// Stable: on equal feet a boss (pushed after the elites) stays on top, as before.
 		if (big.length > 1) big.sort(byFeet);
+		// Двигается только тело. Тень, коллизия и точка попадания остаются на месте.
+		let tugs;
+		if (big.length) for (const snap of [view.a,view.b]) for (const f of snap?.bossFields || []) {
+			if (f.start <= view.tm && (f.id==='coffin-nail' || f.id==='pin-doll')) (tugs ??= new Map()).set(f.key,f);
+		}
+		if (tugs) for (const f of tugs.values()) {
+			if (view.tm >= f.end) continue;
+			const body = big.find(o=>o.id===f.target);
+			if (!body) continue;
+			if (f.id==='coffin-nail') body.x += Math.sin((view.tm-f.start)*38)*1.8;
+			else if (view.tm >= f.impact) {
+				const age=view.tm-f.impact;
+				body.x += Math.sign(f.x-f.toX)*4*Math.sin(Math.PI*age/.14);
+				body.y -= 2*Math.sin(Math.PI*age/.14);
+			}
+		}
 		for (const o of big) {
 			if (this.lordFrame && o.boss && o.type === BOSS_T) this.entranceBoss = o;
 			else if (o.boss) this.drawBoss(ctx, o.x, o.y, now, o.type, o.st, o.id, o.dx);
@@ -4997,6 +5023,7 @@ export class Renderer {
 			ctx.fillText(meta.name, nx, ny);
 			const kit = kitAt(game.view,pid);
 			if (kit && this.bossGear) {
+				const name = textBounds(ctx,meta.name,nx,ny);
 				let crownTop=y-27, crownX=x;
 				if (kit.ids.includes('cursed-crown') && sprite) {
 					const scale=ART*14/(sprite.body || 14), k=moving ? walkFrame(sprite,now,pid) : 0;
@@ -5013,7 +5040,9 @@ export class Renderer {
 						}
 					}
 				}
-				this.bossGear(ctx,this.sprites,kit,x,y,textBounds(ctx,meta.name,nx,ny).right,ny,me,game.view.tm,crownTop,crownX);
+				if (kit.ids.includes('cursed-crown') && name.right > crownX-19 && name.left < crownX+19
+					&& name.bottom > crownTop-29 && name.top < crownTop) crownTop=Math.min(crownTop,name.top-2);
+				this.bossGear(ctx,this.sprites,kit,x,y,name.right,ny,me,game.view.tm,crownTop,crownX);
 			}
 			ctx.textAlign = 'center';
 			if (!down) {

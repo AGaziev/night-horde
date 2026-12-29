@@ -535,6 +535,11 @@ test('Свеча оставляет тело. Дух идёт к живому г
 	}
 	assert.equal(h.st,0); assert.ok(h.x>=402); assert.equal(h.hp,h.maxHp*.4);
 	assert.equal(h.bossItems.spirit,undefined);
+	const x = h.x;
+	r.handle(h.pid,{t:'pos',epoch:0,x:x+6,y:0});
+	assert.equal(h.x,x);
+	r.handle(h.pid,{t:'pos',epoch:1,x:x+6,y:0});
+	assert.equal(h.x,x+6);
 });
 
 for (const hero of Object.keys(HEROES)) test(hero+' — Рога, Рой, Труба и Второе лицо', async()=>{
@@ -670,4 +675,20 @@ test('У двух владельцев независимы души, свечи
 	r.handle(a.pid,{t:'spirit',run:r.runLog.id,start,x:1,y:0});
 	tickBossFields(r,1/30);
 	assert.ok(a.bossItems.spirit.x>0);assert.equal(b.bossItems.spirit.x,0);
+});
+
+test('Обычный нетопырь кружит рядом с владельцем Роя даже с израсходованными мышами', () => {
+	const r = party(1), h = r.heroes.get(1);
+	h.x = h.y = 0;
+	h.bossItems.ids.push('swarm'); h.bossItems.bats = 0;
+	const bat = r.spawnEnemy('bat',[h],1,[0,0]);
+	const positions = [];
+	for (let i = 0; i < 240; i++) {
+		r.time += 1/30;
+		r.moveEnemies(1/30,[h]); r.updatePlayers(1/30,[h]);
+		if (i % 60 === 59) positions.push([bat.x,bat.y]);
+	}
+	assert.equal(h.hp,h.maxHp);
+	assert.ok(positions.every(([x,y]) => Math.hypot(x,y) > 20 && Math.hypot(x,y) < 120));
+	assert.ok(positions.slice(1).every(([x,y],i) => Math.hypot(x-positions[i][0],y-positions[i][1]) > 20));
 });

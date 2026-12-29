@@ -36,7 +36,7 @@ import { setupEvolutionReels } from './evolution-reels.js';
 import { setupSandbox } from './sandbox.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
-import { bossPicker, bossSheets, drawBossGear, drawBossFields } from './boss-items.js';
+import { bossPicker, bossSheets, drawBossGear, drawBossFields, drawBossCompanions, drawBossSwarm } from './boss-items.js';
 import { EvolutionPanel } from './evolution-moment.js';
 import { SmithyUI } from './smithy.js';
 import { SMITHY_CURSED_WIN } from '/shared/smithy.js';
@@ -79,6 +79,8 @@ const canvas = $('game');
 const renderer = new Renderer(canvas);
 renderer.bossGear = drawBossGear;
 renderer.bossFields = drawBossFields;
+renderer.bossCompanions = drawBossCompanions;
+renderer.bossSwarm = drawBossSwarm;
 const bossPick = bossPicker(net, game);
 sprites.loadMany(bossSheets, Object.keys(bossSheets).filter(id => id !== 'bi_icons')).then(missing => {
 	if (missing.length) sprites.retry(bossSheets, 0, missing);

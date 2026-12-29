@@ -49,11 +49,11 @@ try {
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 
 const SPOTS = [[0, 0], [500, 0], [-300, 200], [0, -400]];
-function fixture(count) {
+function fixture(count, options) {
 	let now = 0;
 	const old = globalThis.performance, snaps = [], sent = [];
 	globalThis.performance = { now: () => now * 1000 };
-	const room = new Room('WATCH', (pid, msg) => { if (pid === 1 && msg?.t === 's') snaps.push(msg); });
+	const room = new Room('WATCH', (pid, msg) => { if (pid === 1 && msg?.t === 's') snaps.push(msg); }, options);
 	for (let pid = 1; pid <= count; pid++) room.addPlayer(pid, 'Hero' + pid, 'knight');
 	room.start(); room.spawn = () => {}; room.enemies = [];
 	for (const h of room.heroes.values()) [h.x, h.y] = SPOTS[h.pid - 1];
@@ -403,3 +403,49 @@ for (const [scenario, players, lifting, inOffer, target] of [
 }
 
 process.on('exit', () => { if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument); else delete globalThis.document; });
+
+test('Свеча ведёт духа клавишами, держит камеру и возвращает наблюдение после двенадцати секунд', async () => {
+	const f = fixture(2, {smithy:true, forgeItems:true, forgeLevels:true});
+	const { Input } = await import('../public/js/input.js');
+	const listeners = {}, old = globalThis.addEventListener;
+	try {
+		globalThis.addEventListener = (type, fn) => { listeners[type] = fn; };
+		const input = new Input(new EventTarget(), {});
+		input.setEnabled(true);
+		input.onSpectate = dir => f.game.spectateStep(dir);
+		const key = code => listeners.keydown({code, preventDefault() {}});
+		const written = new Map(), ui = Object.create(UI.prototype);
+		ui.cache = {passives:'{}', embers:'{}', allies:''};
+		ui.set = (id,prop,value) => written.set(id + '.' + prop, value);
+		const hud = () => {
+			ui.updateHud(f.game);
+			return ['hud-down-text.text','hud-spirit-time.text','hud-spectate.hidden'].map(id => written.get(id));
+		};
+		const h = f.hero(1), normal = ['Вы повержены — ждите, пока союзник поднимет вас','',false];
+		h.bossItems.ids.push('candle');
+		f.room.hurtPlayer(h, 10000);
+		const { start } = h.bossItems.spirit;
+		f.push();
+		assert.deepEqual(hud(), ['Беги к своим!','12 с',true]);
+		key('KeyQ'); key('KeyE'); assert.equal(f.game.spectate, null);
+		key('KeyD'); key('ArrowUp');
+		f.game.update(1/30,input);
+		const move = f.sent.findLast(msg => msg.t === 'spirit');
+		assert.equal(move.start,start); assert.ok(move.x > 0 && move.y < 0);
+		f.room.handle(1,move); f.room.step(1/30); f.push();
+		assert.ok(anchor(f.game)[0] > 0 && anchor(f.game)[1] < 0);
+		assert.deepEqual([h.x,h.y],[0,0]);
+		f.room.time = start + 11.8; f.push();
+		assert.deepEqual(hud(), ['Беги к своим!','1 с',true]);
+		f.room.time = start + 12; f.room.step(1/30); f.push();
+		assert.deepEqual(hud(), normal);
+		key('KeyE'); assert.equal(f.game.spectate,2);
+		f.room.manualRevive(h,[]); f.push();
+		h.iframes=0; f.room.hurtPlayer(h,10000); f.push();
+		assert.equal(h.st,1); assert.deepEqual(hud(),normal);
+		assert.equal(f.game.spectate,null);
+	} finally {
+		if (old) globalThis.addEventListener=old; else delete globalThis.addEventListener;
+		f.restore();
+	}
+});

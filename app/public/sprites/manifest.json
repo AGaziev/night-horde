@@ -4426,7 +4426,7 @@
   "bi_nail": {"file": "bi_nail.png", "cell": [32, 64], "frames": 4, "fps": 14, "anchor": [16, 60], "bodyRadius": 0, "load": "event:boss"},
   "bi_doll": {"file": "bi_doll.png", "cell": [32, 32], "frames": 2, "fps": 0, "anchor": [16, 28], "bodyRadius": 0, "load": "event:boss"},
   "bi_thread": {"file": "bi_thread.png", "cell": [384, 32], "frames": 3, "fps": 12, "anchor": [4, 10], "bodyRadius": 0, "load": "event:boss"},
-  "bi_thread_knot": {"file": "bi_thread_knot.png", "cell": [20, 20], "frames": 1, "fps": 0, "anchor": [10, 10], "bodyRadius": 0, "load": "event:boss"},
+  "bi_thread_knot": {"file": "bi_thread_knot.png", "cell": [20, 20], "frames": 3, "fps": 0, "anchor": [10, 10], "bodyRadius": 0, "load": "event:boss"},
   "bi_glove": {"file": "bi_glove.png", "cell": [48, 48], "frames": 4, "fps": 16, "anchor": [24, 24], "bodyRadius": 0, "load": "event:boss"},
   "bi_shot_back": {"file": "bi_shot_back.png", "cell": [32, 32], "frames": 4, "fps": 12, "anchor": [16, 16], "bodyRadius": 0, "load": "event:boss"},
   "bi_link": {"file": "bi_link.png", "cell": [34, 32], "frames": 3, "fps": 12, "anchor": [2, 16], "bodyRadius": 0, "load": "event:boss", "repeat": {"x": 2, "width": 30, "end": "bi_cuff", "scale": 0.5}},
