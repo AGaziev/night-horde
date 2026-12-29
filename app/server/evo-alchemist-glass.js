@@ -98,9 +98,11 @@ function smash(c, m, q) {
 function burst(c, m, e) {
 	c = castLamp(c, e.glass.chain.lamp);
 	const { room, h } = c, now = room.time, { gen } = e.glass, src = effectSource(c.src, 'alchemistGlass'), at = position(e);
-	const { owed, chain } = e.glass;
+	const { owed, chain, fallAt } = e.glass;
 	clear(room, e);
-	room.fx.push(['forgefx', h.pid, 41, round(at.x), round(at.y), round(e.r), gen]);
+	const shards = ['forgefx', h.pid, 41, round(at.x), round(at.y), round(e.r), gen];
+	if (fallAt !== undefined) shards.push(fallAt);
+	room.fx.push(shards);
 	count(h, 'rung');
 	if (!e.dead) room.hurtEnemy(e, c.power * SELF, h, src);
 	settle(room, e, owed);

@@ -27,6 +27,7 @@ import { enemyFrame } from './test-enemy-frame.js';
 import { tickBossFields } from './boss-items.js';
 import { Room } from './game.js';
 import { tickArsenal } from './arsenal-combat.js';
+import { gearOf, generator } from '../public/shared/arsenal.js';
 
 const hooks = registerHooks({ resolve(id, context, next) {
 	return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
@@ -36,6 +37,7 @@ const { Renderer } = await import('../public/js/render.js');
 const { Net } = await import('../public/js/net.js');
 const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
 const { draw } = await import('../public/js/evo-knight.js');
+const { draw: drawAlchemist } = await import('../public/js/evo-alchemist.js');
 hooks.deregister();
 
 function connect(room, camera) {
@@ -351,3 +353,153 @@ test('Очередь уже полна · гребень добивает всю
 	net.receive(wire); game.applyEffects();
 	assert.equal(game.enemyFalls.length, victims.length);
 });
+
+function contactRoom(t, hero, path, partner) {
+	t.mock.method(Math, 'random', generator(905));
+	const packets = new Map();
+	const room = new Room('CONTACT', (pid, msg, wire) => {
+		if (msg.t === 's') packets.set(pid, wire);
+	}, {smithy:true, forgeItems:true, forgeLevels:true});
+	room.addPlayer(1, 'Герой', hero);
+	room.addPlayer(2, 'Напарник', partner);
+	room.handle(1, {t:'weapon-paths', enabled:true});
+	assert.ok(room.start());
+	const [owner, ally] = room.heroes.values();
+	owner.smithy.paths = path;
+	owner.x = owner.y = ally.y = 0;
+	ally.x = -150;
+	owner.mods.critChance = ally.mods.critChance = 0;
+	const cameras = [1,2].map(pid => ({pid, ...connect(room, pid)}));
+	function snapshot() {
+		room.needKey.add(2);
+		room.snapshot();
+		for (const {pid, net} of cameras) net.receive(packets.get(pid));
+	}
+	function foe(x, hp) {
+		return Object.assign(room.spawnEnemy('ghoul', [owner, ally], 1, [x,0]), {hp, maxHp:hp, spd:0, speed:0});
+	}
+	function cast() {
+		room.updateWeapon(owner, owner.startWeapon, Object.assign(owner.weapons.get(owner.startWeapon), {t:0}), 1/30);
+	}
+	return { room, owner, ally, cameras, packets, snapshot, foe, cast };
+}
+
+for (const [hero, path] of [['smith','heavyHammer'], ['herald','greatBell'], ['stormcaller','chainStorm']]) {
+	for (const [hits, dies] of [[0,0], [32,0], [32,40]]) test('Личина · ' + hero + ' · очередь ' + hits + '/' + dies, t => {
+		const {room, owner, ally, cameras, packets, snapshot, foe, cast} = contactRoom(t, hero, {[path]:2}, 'knight');
+		owner.bossItems.ids = ['face'];
+		const victim = foe(65, 100000), neighbour = foe(66, 100000);
+		room.rebuildGrid();
+		room.time = 10;
+		cast();
+		for (let i = 1; i < 45; i++) {
+			room.time = 10 + i/30;
+			tickArsenal(room, 1/30);
+		}
+		victim.hp = 1;
+		snapshot();
+		for (const {game} of cameras) {
+			game.view.tm = game.latest().tm;
+			game.applyEffects();
+		}
+		for (let i = 0; i < Math.max(hits, dies); i++) {
+			room.hurtEnemy(foe(3000 + 26*i, dies ? 1 : 1000), 40, ally, room.srcOf(ally.startWeapon));
+		}
+		assert.deepEqual([room.hitFx, room.dieFx], [hits, dies]);
+		room.time = 11.5;
+		tickBossFields(room, 1/30);
+		for (let i = 0; i <= 5 && !victim.dead; i++) {
+			room.time = 11.5 + i/30;
+			tickArsenal(room, 1/30);
+		}
+		assert.ok(victim.dead && !neighbour.dead);
+		const at = room.time;
+		const separate = room.fx.filter(ev => ev[0] === 'die');
+		const grouped = room.fx.filter(ev => ev[0] === 'pathFalls').flatMap(group => group.slice(1));
+		assert.deepEqual((dies ? grouped : separate).map(ev => ev.slice(6)), [[at, victim.id]]);
+		assert.equal(separate.length, dies || 1);
+		assert.equal(grouped.length, dies ? 1 : 0);
+		const numbers = room.fx.filter(ev => ev[0] === 'hit');
+		if (hits) assert.equal(numbers.length, 32);
+		assert.equal(numbers.filter(ev => ev[1] === victim.x && ev[6] === at).length, hits ? 0 : 1);
+		room.time = 11.7;
+		snapshot();
+		for (const {game, net, pid} of cameras) {
+			const packet = packets.get(pid), [prev, snap] = game.snaps;
+			assert.equal(JSON.parse(packet).K === 1, pid === 2);
+			assert.ok(enemyFrame(Renderer, game, prev, snap, at - .00001).standing.has(victim.id));
+			assert.equal(game.enemyFalls.length, 0);
+			const frame = enemyFrame(Renderer, game, prev, snap, at);
+			assert.ok(!frame.standing.has(victim.id) && frame.standing.has(neighbour.id));
+			assert.equal(frame.images.filter(id => id === 'fall_ghoul').length, 1);
+			assert.deepEqual(game.enemyFalls.map(f => [f.id, f.born]), [[victim.id, at]]);
+			net.receive(packet);
+			enemyFrame(Renderer, game, prev, snap, snap.tm);
+			assert.equal(game.enemyFalls.filter(f => f.id === victim.id).length, 1);
+		}
+	});
+}
+
+function drawShards(game, pid) {
+	const images = [];
+	const ctx = {save() {}, restore() {}, rotate() {}, translate() {}, drawImage(id) { images.push(id); }};
+	const sprites = {ready:true, get:id => ({img:id, cw:32, ch:32, ax:16, ay:16, frames:4})};
+	const renderer = {sprites};
+	drawAlchemist({ctx, game, renderer, row:[pid], events:game.forgeFx.get(pid) ?? [], layer:'front', tm:game.view.tm});
+	Renderer.prototype.drawDuoFx.call(renderer, ctx, game, game.view.tm);
+	return images;
+}
+
+for (const form of ['стекло', 'статуя', 'замёрзшая статуя', 'золото', 'обычный лёд']) {
+	test('Длинный клинок и Алхимик · ' + form, t => {
+		const {room, ally, cameras, packets, snapshot, foe, cast} = contactRoom(t, 'knight', {longBlade:3}, 'alchemist');
+		const victim = foe(100, 1);
+		if (form === 'стекло') {
+			ally.arsenal = gearOf(['alchemistGlass']);
+			room.rebuildGrid();
+			room.time = 9;
+			tickArsenal(room, 1/30);
+			ally.arsenalState.evo.flask.flight = {to:{x:100,y:0}, at:9.03, level:1};
+			room.time = 9.03;
+			tickArsenal(room, 1/30);
+			assert.ok(victim.glass);
+		}
+		const living = foe(104, 100000), other = foe(100, 1);
+		room.rebuildGrid();
+		room.time = 10;
+		snapshot();
+		if (form.includes('статуя')) victim.statueUntil = 12;
+		if (form === 'золото') victim.goldUntil = 12;
+		if (form === 'замёрзшая статуя' || form === 'обычный лёд') victim.frozenT = 12;
+		cast();
+		room.hurtEnemy(other, 3, ally, room.srcOf(ally.startWeapon));
+		room.time = 10.1;
+		tickArsenal(room, 1/30);
+		assert.ok(victim.dead && other.dead && !living.dead && living.hp < living.maxHp);
+		room.time = 10.2;
+		snapshot();
+		for (const {net, game, pid} of cameras) {
+			const [prev, snap] = game.snaps;
+			const glass = () => (game.forgeFx.get(ally.pid) ?? []).filter(fx => fx.data[0] === 41);
+			const ice = () => game.duoFx.filter(fx => fx.kind === 'icesh');
+			assert.ok(enemyFrame(Renderer, game, prev, snap, 10.099).standing.has(victim.id));
+			assert.deepEqual([glass().length, ice().length, game.enemyFalls.length, game.numbers.length], [0,0,0,0]);
+			assert.ok(!drawShards(game, ally.pid).includes('evo_alchemist_smash'));
+			for (const tm of [10.1, 10.2, 10.2]) {
+				const frame = enemyFrame(Renderer, game, prev, snap, tm);
+				assert.ok(!frame.standing.has(victim.id) && frame.standing.has(living.id));
+				assert.deepEqual(glass().map(fx => fx.start), form === 'стекло' ? [10.1] : []);
+				assert.deepEqual(ice().map(fx => fx.born), form.includes('статуя') ? [10.1] : []);
+				game.updateEffects(0);
+				const images = drawShards(game, ally.pid);
+				assert.equal(images.filter(id => id === 'evo_alchemist_smash').length, Number(form === 'стекло'));
+				assert.equal(images.filter(id => id === 'duo_iceshards').length, Number(form.includes('статуя')));
+				const expected = form === 'обычный лёд' ? [victim.id] : [];
+				if (tm === 10.2) expected.push(other.id);
+				assert.deepEqual(game.enemyFalls.map(f => f.id), expected);
+				if (tm === 10.1) assert.equal(game.numbers.length, 2);
+				net.receive(packets.get(pid));
+			}
+		}
+	});
+}
