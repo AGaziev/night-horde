@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { Room } from './game.js';
 import { tickBossHands } from './boss-items.js';
+import { generator } from '../public/shared/arsenal.js';
 import { icefortressTick } from './duo-wave1.js';
-import { BREAK_DROPS, DUOS, ITEM_TYPES, orbitAngle, MAX_GEMS, PLAYER_RADIUS } from '../public/shared/content.js';
-import { legacyGemClients } from './snapshot-codec.js';
+import { BREAK_DROPS, DUOS, ITEMS, ITEM_TYPES, orbitAngle, MAX_GEMS, PLAYER_RADIUS } from '../public/shared/content.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 
 const hooks = registerHooks({ resolve(id, context, next) {
@@ -292,7 +294,8 @@ test('В прологе последний зов заменяет прежни�
 	stock(room, heroes);
 	room.placeGroundCall(heroes);
 	const old = room.items[0];
-	room.startFinale(heroes);
+	room.time = room.finPlan.pre - 1 / 60;
+	room.tick(1 / 30);
 	const [it] = room.items;
 	assert.ok(it.groundCall && it.id !== old.id);
 	const d = Math.hypot(it.x - heroes[0].x, it.y - heroes[0].y);
@@ -427,60 +430,51 @@ test('Очаг указывает путь до такта подбора. Вс�
 	room.updateGems(1 / 30, [h, ally]);
 	room.placeGroundCall([h, ally]);
 	const [it] = room.items;
-	const old = ally.pid;
-	legacyGemClients.add(old);
-	try {
-		const clients = [h.pid, old].map(pid => {
-			const game = new Game({});
-			game.begin(room.startMsg());
-			game.me = pid;
-			const notices = [];
-			game.onEvent = kind => notices.push(kind);
-			return { pid, game, decoder: new SnapshotDecoder(), notices };
-		});
-		room.send = (pid, msg, json) => {
-			if (msg.t !== 's') return;
-			const c = clients.find(c => c.pid === pid);
-			c.wire = JSON.parse(json);
-			c.packet = c.decoder.decode(c.wire);
-			c.game.onSnapshot(c.packet);
-		};
-		const play = (game, tm) => {
-			Object.assign(game.view, { a: game.snaps.at(-2), b: game.latest(), tm });
-			game.applyEffects();
-			return groundCallAt(game.view);
-		};
-		room.snapshot();
-		for (const { game, notices } of clients) {
-			assert.equal(play(game, 45).id, it.id);
-			assert.equal(notices.filter(k => k === 'groundcall').length, 1);
-		}
-		h.x = it.x; h.y = it.y;
-		room.time = 45.04;
-		room.updateItems(.04, [h, ally]);
-		room.time = 45.1;
-		room.snapshot();
-		for (const { pid, wire, packet, game, notices } of clients) {
-			assert.equal(!!wire.gp, pid !== old);
-			assert.equal(!!wire.fn?.includes('footgem'), pid === old);
-			if (pid === old) {
-				const step = packet.fx.find(e => e[0] === 'footgem');
-				assert.equal(step.length, 8);
-				assert.deepEqual(step.slice(2, 4), [Math.round(h.x), Math.round(h.y)]);
-			}
-			assert.equal(packet.fx.filter(e => e[0] === 'footgem').length, 1);
-			assert.equal(play(game, 45.039).id, it.id);
-			assert.equal(game.gemFlashes.length, 0);
-			assert.equal(play(game, 45.04), null);
-			assert.deepEqual(game.gemFlashes.map(f => [f.x,f.y,f.tier,f.call]), [[80,31,0,true],[210,-17,3,true]]);
-			game.onSnapshot(packet);
-			play(game, 45.12);
-			assert.equal(game.gemFlashes.length, 2);
-			assert.equal(notices.filter(k => k === 'groundcall').length, 1);
-			play(game, 45.27);
-			assert.equal(game.gemFlashes.length, 0);
-		}
-	} finally { legacyGemClients.delete(old); }
+	const clients = [h.pid, ally.pid].map(pid => {
+		const game = new Game({});
+		game.begin(room.startMsg());
+		game.me = pid;
+		const notices = [];
+		game.onEvent = kind => notices.push(kind);
+		return { pid, game, decoder: new SnapshotDecoder(), notices };
+	});
+	room.send = (pid, msg, json) => {
+		if (msg.t !== 's') return;
+		const c = clients.find(c => c.pid === pid);
+		c.wire = JSON.parse(json);
+		c.packet = c.decoder.decode(c.wire);
+		c.game.onSnapshot(c.packet);
+	};
+	const play = (game, tm) => {
+		Object.assign(game.view, { a: game.snaps.at(-2), b: game.latest(), tm });
+		game.applyEffects();
+		return groundCallAt(game.view);
+	};
+	room.snapshot();
+	for (const { game, notices } of clients) {
+		assert.equal(play(game, 45).id, it.id);
+		assert.equal(notices.filter(k => k === 'groundcall').length, 1);
+	}
+	h.x = it.x; h.y = it.y;
+	room.time = 45.04;
+	room.updateItems(.04, [h, ally]);
+	room.time = 45.1;
+	room.snapshot();
+	for (const { wire, packet, game, notices } of clients) {
+		assert.ok(wire.gp);
+		assert.ok(!wire.fn?.includes('footgem'));
+		assert.equal(packet.fx.filter(e => e[0] === 'footgem').length, 1);
+		assert.equal(play(game, 45.039).id, it.id);
+		assert.equal(game.gemFlashes.length, 0);
+		assert.equal(play(game, 45.04), null);
+		assert.deepEqual(game.gemFlashes.map(f => [f.x,f.y,f.tier,f.call]), [[80,31,0,true],[210,-17,3,true]]);
+		game.onSnapshot(packet);
+		play(game, 45.12);
+		assert.equal(game.gemFlashes.length, 2);
+		assert.equal(notices.filter(k => k === 'groundcall').length, 1);
+		play(game, 45.27);
+		assert.equal(game.gemFlashes.length, 0);
+	}
 });
 
 test('Очаг остаётся на радаре и у края экрана вдали от отряда, обе метки исчезают при подборе', t => {
@@ -518,4 +512,187 @@ test('Очаг остаётся на радаре и у края экрана в
 	room.updateItems(.1, [h]);
 	assert.deepEqual(markers(), []);
 	assert.deepEqual(images, []);
+});
+
+for (const [label, flight, missed] of [
+	['штатный туман до 810 с', false, false],
+	['туман продлён до 820 с', true, false],
+	['туман до 820 с и пропущенный очаг', true, true],
+]) test('Последний очаг при закрытии событий пролога · ' + label, t => {
+	t.mock.method(Math, 'random', generator(481));
+	const { room, heroes: [runner, ally] } = battle();
+	const dt = 1 / 30;
+	assert.equal(room.finPlan.pre, 815);
+	room.handle(ally.pid, { t: 'evolution-ready' });
+	ally.momentIndex = 3;
+	room.setOffline(ally.pid, true);
+	runner.iframes = ally.iframes = 1000;
+	room.bossIdx = room.bossAt.length - 1;
+	room.nextGroundCall = 830;
+	room.eventSlots.index = room.eventSlots.slots.length - 1;
+	room.time = 785 - dt;
+	let old;
+	if (missed) {
+		runner.x = 2000;
+		room.dropGem(3500, 0, 9);
+		room.gems.at(-1).cool = true;
+		room.placeGroundCall([runner]);
+		old = room.items.find(it => it.groundCall);
+		assert.ok(old.x > 1500);
+		runner.x = 0;
+	}
+	const advanceTo = end => {
+		while (room.time < end - 1e-8) {
+			const time = room.time;
+			room.tick(dt);
+			assert.ok(room.time > time);
+		}
+	};
+	advanceTo(785);
+	assert.equal(room.events.cur.id, 'fog');
+	assert.equal(room.events.cur.end, 810);
+	advanceTo(803);
+	if (flight) {
+		room.setOffline(ally.pid, false);
+		room.manualRevive(ally, [runner]);
+		advanceTo(804);
+		assert.equal(ally.flight.until, 813.033);
+	}
+	advanceTo(814);
+	assert.equal(Math.round(room.events.cur?.end ?? 0), flight ? 820 : 0);
+	room.dropGem(1500, 0, 9);
+	room.gems.at(-1).cool = true;
+	advanceTo(815.1);
+	assert.equal(room.events.cur, null);
+	assert.ok(room.fin && !room.fin.lord);
+	const calls = room.items.filter(it => it.groundCall);
+	assert.equal(calls.length, 1);
+	const [it] = calls;
+	assert.notEqual(it.id, old?.id);
+	assert.ok(Math.hypot(it.x - room.fin.cx, it.y - room.fin.cy) <= room.fin.r1 - PLAYER_RADIUS);
+	const gap = Math.min(...[runner, ally].filter(h => !h.st && !h.offline).map(h => Math.hypot(it.x-h.x, it.y-h.y)));
+	assert.ok(gap >= 200 && gap <= 300);
+	advanceTo(816);
+	assert.deepEqual(room.items.filter(it => it.groundCall), [it]);
+});
+
+test('Пролог без запаса снимает дальний очаг и его указатель', () => {
+	const { room, heroes: [hero] } = battle(1);
+	const game = new Game({});
+	game.begin(room.startMsg());
+	const frame = () => {
+		game.onSnapshot(room.snapshot());
+		return groundCallAt({ a: game.snaps.at(-2), b: game.latest(), tm: game.latest().tm });
+	};
+	hero.x = 2000;
+	stock(room, [hero]);
+	room.placeGroundCall([hero]);
+	const old = frame();
+	assert.ok(old.x > 1500);
+	hero.x = 3200;
+	room.updateGems(1 / 30, [hero]);
+	assert.equal(room.gems.length, 0);
+	hero.x = 0;
+	room.bossIdx = room.bossAt.length - 1;
+	room.eventSlots.index = room.eventSlots.slots.length;
+	room.time = room.finPlan.pre - 1 / 60;
+	room.tick(1 / 30);
+	assert.ok(room.fin.r1 < old.x);
+	assert.equal(room.items.some(it => it.groundCall), false);
+	assert.ok(!frame());
+});
+
+for (const daily of [false, true]) test('Обычный магнит притягивает кристаллы · ' + (daily ? 'Испытание дня' : 'классика'), () => {
+	const room = new Room('MAGNET', () => {}, { smithy: daily, forgeItems: daily, forgeLevels: daily });
+	room.dailySelected = daily;
+	room.addPlayer(1, 'Герой', 'knight');
+	assert.ok(room.start());
+	const game = new Game({});
+	game.begin(room.startMsg());
+	const toasts = [];
+	const handler = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8').match(/^game\.onEvent = [\s\S]*?^\};/m)[0];
+	runInNewContext(handler, { game, ITEMS, state: { me: 1 }, ui: { toast: text => toasts.push(text) }, sound: { ui() {} } });
+	const frame = () => {
+		game.onSnapshot(room.snapshot());
+		game.view.tm = room.time;
+		game.applyEffects();
+		assert.ok(!game.latest().groundCall);
+	};
+	const hero = room.heroes.get(1);
+	room.dropGem(1500, 0, 3);
+	const magnet = room.dropItem('magnet', 400, 0);
+	frame();
+	room.time += .1;
+	hero.x = magnet.x; hero.y = magnet.y;
+	room.updateItems(.1, [hero]);
+	frame();
+	assert.deepEqual(toasts, ['Зов углей: Все кристаллы летят к вам']);
+	assert.equal(hero.xp, 0);
+	assert.equal(room.gems[0].pull, hero);
+});
+
+test('Возврат в тот же забег восстанавливает указатель без повторного зова и подбора', () => {
+	const { room, heroes: [h] } = battle(1);
+	const game = new Game({});
+	const decoder = new SnapshotDecoder();
+	const calls = [];
+	game.onEvent = kind => { if (kind === 'groundcall') calls.push(kind); };
+	room.send = (_pid, msg, json) => {
+		if (msg.t === 'start') {
+			game.begin(msg);
+			decoder.reset();
+		}
+		if (msg.t === 's') {
+			game.onSnapshot(decoder.decode(JSON.parse(json)));
+			game.view.tm = game.latest().tm;
+			game.applyEffects();
+		}
+	};
+	game.begin(room.startMsg());
+	stock(room, [h]);
+	room.placeGroundCall([h]);
+	room.snapshot();
+	const call = game.latest().groundCall;
+	const resume = () => {
+		room.resync(h.pid);
+		room.time += .1;
+		room.snapshot();
+	};
+	resume();
+	assert.deepEqual(game.latest().groundCall, call);
+	h.x = call.x; h.y = call.y;
+	room.updateItems(.1, [h]);
+	room.time += .1;
+	room.snapshot();
+	const xp = room.xpCool;
+	assert.ok(xp > 0);
+	resume();
+	assert.ok(!game.latest().groundCall);
+	assert.deepEqual(game.gemFlashes, []);
+	assert.equal(room.xpCool, xp);
+	assert.equal(calls.length, 1);
+});
+
+test('Пролог дожидается приземления, если весь отряд в воздухе', t => {
+	t.mock.method(Math, 'random', generator(481));
+	const { room, heroes } = battle();
+	stock(room, heroes);
+	room.bossIdx = room.bossAt.length - 1;
+	room.nextGroundCall = 830;
+	room.time = 807;
+	for (const h of heroes) {
+		room.handle(h.pid, { t: 'evolution-ready' });
+		h.momentIndex = 3;
+		h.iframes = 100;
+	}
+	room.tick(1 / 30);
+	assert.ok(heroes.every(h => h.flight));
+	room.time = room.finPlan.pre - 1 / 60;
+	room.tick(1 / 30);
+	assert.ok(room.fin && !room.fin.lord);
+	assert.ok(room.items.every(it => !it.groundCall));
+	room.time = heroes[0].flight.until - 1 / 60;
+	room.tick(1 / 30);
+	assert.ok(heroes.every(h => !h.flight));
+	assert.equal(room.items.filter(it => it.groundCall).length, 1);
 });

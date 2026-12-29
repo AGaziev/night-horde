@@ -6,12 +6,11 @@ import {
 
 export { PROTO };
 export const EVENT_RESUME_PROTO = 67; // Самая старая вкладка, которая читает снимки идущего забега.
-export const BOSS_ITEM_PROTO = 72; // Семь новых предметов и их состояние в бою.
+export const GROUND_XP_PROTO = 74; // Очаг и пеший сбор в забегах с уровнями Кузни.
 export const KEY_EVERY = 10;
 
 // pid -> protocol the client announced on connect; absent means the current one (tests, bots).
 export const clientProto = new Map();
-export const legacyGemClients = new Set();
 export const isLegacy = (pid) => (clientProto.get(pid) ?? PROTO) < PROTO;
 // 44 reads the current key/delta channels. Its FX reader skips the optional author.
 // Keep the stricter version gates for daily, Horde and wallet commands.

@@ -67,7 +67,7 @@ import { smithyClock, initSmithy, sendSmithy, grantOwnCard, smithyAction, smithy
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
-import { SnapshotEncoder, packFx, packGroundSteps, legacyGemClients, PROTO, EVENT_RESUME_PROTO, BOSS_ITEM_PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
+import { SnapshotEncoder, packGroundSteps, PROTO, EVENT_RESUME_PROTO, GROUND_XP_PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
@@ -3071,7 +3071,7 @@ export class Room {
 	canResumeEvents(pid, version) {
 		return version >= EVENT_RESUME_PROTO && version < PROTO && clientProto.get(pid) === version
 			&& !this.smithyClock?.weaponPaths
-			&& !(version < BOSS_ITEM_PROTO && this.smithyClock?.forgeLevels)
+			&& !(version < GROUND_XP_PROTO && this.smithyClock?.forgeLevels)
 			&& this.ruleset === 'pve' && !this.daily && this.state === 'play' && this.heroes.has(pid);
 	}
 
@@ -3327,6 +3327,10 @@ export class Room {
 			if (this.eventSlots) this.eventSlots.tick(alive, dt);
 			else this.events.tick(alive);
 			if (this.routes) tickRoute(this,alive);
+			if (this.fin?.groundCallPending && !this.fin.lord && alive.some(h => !h.offline) && !this.groundCallBlocked()) {
+				this.fin.groundCallPending = false;
+				this.placeGroundCall(alive);
+			}
 			if (anchors.length) this.spawn(dt, anchors, alive);
 		}
 		this.mapFinds?.tick(this, dt);
@@ -3820,7 +3824,10 @@ export class Room {
 		const far = Math.max(0, ...all.map((h) => Math.hypot(h.x - c.x, h.y - c.y)));
 		this.fin = { rescueUsed: false, hold: null, heart: null, cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, phase: 1, shown: 0, phaseAt: [], rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null,
 			hits: [], pools: [], tele: [], combos: 0, midnight: 0, lastWaltz: 0, floorTold: false };
-		if (this.forgeLevels) this.placeGroundCall(alive);
+		if (this.forgeLevels) {
+			this.fin.groundCallPending = true;
+			this.items = this.items.filter(it => !it.groundCall || dist2(it.x, it.y, this.fin.cx, this.fin.cy) <= (r1 - PLAYER_RADIUS) ** 2);
+		}
 		this.fx.push(['fin', 1]);
 		this.runLog?.finStart(this);
 	}
@@ -9513,11 +9520,6 @@ export class Room {
 			? world.fx.filter(ev => ev[0] === 'footgem') : null;
 		const out = this.snapCodec.encode(steps ? { ...world, fx: world.fx.filter(ev => ev[0] !== 'footgem'),
 			gp: packGroundSteps(steps, world.tm) } : world);
-		let legacyFx, legacyDelta, legacyKey;
-		const oldGemWire = wire => {
-			const { gp, ...base } = wire;
-			return JSON.stringify({ ...base, ...legacyFx });
-		};
 		let delta = null, key = null, plain = null;
 		// #135: the Horde director never receives the heroes' team marks. `mk` is a raw field, not a codec
 		// channel, so dropping it for one recipient leaves the shared delta state intact.
@@ -9529,16 +9531,6 @@ export class Room {
 			const v = pid === hideFrom ? blind : null;
 			let json;
 			const keyFrame = out.isKey || this.needKey.has(pid);
-			const legacyGems = steps && legacyGemClients.has(pid);
-			if (legacyGems && !legacyFx) {
-				// Старая вкладка рисует одну искру у подобравшего, в том числе при сборе всего поля.
-				const fx = world.fx.map(ev => {
-					if (ev[0] !== 'footgem') return ev;
-					const hero = world.p.find(p => p[0] === ev[1]);
-					return ['footgem', ev[1], hero?.[1] ?? ev[2], hero?.[2] ?? ev[3], ev[4], ev[5] === 3 ? 3 : 0, ev[6], ev[7]];
-				});
-				legacyFx = packFx(fx, Math.round(world.tm * 1000));
-			}
 			if (needsLegacyRows(pid)) {
 				const shortTraps = clientProto.get(pid) < 42;
 				const format = shortTraps ? 'plain5' : 'plain6';
@@ -9556,10 +9548,8 @@ export class Room {
 					if (active.length) full.emberTimes = [...(msg.emberTimes ?? []), ...active.flatMap(z => [z.id, z.emberBorn, z.emberUntil])];
 					return full;
 				};
-				if (legacyGems) json = legacyKey ??= oldGemWire(make());
-				else json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
-			} else if (legacyGems) json = legacyDelta ??= oldGemWire(out.delta);
-			else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
+				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
+			} else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
 			let message = v?.msg ?? world;
 			if (items) {
 				const extra = items(pid, keyFrame, plainItemClients.has(pid) || needsLegacyRows(pid));

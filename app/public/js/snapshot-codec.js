@@ -4,7 +4,7 @@ import { BossItemDecoder } from './boss-item-decoder.js';
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 73; // Личная тройка путей содержит новые ключи карт.
+export const PROTO = 74; // В Кузне опыт собирают шагом, очаг зачисляет запас сразу.
 // 72 — Семь новых предметов и их состояние в бою.
 // 70 — Личный выбор предмета после босса.
 // 69 — Находки поля: вешки в старте и ключе, движения и подборы в бою.

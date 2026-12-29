@@ -1718,13 +1718,13 @@ export const gemTier = (xp, gold) => (gold ? 3 : xp <= 2 ? 0 : xp <= 9 ? 1 : 2);
 // Pickups on the ground (snapshot `it`, type = index in ITEM_TYPES).
 export const ITEMS = {
 	dew: { name: 'Чаша росы', desc: '+25 здоровья', heal: 25 },
-	magnet: { name: 'Зов углей', desc: 'Отряд получает опыт всех кристаллов на поле' },
+	magnet: { name: 'Зов углей', desc: 'Все кристаллы летят к вам', forgeDesc: 'Отряд получает опыт всех кристаллов на поле' },
 	rage: { name: 'Склянка ярости', desc: '+50% урона на 10 с всем рядом', mul: 1.5, dur: 10, radius: 300 },
 	cracker: { name: 'Хлопушка', desc: 'Сметает врагов на экране', radius: 650, bigFrac: 0.1 },
 	slowtime: { name: 'Песок времени', desc: 'Враги на экране замедлены на 6 с', slow: 0.7, dur: 6, radius: 650 },
 	feather: { name: 'Перо', desc: '+1 «Перебросить» и +1 «Изгнать»' },
 	chest: { name: 'Малый сундук', desc: 'Улучшение на выбор' },
-	star: { name: 'Осколок звезды', desc: 'Всем: треть уровня опыта и +20 здоровья' },
+	star: { name: 'Осколок звезды', desc: 'Всем: треть уровня опыта и +20 здоровья', forgeDesc: 'Всем: 15% опыта до уровня и +20 здоровья' },
 };
 export const ITEM_TYPES = Object.keys(ITEMS);
 // #40 relics, #151 items: a chest reward in its own slots (MAX_RELICS, at most MAX_ACTIVE_RELICS active), outside the 6 + 6

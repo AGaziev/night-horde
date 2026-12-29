@@ -114,7 +114,7 @@ export class Net {
 	}
 
 	transportQuery(stream) {
-		return `${connectionQuery(this, stream)}&v=${PROTO}&living=${LIVING_PROTOCOL}&kit=1&gp=1`;
+		return `${connectionQuery(this, stream)}&v=${PROTO}&living=${LIVING_PROTOCOL}&kit=1`;
 	}
 
 	connectWs(id) {

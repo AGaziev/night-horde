@@ -1099,7 +1099,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (!def) break;
 			if (game.smithy && arg2 === 'chest') break; // The weapon gain is already shown at the XP bar.
 			// #693: a level of the forge is worth two, the star keeps its experience.
-			const desc = game.forgeLevels && arg2 === 'star' ? 'Всем: 15% опыта до уровня и +20 здоровья' : def.desc;
+			const desc = game.forgeLevels ? def.forgeDesc ?? def.desc : def.desc;
 			if (arg === state.me) ui.toast(`${def.name}: ${desc}`, 'info');
 			else if ((game.forgeLevels && arg2 === 'magnet') || arg2 === 'rage' || arg2 === 'cracker' || arg2 === 'slowtime') ui.toast(`${game.meta(arg).name}: ${def.name}`, 'info');
 			break;

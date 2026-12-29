@@ -224,24 +224,16 @@ function prepareGroundPicks(snap, last) {
 	for (let i = 0; i < snap.it.length; i += 4) {
 		if (snap.it[i + 1] !== MAGNET_ITEM) continue;
 		snap.groundCall = { id: snap.it[i], x: snap.it[i + 2], y: snap.it[i + 3] };
-		snap.callArrived = snap.groundCall.id !== last?.groundCall?.id;
 		break;
-	}
-	const item = snap.fx.findIndex(ev => ev?.[0] === 'item' && ev[2] === MAGNET_ITEM);
-	let oldCall;
-	if (item >= 0) {
-		// В прежнем пакете шаг того же такта мог уже содержать весь запас до события предмета.
-		const ownStep = ev => ev?.[0] === 'footgem' && !ev[8] && ev[1] === snap.fx[item][1];
-		oldCall = snap.fx.slice(item + 1).find(ownStep) ?? snap.fx.slice(0, item).findLast(ownStep);
 	}
 	for (const ev of snap.fx) {
 		if (ev?.[0] !== 'footgem') continue;
 		const [, pid, x, y, ms, tier, cool, ids, kind] = ev;
 		const start = ms / 1000;
-		const call = kind === 2 || (!kind && ev === oldCall);
+		const call = kind === 2;
 		if (call) snap.callTakenAt = start;
 		const points = [];
-		let best = kind ? { x, y, tier } : null;
+		let best = { x, y, tier };
 		for (const id of ids) {
 			const j = last?.gIdx.get(id);
 			if (j === undefined || snap.gIdx.has(id)) continue;
@@ -254,9 +246,9 @@ function prepareGroundPicks(snap, last) {
 			snap.beforeBreakGems?.push(...row);
 			const point = { x: row[1], y: row[2], tier: row[3] & 3 };
 			if (call) points.push(point);
-			if (!best || point.tier > best.tier) best = point;
+			if (point.tier > best.tier) best = point;
 		}
-		if (best && (!call || !points.some(p => p.x === best.x && p.y === best.y))) points.push(best);
+		if (!call || !points.some(p => p.x === best.x && p.y === best.y)) points.push(best);
 		(snap.gemPicks ??= []).push({ pid, start, call, points, count: ids.length, tier, cool });
 	}
 }
@@ -522,6 +514,7 @@ export class Game {
 		this.lights.clear();
 		this.awakened.clear();
 		if (!sameRun) {
+			this.lastGroundCallId = null;
 			this.spearRamEpochs.clear();
 			this.relicReady = {};
 			this.pendingReadyRelic = null;
@@ -2171,7 +2164,10 @@ export class Game {
 			}
 			if (wait) continue;
 			s.applied = true;
-			if (s.callArrived && rt - s.tm < .3) this.onEvent('groundcall');
+			if (s.groundCall && s.groundCall.id !== this.lastGroundCallId) {
+				this.lastGroundCallId = s.groundCall.id;
+				if (rt - s.tm < .3) this.onEvent('groundcall');
+			}
 			this.fxTm = s.tm;
 			for (const ev of s.fx) if (Array.isArray(ev)) {
 				if (rescueEvent(ev)) this.rescueEffect(ev, s);

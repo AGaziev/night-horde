@@ -48,7 +48,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v112');
-assert.equal(PROTO, 73); // Пути оружия в пробной комнате.
+assert.equal(PROTO, 74); // Пеший сбор опыта в Кузне.
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {
