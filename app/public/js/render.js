@@ -1,3 +1,4 @@
+import { brewGround, brewTouches } from './alchemist-paths.js';
 import { kitAt } from './boss-items.js';
 import { findContactPose, findFlags, findGround, findHeroes, mapRadar } from './map-finds.js';
 // Canvas 2D renderer: everything is procedural.
@@ -436,6 +437,7 @@ export class Renderer {
 			this.drawIceTrail(ctx, game);
 			drawRamTurf(ctx, this, game);
 			this.drawPuddles(ctx, view.b, now, game);
+			if (view.b.brews || view.b.brewBursts) brewGround(ctx, this.sprites, view.b, tm);
 			if (game.enemyFalls?.length || (!view.b.applied && view.b.fallBodies?.size)) this.drawEnemyFalls(ctx, game, now);
 			this.drawItemZones(ctx, game, now);
 			const bossKits = view.b?.bossItems ?? view.a?.bossItems;
@@ -473,6 +475,7 @@ export class Renderer {
 			else this.drawAuras(ctx, game, now);
 			this.entranceBoss = null;
 			this.drawEnemies(ctx, view, now);
+			if (view.b.brewTouches) brewTouches(ctx, this.sprites, view.b, tm);
 			if (game.findField) findFlags(ctx, this, game);
 			if (game.forgeLevels) this.drawFirecrackers(ctx, game.rings, tm, true);
 			if (game.saltSparks?.length) this.drawSaltSparks(ctx, game);
@@ -897,11 +900,11 @@ export class Renderer {
 			if (!prior || snap.earlyFire) this.drawFireGround(ctx, snap, view.tm, embers, prior);
 		}
 		if (!z.length) return;
-		const look = (i) => snap.fireGround?.has(z[i]) ? ZK_FIRE : game.zk.get(z[i]) | 0;
+		const look = (i) => snap.brews?.has(z[i]) ? -1 : snap.fireGround?.has(z[i]) ? ZK_FIRE : game.zk.get(z[i]) | 0;
 		// Burning pools (Коктейль) and censer clouds (Кадило) have their own look.
 		for (let i = 0; i + 4 <= z.length; i += 4) {
 			const k = look(i);
-			if (!k || (k === ZK_FIRE && embers)) continue;
+			if (k <= 0 || (k === ZK_FIRE && embers)) continue;
 			const x = z[i + 1], y = z[i + 2], r = z[i + 3];
 			ctx.globalAlpha = this.squad?.fill(this.squad.zones.get(z[i])) ?? 1;
 			if (k >= 5 && k <= 7) {

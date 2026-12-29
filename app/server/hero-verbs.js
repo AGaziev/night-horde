@@ -418,7 +418,8 @@ function alchemistTick(room, h) {
 			z.slow = A.slow;
 		}
 		if (!z.lab) continue;
-		if (z.src !== VERB_SRC.alchemist) z.life *= A.life;
+		// У путей срок уже включает лабораторию. От него же клиент отсчитывает пузыри.
+		if (!z.brew && z.src !== VERB_SRC.alchemist) z.life *= A.life;
 		if (!(z.slow > 0)) room.fx.push(['slowz', z.id]);
 		z.slow = Math.max(z.slow ?? 0, A.slow); // the old «лужи замедляют» trait lives on in the lab
 		v.labs.push(z);

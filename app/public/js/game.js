@@ -220,6 +220,46 @@ export function groundCallAt({ a, b, tm }) {
 	return a.groundCall;
 }
 
+// Оба края интервала хранят свои лужи. Досрочное вытеснение в середине
+// пакета закрывает рисунок в момент вытеснения, даже если его уже нет в z.
+function readBrews(snap, previous, restored) {
+	const before = previous?.tm ?? snap.tm;
+	const pools = new Map(), bursts = [], touches = [];
+	for (const [id, row] of previous?.brews ?? []) if (row[5] > before) pools.set(id, row);
+	for (const row of restored ?? []) pools.set(row[0], row);
+	for (const fx of previous?.brewBursts ?? []) if (fx[7] + .32 > before) bursts.push(fx);
+	for (const fx of previous?.brewTouches ?? []) if (fx[3] / 1000 + .14 > before) touches.push(fx);
+	for (const ev of snap.fx) {
+		if (ev[0] === 'brewPool') pools.set(ev[1], ev.slice(1));
+		if (ev[0] === 'brewEnd' && pools.has(ev[1])) {
+			const row = pools.get(ev[1]).slice();
+			row[5] = ev[2];
+			pools.set(row[0], row);
+		}
+		if (ev[0] === 'buildring' && ev[6] === 'boiling') bursts.push(ev);
+		if (ev[0] === 'pathContact' && ev[2] === 'potion') touches.push(ev);
+	}
+	if (pools.size) {
+		const visible = new Set();
+		for (let i=0; i<snap.z.length; i+=4) visible.add(snap.z[i]);
+		for (const [id,row] of pools) if (!visible.has(id) && row[5] > snap.tm) {
+			const ended = row.slice();
+			ended[5] = snap.tm;
+			pools.set(id, ended);
+		}
+		snap.brews = pools;
+		const sites = new Map();
+		for (const row of pools.values()) {
+			const key = row[1] + ',' + row[2] + ',' + row[3];
+			if (!sites.has(key)) sites.set(key, []);
+			sites.get(key).push(row);
+		}
+		snap.brewSites = [...sites.values()];
+	}
+	if (bursts.length) snap.brewBursts = bursts;
+	if (touches.length) snap.brewTouches = touches;
+}
+
 function prepareGroundPicks(snap, last) {
 	for (let i = 0; i < snap.it.length; i += 4) {
 		if (snap.it[i + 1] !== MAGNET_ITEM) continue;
@@ -1073,6 +1113,8 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		if (last?.brews || last?.brewBursts || last?.brewTouches || msg.brews || snap.fx.some(ev =>
+			ev?.[0] === 'brewPool' || ev?.[6] === 'boiling' || ev?.[2] === 'potion')) readBrews(snap, last, msg.brews);
 		for (const [i, ev] of snap.fx.entries()) {
 			if (ev?.[0] !== 'pathContact') continue;
 			const source = snap.fx[i - 1];
@@ -1960,7 +2002,7 @@ export class Game {
 			}
 			case 'lob':
 				if (this.consumedAttacks.has(`1:${ev[1]}`)) break;
-				this.lobs.set(ev[1], { x0: +ev[2], y0: +ev[3], x1: +ev[4], y1: +ev[5], fuse: +ev[6] || 0.6, st: +ev[7] || 0, kind: ev[8] | 0 });
+				this.lobs.set(ev[1], { x0: +ev[2], y0: +ev[3], x1: +ev[4], y1: +ev[5], fuse: +ev[6] || 0.6, st: +ev[7] || 0, kind: ev[8] | 0, ...(ev[9] === 1 && { brew: true }) });
 				break;
 			case 'orb':
 			case 'orbm':
@@ -2546,6 +2588,7 @@ export class Game {
 				if (!this.consumedAttacks.has(`2:${ev[7]}`) && !this.cancelledWaves.has(ev[7])) this.coldWaves.push({ id: ev[7], x: +ev[1], y: +ev[2], angle: +ev[3], range: +ev[4], width: +ev[5], speed: +ev[6], t: 0, life: +ev[4] / +ev[6] });
 				break;
 			case 'buildring': {
+				if (ev[6] === 'boiling') break;
 				const r = +ev[3] || 60, color = ['#d1a6ff', '#ffd47e', '#9ee8ff', '#ff9d55', '#a5f0c6'][ev[4]] || '#d1a6ff';
 				const returning = ev[5] === 1;
 				const x = +ev[1], y = +ev[2];

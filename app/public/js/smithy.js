@@ -1,6 +1,6 @@
 // #670. A pending item is only a recommendation. Under the older #662 rules
 // the server has already equipped the checked option and allows a replacement.
-import { PATH_LEVELS, knightCardPaths, pathCard, trialPathHeroes, weaponPaths } from '/shared/weapon-paths.js';
+import { PATH_LEVELS, alchemistCardPaths, knightCardPaths, pathCard, trialPathHeroes, weaponPaths } from '/shared/weapon-paths.js';
 import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from '/shared/forge-items.js';
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
@@ -765,8 +765,9 @@ export class SmithyUI {
 			const button = el('button', 'smithy-action smithy-option');
 			button.type = 'button';
 			button.setAttribute('aria-keyshortcuts', String(i + 1));
-			const knightRow = this.hero === 'knight' ? knightCardPaths.indexOf(step.path) : -1;
-			const illustrated = knightRow >= 0 || trialPathHeroes.includes(this.hero);
+			const partial = { knight: knightCardPaths, alchemist: alchemistCardPaths }[this.hero];
+			const sheetRow = partial?.indexOf(step.path) ?? -1;
+			const illustrated = sheetRow >= 0 || trialPathHeroes.includes(this.hero);
 			const art = illustrated ? el('span', 'path-card-art') : weaponIcon(step.path, HEROES[this.hero].weapon);
 			if (illustrated) {
 				const row = weaponPaths[this.hero].findIndex(p => p.id === step.path);
@@ -775,8 +776,8 @@ export class SmithyUI {
 				fallback.style.visibility = 'var(' + sheet + '-icon, visible)';
 				art.append(fallback);
 				art.style.backgroundImage = 'var(' + sheet + ', none)';
-				if (knightRow >= 0) art.style.backgroundSize = '300% ' + knightCardPaths.length * 100 + '%';
-				art.style.backgroundPosition = (step.rank - 1) * 50 + '% ' + (knightRow >= 0 ? knightRow * 100 / (knightCardPaths.length - 1) : row * 20) + '%';
+				if (sheetRow >= 0) art.style.backgroundSize = '300% ' + partial.length * 100 + '%';
+				art.style.backgroundPosition = (step.rank - 1) * 50 + '% ' + (sheetRow >= 0 ? sheetRow * 100 / (partial.length - 1) : row * 20) + '%';
 				art.setAttribute('aria-hidden', 'true');
 			}
 			const dots = el('span', 'path-rank');

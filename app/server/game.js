@@ -7358,6 +7358,10 @@ export class Room {
 		if (pool) {
 			pool.anchorExtended = true;
 			pool.life += 1.6;
+			if (pool.brew) {
+				pool.brew[5] = round3(pool.brew[5] + 1.6);
+				this.fx.push(['brewEnd', pool.id, pool.brew[5]]);
+			}
 		}
 		return true;
 	}
@@ -7834,6 +7838,7 @@ export class Room {
 		for (const p of this.puddles) if (p.owner === h && p.tag === tag) mine++;
 		if (mine > max) {
 			const [oldest] = this.puddles.splice(this.puddles.findIndex((p) => p.owner === h && p.tag === tag), 1);
+			if (oldest.brew) this.fx.push(['brewEnd', oldest.id, round3(this.time)]);
 			if (tag === 'embers') (this.emberTimes ??= []).push(oldest.id, oldest.emberBorn, round3(this.time));
 		}
 		return z;
@@ -8806,7 +8811,8 @@ export class Room {
 				if (z.tag === 'embers' && z.emberUntil !== round3(this.time)) {
 					(this.emberTimes ??= []).push(z.id, z.emberBorn, round3(this.time));
 				}
-				z.onEmpty?.();
+				if (z.brew && z.brew[5] !== round3(this.time)) this.fx.push(['brewEnd', z.id, round3(this.time)]);
+				if (!z.brew || this.time >= z.brew[5] - .001) z.onEmpty?.();
 				continue;
 			}
 			if (z.slow > 0) this.slowInPuddle(z);
@@ -8841,7 +8847,7 @@ export class Room {
 							z.firstTick.seen.add(e.id);
 							src = z.firstTick.src;
 						}
-						this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src);
+						this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src, undefined, undefined, z.brew ? round3(this.time) : undefined);
 						if (z.burn && !e.dead) this.burn(e, z.owner, z.burn, z.burnDur ?? 2, undefined, z.src);
 						if (z.resonance && !e.dead) { e.resonanceT = this.time + 1; e.resonancePower = z.resonance; e.resonanceWeapon = z.src.weapon; }
 						if (z.drag && !e.dead && !e.boss) {
@@ -9376,6 +9382,10 @@ export class Room {
 		let zLooks;
 		for (const pz of this.puddles) {
 			const seen = !pz.hidden && visible(pz.x, pz.y);
+			if (pz.brew) {
+				if (seen && pz.outOfView) this.fx.push(['brewPool', ...pz.brew]);
+				pz.outOfView = !seen;
+			}
 			if (pz.tag === 'embers') {
 				if (seen && pz.outOfView) (this.emberTimes ??= []).push(pz.id, pz.emberBorn, pz.emberUntil);
 				pz.outOfView = !seen;
@@ -9553,6 +9563,8 @@ export class Room {
 					const sandShots = sandRows(this);
 					if (sandShots.length) full.sandShots = sandShots;
 					const active = this.puddles.filter(z => z.tag === 'embers' && !z.outOfView);
+					const brews = this.puddles.filter(z => z.brew && !z.outOfView);
+					if (brews.length) full.brews = brews.map(z => z.brew);
 					if (active.length) full.emberTimes = [...(msg.emberTimes ?? []), ...active.flatMap(z => [z.id, z.emberBorn, z.emberUntil])];
 					return full;
 				};

@@ -45,12 +45,13 @@ export function glassSheet(sprites, id, sheet) {
 
 // Fields 4–6 in 'lob' and 5–7 in 'zk' distinguish ordinary flasks, mercury and gold.
 export function flask(ctx, sprites, l, u) {
-	const sheet = sprites.get('evo_quick');
+	const brew = l.brew && l.kind === 4 && sprites.get('path_alchemist');
+	const sheet = brew || sprites.get('evo_quick');
 	if (!sheet) return false;
 	const x = l.x0 + (l.x1 - l.x0) * u;
 	const y = l.y0 + (l.y1 - l.y0) * u - 53 * Math.sin(u * Math.PI);
 	const size = l.kind === 4 ? 36 : 49;
-	stamp(ctx, sheet, l.kind - 1, x, y, size, size, 1, (u - .5) * 3);
+	stamp(ctx, sheet, brew ? 3 : l.kind - 1, x, y, size, size, 1, (u - .5) * 3);
 	return true;
 }
 

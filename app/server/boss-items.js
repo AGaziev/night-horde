@@ -1,3 +1,4 @@
+import { brewRanks, brewVolley } from './alchemist-paths.js';
 import { chainLayout, wristSpan, chainRepeat } from '../public/shared/boss-chain.js';
 import { randomUUID } from 'node:crypto';
 import { clampToRing, PLAYER_RADIUS, ENEMIES } from '../public/shared/content.js';
@@ -680,6 +681,7 @@ export function recordBossAttack(c) {
 		attack.knightPaths = { cleave, longBlade };
 		attack.lamp = c.lamp;
 	}
+	if (id === 'flask' && h.smithy?.paths) attack.brew = brewRanks(h);
 	if (b.ids.includes('face')) (b.echoes ??= []).push({...attack, at:room.time+shadeDelay});
 	if (b.ids.includes('pipes')) {
 		b.pipes = Math.min(6,(b.pipes || 0)+1);
@@ -717,6 +719,10 @@ function repeatWeapon(room,h,attack,item) {
 			room.addProjectile(h,shotKind[id],dir,speed,damage,id==='spear'?Infinity:1,range/speed,null,0,{...p,src,r:(id==='knives'?5:10)*area});
 		}
 	} else if (id === 'flask') {
+		if (attack.brew && !pipes) {
+			brewVolley({room, h, p, a, area, src}, target, attack.brew, damage);
+			return;
+		}
 		const spots = pipes ? [0,1,2].map(i => point(target,a+i*Math.PI*2/3,40*area)) : [target];
 		if (!pipes && attack.teeth) for (const side of [-1,1]) spots.push(point(target,a+Math.PI/2,58*side));
 		for (const [i,at] of spots.entries()) {
