@@ -153,22 +153,36 @@ function carry(room, q) {
 	}
 }
 
+// Вершина уже умеет выпускать второе поколение. У одинокого босса
+// один такой ответ за взмах может вернуться к источнику первого эха.
+function loneBoss(room, e, r) {
+	return e.boss && !e.dead && !room.grid.query(e.x, e.y, r + room.maxEnemyR, []).some(other =>
+		other !== e && !other.dead && !(other.immuneT > room.time) && distance(e, other) <= r + other.r);
+}
+
 function echoFrom(c, v, q, e) {
 	const volley = q.volley;
-	if (!q.echoRank || e.id === q.originId || volley.echoes >= 9) return;
+	if (!q.echoRank || volley.echoes >= 9) return;
+	const returning = e.id === q.originId;
 	if (q.kind === MAIN) {
 		if ((volley.primary ?? 0) >= (q.echoRank === 1 ? 1 : 3)) return;
 		volley.primary = (volley.primary ?? 0) + 1;
 	} else {
 		if (q.echoRank !== 3 || q.generation !== 1 || (q.forks ?? 0) >= 2) return;
+		if (returning && (volley.returned || !loneBoss(c.room, e, q.radius))) return;
 		q.forks = (q.forks ?? 0) + 1;
 	}
 	volley.echoes++;
-	const echo = pulse(v, e, c.room.time + .18, volley.echoRadius, FORK, q.damage * .68, effectSource(q.src, 'bellEcho'));
+	const power = returning ? (e.finLord ? .75 : .6) : .68;
+	const echo = pulse(v, e, c.room.time + .18, volley.echoRadius, FORK, q.damage * power, effectSource(q.src, 'bellEcho'));
+	if (returning) {
+		volley.returned = true;
+		echo.soloBoss = e;
+	}
 	volley.replyAt ??= echo.start;
 	Object.assign(echo, {
 		volley, echoRank: q.echoRank, originId: e.id, generation: (q.generation ?? 0) + 1,
-		gold: q.echoRank === 3 || volley.flash ? 2 : 1, hidden: volley.thin && volley.echoes % 2 === 0,
+		gold: q.echoRank === 3 || volley.flash ? 2 : 1, hidden: !returning && volley.thin && volley.echoes % 2 === 0,
 	});
 }
 
@@ -185,13 +199,14 @@ function advance(c, v, q) {
 	// Signed distances on both ticks catch a target crossing a moving front.
 	// Keep the grid query independent of reactions fired by hurtEnemy.
 	for (const e of room.grid.query(q.x, q.y, q.radius + room.maxEnemyR + 48, [])) {
-		if (e.dead || q.seen.has(e.id)) continue;
+		if (e.dead || q.seen.has(e.id) || (q.soloBoss && e !== q.soloBoss)) continue;
 		const d = distance(q, e);
 		const before = (q.last.get(e.id) ?? d) - old, after = d - q.r;
 		q.last.set(e.id, d);
 		if (Math.min(before, after) > e.r || Math.max(before, after) < -e.r) continue;
 		if (old >= q.radius || d - e.r > q.radius) continue;
 		q.seen.add(e.id);
+		if (q.soloBoss && !loneBoss(room, e, q.radius)) continue;
 		const volley = q.volley;
 		if (q.kind === MAIN && volley?.hits && (volley.hits.get(e.id) ?? 0) >= 2) continue;
 		const dealt = room.hurtEnemy(e, q.damage * (q.far && d > q.far ? .6 : 1), h, q.src);
@@ -263,7 +278,7 @@ export function row(h, room) {
 	const b = v.bell;
 	const result = [
 		b ? [round(b.x), round(b.y), round(b.born * 100), b.beat, round(b.strike * 100), round(b.radius), +!!h.arsenal.heraldCall] : null,
-		v.waves.filter(q => !q.hidden).map(q => [round(q.x), round(q.y), round(q.start * 100), round(q.radius), q.kind, q.hits?.slice() ?? null, ...(q.gold ? [q.gold] : []), ...(q.showReply && q.volley.replyAt ? [round(q.volley.replyAt * 100)] : [])]),
+		v.waves.filter(q => !q.hidden && (!q.soloBoss || q.hits?.length)).map(q => [round(q.x), round(q.y), round(q.start * 100), round(q.radius), q.kind, q.hits?.slice() ?? null, ...(q.gold ? [q.gold] : []), ...(q.showReply && q.volley.replyAt ? [round(q.volley.replyAt * 100)] : [])]),
 	];
 	const others = [...(v.oldBells ?? []), ...(v.street?.towers ?? [])];
 	if (v.alarmBell) others.push(v.alarmBell);

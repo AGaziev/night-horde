@@ -271,3 +271,34 @@ test('#867 Звонница даёт 2/3 отдельных источника. 
 		if (rank===3) assert.equal(volley.hits.get(e.id),2);
 	}
 });
+
+test('Возврат эха не ранит свиту, сменившуюся цель и босса под защитой', () => {
+	for (const change of ['свита', 'смена', 'защита', 'гибель', 'уход']) {
+		const f = scene();
+		f.h.smithy.paths = { bellEcho: 3 };
+		const boss = f.room.spawnEnemy('ram', [f.h], 1, [50, 0]);
+		f.room.rebuildGrid();
+		f.cast();
+		let reply;
+		for (let i = 0; i < 30 && !reply; i++) {
+			f.ticks(1);
+			reply = f.h.arsenalState.evo.waves.find(q => q.soloBoss);
+		}
+		assert.equal(reply?.soloBoss, boss);
+		const hits = [], hurt = f.room.hurtEnemy.bind(f.room);
+		f.room.hurtEnemy = (e, amount, owner, src, ...rest) => {
+			const dealt = hurt(e, amount, owner, src, ...rest);
+			if (src === reply.src && dealt > 0) hits.push(e.id);
+			return dealt;
+		};
+		if (change === 'свита') f.enemy(60);
+		if (change === 'смена') boss.boss = false;
+		if (change === 'защита') boss.immuneT = f.room.time + 5;
+		if (change === 'гибель') boss.dead = true;
+		if (change === 'уход') boss.x += 300;
+		f.ticks(24);
+		assert.deepEqual(hits, [], change);
+		assert.ok(!row(f.h, f.room)?.[1].some(w => w[2] === Math.round(reply.start * 100) && w[4] === 4));
+		assert.equal(reply.hits, undefined);
+	}
+});

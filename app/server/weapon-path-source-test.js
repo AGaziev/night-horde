@@ -204,3 +204,34 @@ test('Перекличка III сохраняет силу начального 
 		assert.ok(w.src.lampBoost);
 	}
 });
+
+test('Эхо возвращается к одинокому боссу один раз за общий взмах звонницы и сохраняет Лампаду', () => {
+	for (const flames of [0, 4]) {
+		const { r, h, ally, cast, enemy } = moveRoom('herald', 'heraldAlarm', flames);
+		h.smithy.paths = { bellEcho: 3, belfry: 3 };
+		h.mods.critChance = 0;
+		const boss = enemy('ram', 38, 1e6);
+		cast();
+		const parent = h.arsenalState.evo.waves[0];
+		h.bossItems.flames = flames ? 0 : 4;
+		const hits = [], hurt = r.hurtEnemy.bind(r);
+		r.hurtEnemy = (e, amount, owner, src, ...args) => {
+			const dealt = hurt(e, amount, owner, src, ...args);
+			if (e === boss && dealt > 0) hits.push({ amount, owner, src });
+			return dealt;
+		};
+		for (let i = 0; i < 50; i++) {
+			r.time += dt;
+			tickArsenal(r, dt);
+		}
+		const returns = hits.filter(hit => Math.abs(hit.amount - parent.damage * .68 * .6) < 1e-8);
+		assert.equal(returns.length, 1);
+		const [hit] = returns;
+		assert.equal(hit.owner, h);
+		assert.equal(hit.src.weapon, h.startWeapon);
+		assert.equal(hit.src.arsenalEffect, 'bellEcho');
+		assert.equal(hit.src.smithy, parent.src.smithy);
+		assert.equal(!!hit.src.lampBoost, !!flames);
+		assert.equal(ally.kills, 0);
+	}
+});
