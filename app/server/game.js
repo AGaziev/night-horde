@@ -1106,6 +1106,7 @@ export class Room {
 				break;
 			case 'boss-focus':
 			case 'boss-pick':
+				if (this.paused) return; // меню закрывает карточки, вслепую не выбираем
 				takeBossItem(this, this.heroes.get(pid), msg);
 				return;
 			case 'smithy':
@@ -3235,6 +3236,8 @@ export class Room {
 		this.time += dt;
 		// At 30 Hz, 27,000 additions of dt fall just short of 900 s. Snap only the final step.
 		if (this.time >= this.runLength - 1e-6) this.time = this.runLength;
+		// Аегис возвращает здоровье до первого попадания этого такта и до взлёта.
+		if (this.smithyClock?.forgeLevels) for (const h of this.heroes.values()) tickRise(this, h);
 		if (this.smithyClock) smithyTick(this);
 		if (this.smithyClock?.forgeLevels) tickBossHands(this, dt);
 		if (this.frozen) return;
@@ -6198,7 +6201,6 @@ export class Room {
 		for (const h of alive) {
 			if (h.st !== 0) continue;
 			if (h.contactFrameEnd !== now) h.iframes = Math.max(0, h.iframes - dt);
-			tickRise(this, h);
 			if (h.mods.regen > 0 && !h.bossItems?.riseAt) {
 				if (this.isLiving) livingHeal(this,h,h.mods.regen * dt);
 				else h.hp = Math.min(h.maxHp, h.hp + h.mods.regen * dt);

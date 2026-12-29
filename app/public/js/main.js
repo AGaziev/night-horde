@@ -621,6 +621,7 @@ net.on('pause', (msg) => {
 	game.setPause(msg.on, msg.menu, msg.smithy);
 	ui.syncMidnight(game);
 	ui.showPause(game.menuPause);
+	bossPick.menu();
 	if (game.smithy) ui.smithy.pause();
 	input.setEnabled(!game.menuPause);
 	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
