@@ -12,6 +12,7 @@ const hooks = registerHooks({ resolve(id, context, next) {
 } });
 const { Game } = await import('../public/js/game.js');
 const { drawBossFields, drawBossCompanions, drawBossSwarm, bossSheets } = await import('../public/js/boss-items.js');
+const {harmless,hornStateAt,Squad} = await import('../public/js/squad-clarity.js');
 hooks.deregister();
 const soft = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} };
 
@@ -448,4 +449,48 @@ test('Второе лицо бежит по следу героя, замах р
 	drawBossFields(ctx,{sprites},game,true);
 	assert.ok(sheets.includes('knight'));
 	assert.ok(sheets.includes('bi_echoes'));
+});
+
+for (const viewer of [1,2]) test('Кромка опасности до подхвата, в переносе, броске и после — камера '+viewer,async()=>{
+	const room = new Room('RIM',()=>{},{smithy:true,forgeItems:true,forgeLevels:true});
+	room.addPlayer(1,'1','knight'); room.addPlayer(2,'2','witch'); room.start();
+	const [h,ally] = [...room.heroes.values()];
+	h.x=h.y=ally.y=0; ally.x=40;
+	h.bossItems.ids.push('horns');
+	const foe=room.spawnEnemy('brute',[h],1,[48,0]);
+	foe.hp=foe.maxHp=1e6;
+	const enc=new SnapshotEncoder({e:6,g:4,z:4,tr:6,it:4}), dec=new SnapshotDecoder();
+	const game=new Game({}); game.me=viewer; game.begin(room.startMsg());
+	const squad=new Squad();
+	const phases=new Set(), changes=[];
+	for (let i=0;i<22;i++) {
+		// Приближаем наблюдателя, чтобы кромка в конце не исчезла из-за расстояния.
+		ally.x=foe.x; ally.y=foe.y;
+		if (i===21) { h.x=foe.x; h.y=foe.y; }
+		const packed=enc.encode(room.snapshot());
+		const snap=dec.decode(JSON.parse(JSON.stringify(i===0 || i===9 ? packed.key() : packed.delta)));
+		game.onSnapshot(snap);
+		Object.assign(game.view,{a:game.latest(),b:game.latest(),t:1,tm:snap.tm});
+		const camera=room.heroes.get(viewer);
+		Object.assign(game.local,{x:camera.x,y:camera.y});
+		game.applyEffects();
+		squad.update(game);
+		const j=snap.e.findIndex((id,i)=>i%6===0 && id===foe.id);
+		assert.ok(j>=0);
+		const st=snap.e[j+5], safe=harmless(hornStateAt(game.view,foe.id,st));
+		for (const [at,carried] of game.latest().hornContacts?.get(foe.id) ?? []) {
+			changes.push(carried);
+			const view={...game.view,t:.5,tm:at-.001};
+			assert.equal(harmless(hornStateAt(view,foe.id,st)),!carried);
+			view.tm=at;
+			assert.equal(harmless(hornStateAt(view,foe.id,st)),carried);
+		}
+		assert.equal(safe,!!foe.hornCarrier);
+		if ([0,21].includes(i)) assert.ok(squad.rim(foe.x,foe.y) && !safe);
+		phases.add(foe.hornCarrier ? h.dash ? 'перенос' : 'бросок' : 'свободен');
+		if (!i) room.handle(h.pid,{t:'dash',run:room.runLog.id,request:1,expiresAt:Date.now()+1000,x:1,y:0});
+		room.step(1/30);
+	}
+	assert.equal(phases.size,3);
+	assert.deepEqual(changes,[true,false]);
 });

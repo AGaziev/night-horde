@@ -1,4 +1,4 @@
-import { carryHorns, finishItemDash, bossDash, canBorrow, payDash } from './boss-items.js';
+import { carryHorns, finishItemDash, releaseHornBodies, bossDash, canBorrow, payDash } from './boss-items.js';
 import { DASH, DASH_MOVES, clipDash, dashBounds, freeRingDashTime, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_ARENA } from '../public/shared/horde-content.js';
@@ -19,6 +19,7 @@ export function dashRefusal(room, h, freeTime = null) {
 	if (room.frozen || room.paused) return h.offer ? 'offer' : 'pause';
 	if (h.offline) return 'offline';
 	if (h.st !== 0) return 'down';
+	if (h.stunT > room.time) return 'stun';
 	if (h.trap) return 'trap'; // #208: no dash out of «Капкан»
 	if (h.dash) return 'dashing';
 	if (room.time < (h.dashReadyAt ?? 0) && (freeTime !== null || !canBorrow(room, h))) return 'cooldown';
@@ -49,6 +50,7 @@ export function requestDash(room, pid, msg) {
 		room.send(pid, { t: 'dash', ...identity, ok: false, epoch: h.moveEpoch ?? 0 });
 		return;
 	}
+	delete h.ropeOffer;
 	h.dashAcceptedRequest = msg.request;
 	h.moveEpoch = (h.moveEpoch ?? 0) + 1;
 	const left = freeTime ?? DASH.duration;
@@ -65,7 +67,7 @@ export function requestDash(room, pid, msg) {
 	else h.dashReadyAt = room.time + h.dashCooldown;
 	// Items run on their own clocks and see every dash.
 	if (freeTime === null && h.bossItems) {
-		Object.assign(h.dash, { startX: h.x, startY: h.y, at:room.time, held: msg.held === true });
+		Object.assign(h.dash, { startX: h.x, startY: h.y, at:room.time, held: msg.checkHold === true || msg.held === true });
 		bossDash(room, h);
 	}
 	if (technique) {
@@ -88,13 +90,34 @@ function finaleRing(room) {
 	return room.fin ? { cx: room.fin.cx, cy: room.fin.cy, r: Math.max(0, room.fin.r - PLAYER_RADIUS) } : null;
 }
 
+// При обычном окончании тела переходят в бросок. При прерывании отпускаем их здесь.
+export function endDash(room, h, completed = false) {
+	const dash = h.dash;
+	h.dash = null;
+	delete h.ropeOffer;
+	if (completed) {
+		if (h.bossItems) finishItemDash(room, h, dash);
+	} else {
+		h.dashPath = null;
+		releaseHornBodies(room, dash?.horns);
+	}
+}
+
+// Падение или обрыв снимают удержание немедленно. Обычный шаг движения
+// проверит состояние в такте: союзник может успеть поднять героя до него.
+export function loseDashControl(room, h) {
+	if (h.dash?.horns?.length || h.dash?.ferry) return endDash(room, h);
+	if (h.dash) h.dash.held = false;
+	delete h.ropeOffer;
+}
+
 export function stepMobility(room, dt) {
 	for (const h of room.heroes.values()) {
 		h.dashPath = null;
 		if (!h.dash) continue;
-		if (h.st !== 0 || h.offline) {
-			for (const {e} of h.dash.horns ?? []) delete e.hornCarrier;
-			h.dash = null; continue;
+		if (h.st !== 0 || h.offline || h.stunT > room.time) {
+			endDash(room, h);
+			continue;
 		}
 		const d = h.dash, time = Math.min(dt, d.left);
 		const ring = finaleRing(room);
@@ -117,8 +140,7 @@ export function stepMobility(room, dt) {
 				h.dashPath.moveX = h.x-travel.startX;
 				h.dashPath.moveY = h.y-travel.startY;
 			}
-			h.dash = null;
-			if (h.bossItems) finishItemDash(room, h, d);
+			endDash(room, h, true);
 		}
 	}
 }

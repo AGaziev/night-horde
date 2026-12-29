@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { HAMMER_REACH, gearOf, specs } from '../public/shared/arsenal.js';
 import { evolutionCards, evolutionPairs } from '../public/shared/evolutions.js';
 import { heavy } from './evo-common.js';
+import { endDash } from './mobility.js';
 import { releaseAll } from './evo-puppet.js';
 
 export const AIRBORNE = 2;
@@ -28,6 +29,8 @@ export function stepMoment(room, h) {
 		return true;
 	}
 	const at = nextMoment(room, h);
+	// Заканчиваем движение и выпускаем уже подхваченные рывком тела и выстрелы.
+	if (h.dash && (h.dash.glove || h.dash.horns?.length || h.dash.ferry)) return false;
 	if (at === null || room.time + 1e-8 < at || h.st !== 0 || h.offline || h.bossItems?.riseAt) return false;
 	// После долгого падения выдаём один выбор, затем возвращаемся к ритму отряда.
 	do { h.momentIndex++; } while (nextMoment(room, h) !== null && nextMoment(room, h) <= room.time);
@@ -35,7 +38,7 @@ export function stepMoment(room, h) {
 	if (!options.length) return false;
 	if (h.trap) room.releaseTrap(h, 'evolution');
 	h.st = AIRBORNE;
-	h.dash = h.dashPath = null;
+	endDash(room, h);
 	h.mvx = h.mvy = 0;
 	releaseAll(h, null, 'lost');
 	h.arsenalState = null;

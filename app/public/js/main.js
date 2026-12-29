@@ -101,6 +101,7 @@ net.on('status', ({connected}) => { if (!connected) input.reset(); });
 // #398: in a group the run goes on under the offer, and Space on a focused card dashes (cards: click, Enter, digits).
 input.spaceOnCards = () => !game.frozen && !!game.offer;
 net.on('dash', msg => game.acceptDash(msg));
+net.on('dash-hold', msg => game.confirmDashHold(msg));
 $('hud-dash').addEventListener('pointerdown', e => {
 	if (e.pointerType === 'mouse' && e.button !== 0) return;
 	e.preventDefault(); e.stopPropagation();

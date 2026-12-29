@@ -6,7 +6,10 @@ import { AIRBORNE, nextMoment, stepMoment } from './evolution-moment.js';
 import { HEROES } from '../public/shared/content.js';
 
 function party(n) {
-	const room = new Room('LOOT', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	// Получив запрос сервера в конце рывка, удерживающий кнопку игрок отвечает.
+	const room = new Room('LOOT', (pid, msg) => {
+		if (msg.t === 'dash-hold') room.handle(pid,msg);
+	}, { smithy: true, forgeItems: true, forgeLevels: true });
 	for (let i = 0; i < n; i++) room.addPlayer(i + 1, String(i + 1), Object.keys(HEROES)[i]);
 	assert.ok(room.start());
 	return room;

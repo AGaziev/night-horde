@@ -49,7 +49,7 @@ import {
 	echoes, doublePos, netCharged, isNativeCard, reforgeCard, newVerb, verbRow,
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
-import { ropeAim, interceptBat, ignoresBat, lightCandle, steerSpirit, collectSoul, bossLoot, discardAbsentHands, sendBossHand, takeBossItem, tickBossHands, activateAegis, wardHit, tickRise, stopTime, sandRows, tickBossFields, repayKill } from './boss-items.js';
+import { discardHornThrows, confirmRope, ropeAim, interceptBat, ignoresBat, lightCandle, steerSpirit, collectSoul, bossLoot, discardAbsentHands, sendBossHand, takeBossItem, tickBossHands, activateAegis, wardHit, tickRise, stopTime, sandRows, tickBossFields, repayKill } from './boss-items.js';
 import { castSmithy } from './smithy-combat.js';
 import { blow } from './evo-alchemist-glass.js';
 import { specs } from '../public/shared/arsenal.js';
@@ -77,7 +77,7 @@ import { lordSoloHp, hatRunStats, hatTick, hatsOfRun, hatChatLine } from './hats
 import { movingCircleImpact, circleOverlapsArc } from '../public/shared/combat-geometry.js';
 import { DASH, spurCooldown } from '../public/shared/mobility.js';
 import { sandboxOf, sandboxAction, sandboxPlay, sandboxSweep, sandboxTick } from './sandbox.js';
-import { requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
+import { endDash, loseDashControl, requestDash, stepMobility, mobilitySnapshot, dashContactTime, hasActualDash } from './mobility.js';
 import { thundermarksCast, updatePoles, polesSnapshot, nighthunterCast, icefortressTick, breakStatue, firestepCast, firestepCooldown, startFireDash, updateFireDashes } from './duo-wave1.js';
 import { contactFrame, applyContact, finishContactFrame } from '../public/shared/contact-time.js';
 import { DEFAULT_MAP, sanitizeMap, mapSpeedAt } from '../public/shared/maps.js';
@@ -212,6 +212,7 @@ function inCone(h, x, y, a, half, r) {
 const FIN_TELE_LIFE = { warn: 4, lring: 5, lcone: 6, lspk: 6, lwhirl: 8, ldark: 4, bline: 6, mid: 1, light: 4, ltrap: 4, lchain: 3, lmark: 3 };
 const MAX_LORD_SHOTS = 160; // #208: needles of the Lord on the field at once (fan + whirl stay far below)
 const SRC_BLAST = { weapon: 'blast', tags: ['fire', 'aoe'] };
+const SRC_ITEM_BLAST = { ...SRC_BLAST, bossItem: true, react: true };
 const SRC_BURN = { weapon: 'burn', tags: ['fire'], react: true }; // damage over time never triggers reactions
 // «Уголёк» heat ticks (Issue #150): their own line in the damage table, never store more heat.
 const SRC_EMBER = { weapon: 'ember', tags: ['fire'], react: true };
@@ -671,10 +672,9 @@ export class Room {
 		this.lateDrafts.delete(pid);
 		const had = this.heroes.size;
 		const leaving = this.heroes.get(pid);
-		for (const {e} of leaving?.dash?.horns ?? []) delete e.hornCarrier;
-		for (const flight of leaving?.bossItems?.throws ?? []) for (const {e} of flight.row) {
-			delete e.hornCarrier;
-			delete e.hornImpacts;
+		if (leaving) {
+			endDash(this, leaving);
+			discardHornThrows(this, leaving);
 		}
 		this.heroes.delete(pid);
 		if (this.fin?.hold && (this.fin.hold.pid === pid || this.heroes.size < 2)) this.fin.hold = null;
@@ -790,8 +790,11 @@ export class Room {
 		const h = this.heroes.get(pid);
 		if (!h || this.state !== 'play' || h.offline === off) return;
 		h.offline = off;
-		if (off && h.dash) h.dash.held = false;
-		if (off && h.bossItems) delete h.bossItems.spirit;
+		if (off) {
+			loseDashControl(this, h);
+			const spirit = h.bossItems?.spirit;
+			if (spirit) { spirit.dx = spirit.dy = 0; delete spirit.until; }
+		}
 		if (this.isLiving) h.liveAim = null;
 		if (off && this.fin?.hold?.pid === pid) this.fin.hold = null;
 		this.runLog?.offline(this, h, off);
@@ -1161,9 +1164,15 @@ export class Room {
 			case 'tug': // #208 wave 2: tearing free of «Капкан»
 				this.onTug(pid, msg);
 				break;
+			case 'dash-hold':
+				confirmRope(this, this.heroes.get(pid), msg);
+				break;
 			case 'dash-release': {
 				const h = this.heroes.get(pid);
-				if (h?.dash && msg.run === this.runLog?.id && msg.request === h.dashAcceptedRequest) h.dash.held = false;
+				if (h && msg.run === this.runLog?.id && msg.request === h.dashAcceptedRequest) {
+					if (h.dash) h.dash.held = false;
+					delete h.ropeOffer;
+				}
 				break;
 			}
 			case 'spirit':
@@ -1401,6 +1410,7 @@ export class Room {
 		const members = [...this.members.values()];
 		this.runDirectorName = this.isHorde ? this.members.get(this.directorPid)?.name ?? '' : null;
 		const list = members.filter((m) => !this.isHorde || m.role === 'hero');
+		this.hornContacts = null;
 		this.landingPushes = null;
 		this.nextAuthor = 1;
 		this.runUids = members.map((m) => m.uid).filter(Boolean);
@@ -4882,9 +4892,8 @@ export class Room {
 
 	trapHero(h) {
 		const T = FINALE.atk.trap, f = this.fin;
-		for (const {e} of h.dash?.horns ?? []) delete e.hornCarrier;
+		endDash(this, h);
 		h.trap = { x: h.x, y: h.y, need: T.need[f.phase - 1], done: 0, side: 0, lastAt: -Infinity, until: this.time + T.rust, free: 0, at: this.time };
-		h.dash = null;
 		this.fx.push(['ltrapped', h.pid, h.trap.need, Math.round(h.x), Math.round(h.y)]);
 		this.runLog?.finTrap('caught');
 	}
@@ -5803,6 +5812,7 @@ export class Room {
 	stun(e, dur) {
 		if (e.boss || dur <= 0) return false;
 		e.stunT = Math.max(e.stunT ?? 0, this.time + dur);
+		if ((e.dash || e.ropeOffer) && this.heroes.get(e.pid) === e) endDash(this, e);
 		return true;
 	}
 
@@ -5909,8 +5919,8 @@ export class Room {
 		this.events.onKill(e, h);
 		if (e.slotHunt) this.eventSlots.huntKilled(e);
 		if (e.def.special && e.ai !== 'flee') this.runLog?.special(this, e, 'killed');
-		if (e.burnT > this.time && e.burnOwner?.weapons.has('firepath')) this.spreadFire(e);
-		if (e.markT > this.time && e.lightBy) this.lightDeath(e);
+		if (!src.bossItem && e.burnT > this.time && e.burnOwner?.weapons.has('firepath')) this.spreadFire(e);
+		if (!src.bossItem && e.markT > this.time && e.lightBy) this.lightDeath(e);
 		if (h && src.weapon === 'fireworks') this.gems[this.gems.length - 1].pull = h;
 		if (e.ai === 'exploder' && !e.exploded) {
 			e.exploded = true;
@@ -5918,10 +5928,11 @@ export class Room {
 			// Killed by a player: short fuse at the spot; fuse burnt out: blows up right away.
 			// In PvP every actual zone warns independently; friendly splash cannot start an unannounced recursive chain.
 			this.addBlast(e.x, e.y, E.blastR, E.blastDmg * e.dmgMul, this.isHorde ? 0 : E.blastEnemyDmg, h, 1,
-				this.isHorde ? Math.max(HORDE_COMBAT.warning, E.fuse) : e.fuseT > 0 || src === SRC_BLAST ? 0 : E.fuse);
+				this.isHorde ? Math.max(HORDE_COMBAT.warning, E.fuse) : e.fuseT > 0 || src === SRC_BLAST || src === SRC_ITEM_BLAST ? 0 : E.fuse,
+				src.bossItem ? SRC_ITEM_BLAST : SRC_BLAST);
 		}
 		if (e.elite && !e.outpost) {
-			if (e.elite === 'volatile') this.addBlast(e.x, e.y, VOLATILE_R, ENEMIES.bloater.blastDmg, ENEMIES.bloater.blastEnemyDmg, h, 2, ENEMIES.bloater.fuse);
+			if (e.elite === 'volatile') this.addBlast(e.x, e.y, VOLATILE_R, ENEMIES.bloater.blastDmg, ENEMIES.bloater.blastEnemyDmg, h, 2, ENEMIES.bloater.fuse, src.bossItem ? SRC_ITEM_BLAST : SRC_BLAST);
 			if (Math.random() < ELITE_CHEST_CHANCE * (1 + luck)) this.dropItem('chest', e.x, e.y);
 			else this.dropGem(e.x + 12, e.y, e.xp * GOLD_GEM_MUL, true, e.id);
 		}
@@ -6026,7 +6037,9 @@ export class Room {
 		if (b.pdmg > 0) {
 			for (const h of this.heroes.values()) {
 				const rr = b.r + PLAYER_RADIUS;
-				if (h.st === 0 && h.iframes <= 0 && dist2(h.x, h.y, b.x, b.y) < rr * rr) this.hurtPlayer(h, b.pdmg, b.from ?? (b.kind === 2 ? 'elite:blast' : 'bloater:blast'));
+				if (h.st === 0 && h.iframes <= 0 && dist2(h.x, h.y, b.x, b.y) < rr * rr) {
+					this.hurtPlayer(h, b.pdmg, b.from ?? (b.kind === 2 ? 'elite:blast' : 'bloater:blast'), this.time, h, undefined, b.src);
+				}
 			}
 		}
 		if (b.owner) this.breakAround(b.x, b.y, b.r, b.owner);
@@ -6317,7 +6330,7 @@ export class Room {
 	healSupport(owner, target, amount, field = false) { return healSupport(this, owner, target, amount, field); }
 
 
-	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h, fanDodgers) {
+	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h, fanDodgers, source) {
 		if (h.st === AIRBORNE || h.bossItems?.riseAt > this.time || (h.dashPath?.ferry && !from.startsWith('boss:'))) return;
 		if (h.bossItems?.shieldUntil > contactAt && contactAt >= h.bossItems.shieldUntil-3 && !from.startsWith('boss:')) {
 			delete h.bossItems.shieldUntil;
@@ -6345,7 +6358,7 @@ export class Room {
 			onHeroHurt(this, h);
 		}
 		const incoming = Math.max(1, (dmg * h.trait.dmgTaken - h.mods.armor - guard) * mail);
-		const lost = Math.min(h.hp, wardHit(this, h, incoming, nativeItemStrike));
+		const lost = Math.min(h.hp, wardHit(this, h, incoming, nativeItemStrike, source));
 		h.hp -= lost;
 		h.taken += lost; // #138 «Перо невредимого»
 		const stopped = stopTime(this, h, h.hp + lost);
@@ -6381,6 +6394,7 @@ export class Room {
 
 	// #151 wave 2: what downed this hero this run (enemy kind, «boss:dash» → «boss»), for «Вас валил …» on item cards.
 	countDown(h, from) {
+		loseDashControl(this, h);
 		h.findHand = null;
 		h.findReviveFloor = 0;
 		if (this.fin?.hold?.pid === h.pid) this.fin.hold = null;
@@ -8995,6 +9009,10 @@ export class Room {
 	finish(win, grade = win ? 1 : 0, reason = null) {
 		if (this.state === 'over') return;
 		this.cancelGuards('finish');
+		for (const h of this.heroes.values()) {
+			endDash(this, h);
+			discardHornThrows(this, h);
+		}
 		this.grade = grade;
 		this.resultReason = this.isHorde ? reason ?? (win ? 'time' : 'wipe') : null;
 		this.snapshot();
@@ -9074,6 +9092,7 @@ export class Room {
 			if (s.tar > t) { st |= ST.mark; break; }
 		}
 		if (en.rootT > t) st |= ST.root;
+		if (en.hornCarrier) st |= ST.hornCarried;
 		if (en.glassUntil > t) st |= ST.glass; // #758
 		else if (en.stunT > t) st |= ST.stun;
 		if (en.statueUntil > t) st |= ST.statue;
@@ -9210,6 +9229,10 @@ export class Room {
 		}
 		if (this.mapFinds) msg.findLive = this.mapFinds.live(this, visible);
 		const flights = ps.filter(h => h.flightPose && (h.flight || this.time - h.flightPose[2] <= .8));
+		if (this.hornContacts) {
+			msg.hornContacts = this.hornContacts;
+			this.hornContacts = null;
+		}
 		if (this.landingPushes?.length) {
 			msg.landingPushes = this.landingPushes;
 			this.landingPushes = null;
