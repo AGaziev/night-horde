@@ -228,3 +228,30 @@ test('При 404 маски повтор загружает только мас�
 	assert.ok(atlas.get('ram_thrust')?.mask);
 	assert.deepEqual(requests, [pair.file, pair.mask, pair.mask].map(name => '/sprites/' + name));
 });
+
+test('Карты пути получают URL своей группы. Отложенный лист не запрашивается через CSS', async t => {
+	const css = new Map(), previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+	Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+		documentElement: { style: { setProperty: (key, value) => css.set(key, value) } },
+	} });
+	t.after(() => {
+		if (previous) Object.defineProperty(globalThis, 'document', previous);
+		else delete globalThis.document;
+	});
+	const { atlas, requests } = scene(t, { remaining: preload.costs['cards:herald'], costs: preload.costs });
+	for (const hero of ['herald', 'smith', 'stormcaller']) atlas.warm('cards:' + hero);
+	await atlas.load();
+	assert.equal(css.get('--path_cards_herald'), 'url("/sprites/path_cards_herald.png")');
+	for (const hero of ['smith', 'stormcaller']) {
+		assert.equal(css.has('--path_cards_' + hero), false);
+		assert.equal(requests.includes('/sprites/path_cards_' + hero + '.png'), false);
+	}
+	atlas.afterFirstFrame();
+	await settle();
+	for (const hero of ['herald', 'smith', 'stormcaller']) {
+		const url = '/sprites/path_cards_' + hero + '.png';
+		assert.equal(css.get('--path_cards_' + hero), 'url("' + url + '")');
+		assert.equal(css.get('--path_cards_' + hero + '-icon'), 'hidden');
+		assert.equal(requests.filter(src => src === url).length, 1);
+	}
+});

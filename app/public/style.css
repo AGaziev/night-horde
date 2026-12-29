@@ -2309,7 +2309,8 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 	box-shadow: none;
 }
 .path-card-art {
-	display: block;
+	display: grid;
+	place-items: center;
 	width: 100%;
 	aspect-ratio: 3 / 2;
 	background-size: 300% 600%;

@@ -5,6 +5,7 @@ import { Room } from './game.js';
 import { sendSmithy } from './smithy.js';
 import { EventSlots } from './event-slots.js';
 import { nextMoment, stepMoment } from './evolution-moment.js';
+import { sprites } from '../public/js/sprites.js';
 import { Input } from '../public/js/input.js';
 import { HEROES } from '../public/shared/content.js';
 import { EVOLUTION, evolutionCards } from '../public/shared/evolutions.js';
@@ -580,12 +581,15 @@ test('Пути оружия: настоящая тройка комнаты, п�
 });
 
 for (const hero of ['stormcaller','smith','herald']) test('Восемнадцать рисунков и подписей следующей ступени у ' + hero, t => {
+	const warm = t.mock.method(sprites, 'warm');
 	const { hud } = scene(t, { ...start, weaponPaths: true, players: [{pid:1,hero}] });
+	assert.ok(warm.mock.calls.some(call => call.arguments[0] === 'cards:' + hero));
 	const frames = new Set();
 	for (const path of weaponPaths[hero]) for (const [i, [line]] of path.steps.entries()) {
 		const option = hud.option({choice:{id:'card'}}, path.id + ':' + (i+1), 0);
 		const art = option.children.find(n => n.className === 'path-card-art');
-		assert.equal(art.style.backgroundImage, 'url(/sprites/path_cards_' + hero + '.png)');
+		assert.equal(art.style.backgroundImage, 'var(--path_cards_' + hero + ', none)');
+		assert.equal(art.children[0].style.visibility, 'var(--path_cards_' + hero + '-icon, visible)');
 		frames.add(art.style.backgroundPosition);
 		assert.equal(option.title,line);
 		const dots = option.children.find(n => n.className === 'path-rank');

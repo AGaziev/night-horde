@@ -9,6 +9,7 @@ import { common, GUARD, caption, cardInfo, getName, origins, ownedInfo, tactical
 import { MOVES, cardBrief, cardParent, evolutionBriefs } from '/shared/card-brief.js';
 import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, vitalSummary, vitalTag } from '/shared/forge-vitals.js';
 import { P } from './game.js';
+import { sprites } from './sprites.js';
 import { canFire, dashHint } from './arsenal-signs.js';
 import { atlasIcon, fmtTime } from './ui.js';
 import { weaponStatus } from './evo-weapons.js';
@@ -426,6 +427,7 @@ export class SmithyUI {
 		this.bookLevels = forgeLevels;
 		this.bookPaths = paths;
 		if (paths) {
+			sprites.warm('cards:' + hero);
 			book.replaceChildren(el('h3', '', 'Пути оружия'),
 				el('p', '', 'На уровнях ' + PATH_LEVELS.join(', ') + ' выберите ступень клавишами 1–3. Каждая ступень лечит.'),
 				el('p', '', 'Три пути меняют удар вашего оружия. До третьей ступени доходит один путь. Эволюция открывает карты своего приёма.'));
@@ -451,6 +453,7 @@ export class SmithyUI {
 			this.skip.title = levels ? 'Заменить все три улучшения без потери уровня (T)' : this.skipTitle;
 			this.skip.hidden = !this.game.forgeItems;
 			this.hero = this.game.meta(this.game.me).hero;
+			if (this.game.smithy.paths) sprites.warm('cards:' + this.hero);
 		}
 	}
 
@@ -766,7 +769,11 @@ export class SmithyUI {
 			const art = illustrated ? el('span', 'path-card-art') : weaponIcon(step.path, HEROES[this.hero].weapon);
 			if (illustrated) {
 				const row = weaponPaths[this.hero].findIndex(p => p.id === step.path);
-				art.style.backgroundImage = 'url(/sprites/path_cards_' + this.hero + '.png)';
+				const sheet = '--path_cards_' + this.hero;
+				const fallback = weaponIcon(step.path, HEROES[this.hero].weapon);
+				fallback.style.visibility = 'var(' + sheet + '-icon, visible)';
+				art.append(fallback);
+				art.style.backgroundImage = 'var(' + sheet + ', none)';
 				art.style.backgroundPosition = (step.rank - 1) * 50 + '% ' + row * 20 + '%';
 				art.setAttribute('aria-hidden', 'true');
 			}

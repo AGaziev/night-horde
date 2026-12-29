@@ -21,9 +21,9 @@ function stamp(ctx, sheet, x, y, w, h, opacity, rotation = 0) {
 	ctx.restore();
 }
 
-function rim(ctx, sheet, r, limit, alpha) {
+function rim(ctx, sheet, r, alpha) {
 	if (!sheet || r < 5 || alpha <= 0) return;
-	const n = Math.max(6, Math.ceil(limit * TAU / 33)), length = r * TAU / n * 1.21, width = 11;
+	const n = Math.max(6, Math.ceil(r * TAU / 33)), length = r * TAU / n * 1.21, width = 11;
 	ctx.save();
 	ctx.globalAlpha *= alpha * clamp(r / 18);
 	ctx.rotate(-Math.PI + Math.PI / n);
@@ -38,32 +38,112 @@ function rim(ctx, sheet, r, limit, alpha) {
 	ctx.restore();
 }
 
-function wave(ctx, sprites, data, tm, own, quiet) {
-	const [x, y, start, radius, kind] = data;
-	if (kind >= TOLL) return;
-	const elapsed = tm - start / 100, speed = kind === 4 ? 370 : 465, travel = radius / speed;
-	const small = data[6] && sprites.get('path_peal');
-	// Один отклик у неподвижного колокола, когда началось первое настоящее эхо.
-	if (data[7] && small) {
-		const age = tm - data[7] / 100;
-		if (age > 0 && age < .36) {
-			const diameter = 2 * Math.min(radius, age * speed);
-			frame(ctx, small, age < .28 ? Math.min(3, small.frames - 1) : 2, x, y, diameter, diameter, own ? 1 : .55);
+// В малом листе ступени 96, 192 и 384 занимают левый верхний угол своих ячеек.
+// За ними идут целые гребни, а самый дальний собран из четырёх зеркальных четвертей.
+const pealSizes = [
+	[96, 'path_peal', 0], [192, 'path_peal', 4], [384, 'path_peal', 8],
+	[640, 'path_peal_large', 0], [1240, 'path_peal_far', 0], [3072, 'path_peal_outer', 0],
+];
+
+function crest(ctx, sprites, x, y, radius, echo, cooling, alpha, zoom) {
+	const d = 2 * radius, pixels = d * zoom;
+	// Первый доступный близкий размер. Пока большой лист в пути,
+	// соседний меньший подходит только в пределах четверти родного размера.
+	let choice, sheet;
+	for (const tier of pealSizes) {
+		const [size, id] = tier;
+		if (echo && id !== 'path_peal') break;
+		if (pixels > size * 1.25) continue;
+		const candidate = sprites.get(id);
+		if (candidate) {
+			choice = tier;
+			sheet = candidate;
 		}
+		if (size >= pixels && choice) break;
 	}
-	if (elapsed < 0 || elapsed > travel + .07) return;
-	const r = Math.min(radius, elapsed * speed);
-	const sheet = data[6] && r > 160 ? sprites.get('path_peal_large') || small : small;
-	if (sheet) {
-		const phase = elapsed >= travel ? 2 : data[6] === 2 ? 0 : 1;
-		frame(ctx, sheet, Math.min(sheet.frames - 1, phase), x, y, 2 * r, 2 * r, own ? 1 : .52);
+	if (!choice) {
+		ctx.save();
+		ctx.translate(x, y);
+		rim(ctx, sprites.get(echo ? 'evo_herald_back' : 'evo_herald_crest'), radius, alpha);
+		ctx.restore();
 		return;
 	}
+	const [size, id, base] = choice;
+	const index = base + (echo ? 2 : 0) + (cooling ? 1 : 0);
 	ctx.save();
 	ctx.translate(x, y);
-	rim(ctx, sprites.get(kind === 4 ? 'evo_herald_back' : 'evo_herald_crest'), r, radius,
-		(own ? 1 : 0.38) * clamp(1 - (elapsed - travel) / 0.07) * (kind === 0 ? 0.39 : quiet ? .5 : 0.72));
+	ctx.imageSmoothingEnabled = false;
+	ctx.globalAlpha *= alpha;
+	if (id === 'path_peal_outer') {
+		for (let quarter = 0; quarter < 4; quarter++) {
+			ctx.drawImage(sheet.img, index * sheet.cw, 0, sheet.cw, sheet.ch, 0, 0, radius, radius);
+			if (quarter !== 3) ctx.scale(quarter % 2 ? 1 : -1, quarter % 2 ? -1 : 1);
+		}
+	} else {
+		ctx.drawImage(sheet.img, index * sheet.cw, 0, size, size, -radius, -radius, d, d);
+	}
 	ctx.restore();
+}
+
+function pealStrike(ctx, sprites, x, y, elapsed, echo, light) {
+	const sheet = sprites.get('path_peal_strike');
+	const w = (echo ? 40 : 62) + 22 * clamp(elapsed / .09);
+	const alpha = light * clamp((.15 - elapsed) / .065);
+	if (sheet) frame(ctx, sheet, Number(echo), x, y - 5, w, w * 48 / 88, alpha);
+	else frame(ctx, sprites.get('evo_alchemist_strike'), 0, x, y, w, w, alpha);
+}
+
+function pealFront([x, y, start, radius, kind], tm) {
+	const elapsed = tm - start / 100, speed = kind === 4 ? 370 : 465;
+	const travel = radius / speed;
+	if (elapsed < 0 || elapsed >= travel + .07) return null;
+	return { x, y, r: Math.min(radius, elapsed * speed), elapsed, travel, fade: clamp((elapsed - travel) / .07) };
+}
+
+function wave(view, data) {
+	const { ctx, renderer, tm, own } = view, sprites = renderer.sprites;
+	const [x, y, , radius, kind] = data;
+	const echo = kind === 4;
+	const light = (own ? 1 : .52) * (kind === 0 ? .68 : 1), zoom = renderer.zoom ?? 1;
+	if (data[7]) {
+		const age = tm - data[7] / 100;
+		if (age >= 0 && age < .08) pealStrike(ctx, sprites, x, y, age, true, light);
+		if (age * 465 > 14 && age < .36) {
+			crest(ctx, sprites, x, y, Math.min(radius, age * 465), true, age > .27, light * clamp((.36 - age) / .06), zoom);
+		}
+	}
+	const front = pealFront(data, tm);
+	if (!front) return;
+	const { r, elapsed, travel } = front;
+	if (elapsed < .15) pealStrike(ctx, sprites, x, y, elapsed, echo, light);
+	if (r > 14) {
+		crest(ctx, sprites, x, y, r, echo, elapsed >= travel, light * clamp((travel + .07 - elapsed) / .05), zoom);
+	}
+}
+
+// Колокола второй ступени начинают по очереди, третьей — одновременно.
+// Находим пересечения текущих гребней на земле, в том числе у волн разных радиусов.
+function belfryCrossings({ ctx, tm, renderer, state, own }) {
+	const waves = state[1], spark = renderer.sprites.get('evo_herald_spark');
+	const front = q => {
+		const r = (tm - q[2] / 100) * 465;
+		return q[4] === 1 && q[6] && r >= 14 && r <= q[3] ? r - 1 - .36 * Math.min(.46 * r, 14 + .038 * r, 44) : 0;
+	};
+	for (let i = 0; i < waves.length; i++) {
+		const a = waves[i], ra = front(a);
+		if (!ra) continue;
+		for (let j = i + 1; j < waves.length; j++) {
+			const b = waves[j], rb = front(b);
+			if (!rb || Math.abs(a[2] - b[2]) > 36) continue;
+			const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
+			if (!d || d > ra + rb || d < Math.abs(ra - rb)) continue;
+			const along = (d*d + ra*ra - rb*rb) / (2*d);
+			const across = Math.sqrt(Math.max(0, ra*ra - along*along));
+			const x = a[0] + dx * along / d, y = a[1] + dy * along / d;
+			frame(ctx, spark, 0, x - dy * across / d, y + dx * across / d, 26, 22, own ? 1 : .52);
+			if (across > 6) frame(ctx, spark, 0, x + dy * across / d, y - dx * across / d, 26, 22, own ? 1 : .52);
+		}
+	}
 }
 
 function bell(ctx, sprites, data, tm, own, x, y, ground) {
@@ -243,10 +323,12 @@ export function bendBellGrass(ctx, game, grass, scale) {
 		const gear = row[P.arsenal];
 		if ((!gear?.[8] && !gear?.[9]) || row[P.st] || game.meta(row[P.pid]).hero !== 'herald') continue;
 		for (const q of gear[8]?.[1] ?? []) {
-			const f = tollFront(q, tm);
+			const toll = q[4] >= TOLL;
+			const f = toll ? tollFront(q, tm) : pealFront(q, tm);
 			if (!f || f.r < 8) continue;
-			const width = f.r * (.12 + .025 * f.beat);
-			const stretch = 1 + (2 + f.beat) * (1 - f.fade) / f.r;
+			const width = toll ? f.r * (.12 + .025 * f.beat) : Math.min(.46 * f.r, 20 + .038 * f.r, 50);
+			const shift = toll ? 2 + f.beat : q[4] === 4 ? 2 : 4;
+			const stretch = 1 + shift * (1 - f.fade) / f.r;
 			ctx.beginPath();
 			ctx.arc(f.x, f.y, f.r, 0, TAU);
 			ctx.moveTo(f.x + f.r - width, f.y);
@@ -386,7 +468,7 @@ export function draw(view) {
 		if (held) bell(ctx, sprites, held, tm, own, x, y, ground);
 		for (const q of state[1]) {
 			if (q[4] >= TOLL) { if (ground) swell(view, q); }
-			else if (ground) wave(ctx, sprites, q, tm, own, !!extra);
+			else if (ground) wave(view, q);
 			else if (q[5]) {
 				for (const [hx, hy, hit, id] of q[5]) {
 					if (id !== undefined && view.t < 1 && hit / 100 > (view.game.view.a?.tm ?? -Infinity)) continue;
@@ -396,6 +478,7 @@ export function draw(view) {
 				}
 			}
 		}
+		if (ground && state[2]?.length) belfryCrossings(view);
 	}
 	if (ground && extra?.[2]) {
 		street(view, currentStreet(extra?.[2], view.prevExtra?.[2], view.tm));
