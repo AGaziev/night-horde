@@ -6,6 +6,7 @@ import { canShoveOrdinary } from './evo-common.js';
 import { distance, point, round } from './smithy-native.js';
 
 const POOLS = 15, BOTTLES = 12;
+const onTick = seconds => Math.ceil(seconds * TICK_HZ) / TICK_HZ;
 const milli = n => Math.round(n * 1000) / 1000;
 
 export function brewRanks(h) {
@@ -21,7 +22,7 @@ function strike(c, at, radius, damage, src, seen, bossDamage = damage) {
 		const hp = e.hp, dx = e.x - at.x, dy = e.y - at.y;
 		const power = e.boss ? bossDamage : damage;
 		const free = canShoveOrdinary(e, room.time);
-		const dealt = room.hurtEnemy(e, power, h, src, -dx, -dy, time);
+		const dealt = room.hurtEnemy(e, power, h, src, -dx, -dy, time, true);
 		if (!(dealt > 0) || (!e.dead && e.hp >= hp)) continue;
 		if (e.boss) seen?.add(e.id);
 		const k = d ? Math.min(1, radius / d) : 0;
@@ -36,13 +37,16 @@ function strike(c, at, radius, damage, src, seen, bossDamage = damage) {
 	room.breakAround(at.x, at.y, radius, h);
 }
 
-function toss(c, from, at, flight, appearance, land, delay = 0, airTime = flight) {
+function toss(c, from, at, flight, appearance, land, delay = 0) {
 	const { room, h } = c;
 	if ((h.brewFlights ?? 0) >= BOTTLES) return;
 	h.brewFlights = (h.brewFlights ?? 0) + 1;
+	// Клиенту нужен точный такт посадки. Прежняя длительность также выбирает рисунок склянки.
+	const start = room.time + delay;
+	const landingDelay = delay + onTick(flight);
 	room.fx.push(['lob', room.nextId++, round(from.x), round(from.y), round(at.x), round(at.y),
-		airTime, milli(room.time + delay), 4 + appearance, 1]);
-	room.after(flight, () => {
+		flight, milli(start), 4 + appearance, 1, milli(room.time + landingDelay)]);
+	room.after(landingDelay, () => {
 		h.brewFlights--;
 		if (usable(room, h)) land();
 	});
@@ -78,9 +82,12 @@ function boilOver(c, at, rank, damage) {
 export function brewVolley(c, spot, ranks, damage, primary = {}) {
 	const { splashes, boiling } = ranks, seen = new Set();
 	const central = primary.hit ?? c.src;
+	// Посадка видна с того же такта, на котором Room исполняет таймер.
+	const bottle = onTick(brewTiming.bottle);
 	const launch = (at, radius, power, center) => {
 		const src = center ? central : effectSource(c.src, 'splashes');
-		toss(c, center ? c.p : spot, at, .24, center ? primary.appearance ?? 0 : 0, () => {
+		const flight = !splashes ? .24 : center ? brewTiming.bottle : brewTiming.drop;
+		toss(c, center ? c.p : spot, at, flight, center ? primary.appearance ?? 0 : 0, () => {
 			strike(c, at, radius, power, src, seen);
 			const wet = effectSource(c.src, center ? 'potion' : 'splashes');
 			const z = pool(c, at, radius, power, 2.97, center ? boiling : 0, wet, center && primary.first, center, center ? primary.appearance : 0);
@@ -88,7 +95,7 @@ export function brewVolley(c, spot, ranks, damage, primary = {}) {
 				primary.landed?.(z);
 				if (boiling) z.onEmpty = () => boilOver(c, at, boiling, power);
 			}
-		}, center ? 0 : brewTiming.bottle, splashes ? (center ? brewTiming.bottle : brewTiming.drop) : .24);
+		}, center ? 0 : bottle);
 	};
 	launch(spot, 51 * c.area, damage, true);
 	const count = splashes >= 2 ? 4 : splashes ? 2 : 0;

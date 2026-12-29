@@ -151,6 +151,11 @@ function matchEnemyFalls(previous, snap) {
 		for (let j = 0; j < gone.length; j++) {
 			const i = gone[j];
 			if (e[i + 1] !== ty) continue;
+			if (Number.isFinite(ev[6])) {
+				if (e[i] === ev[7]) { best = j; break; }
+				continue;
+			}
+			if (snap.deathTimes?.has(e[i])) continue;
 			const d2 = (e[i + 2] - x) ** 2 + (e[i + 3] - y) ** 2;
 			if (d2 < distance) { best = j; distance = d2; }
 		}
@@ -1207,6 +1212,11 @@ export class Game {
 			else this.hostile.set(id, { x0:x, y0:y, vx, vy, r, x, y, show:true, st:at, end:sand.until + life, sand });
 		}
 		snap.eIdx = indexFlat(snap.e, E_STRIDE);
+		// Внутри пакета число урона и падение выходят по одним часам.
+		for (const ev of snap.fx) if (ev?.[0] === 'die' && Number.isFinite(ev[6])) {
+			(snap.deathTimes ??= new Map()).set(ev[7], ev[6]);
+			(snap.timedDeaths ??= []).push(ev);
+		}
 		snap.fallBodies = matchEnemyFalls(last, snap);
 		let statues;
 		for (let i = 0; i < snap.fx.length; i++) {
@@ -1282,6 +1292,8 @@ export class Game {
 				snap.fx = snap.fx.filter(ev => ev?.[0] !== 'footgem');
 			}
 		}
+
+		if (snap.timedDeaths) snap.fx = snap.fx.filter(ev => !(ev[0] === 'die' && Number.isFinite(ev[6])));
 
 		if (prevTm === null && snap.fin) this.resumeLordPose(snap);
 		if (this.ruleset === 'pve') {
@@ -2002,7 +2014,7 @@ export class Game {
 			}
 			case 'lob':
 				if (this.consumedAttacks.has(`1:${ev[1]}`)) break;
-				this.lobs.set(ev[1], { x0: +ev[2], y0: +ev[3], x1: +ev[4], y1: +ev[5], fuse: +ev[6] || 0.6, st: +ev[7] || 0, kind: ev[8] | 0, ...(ev[9] === 1 && { brew: true }) });
+				this.lobs.set(ev[1], { x0: +ev[2], y0: +ev[3], x1: +ev[4], y1: +ev[5], fuse: +ev[6] || 0.6, st: +ev[7] || 0, kind: ev[8] | 0, ...(ev[9] === 1 && { brew: true, landAt: ev[10] }) });
 				break;
 			case 'orb':
 			case 'orbm':
@@ -2109,7 +2121,7 @@ export class Game {
 		}
 		for (const [id, l] of this.lobs) {
 			const tail = l.brew && l.fuse === brewTiming.bottle ? brewTiming.drop : .05;
-			if (vt > l.st + l.fuse + tail) this.lobs.delete(id);
+			if (vt > (l.landAt ?? l.st + l.fuse) + tail) this.lobs.delete(id);
 		}
 		for (const [id, o] of this.orbs) {
 			const k = vt - o.st;
@@ -2191,6 +2203,11 @@ export class Game {
 				return false;
 			});
 			if (s.bossHits?.length) compact(s.bossHits, ev => {
+				if (rt < ev[6]) return true;
+				this.effect(ev, s);
+				return false;
+			});
+			if (s.timedDeaths?.length) compact(s.timedDeaths, ev => {
 				if (rt < ev[6]) return true;
 				this.effect(ev, s);
 				return false;
@@ -2577,7 +2594,8 @@ export class Game {
 					const length = Math.hypot(ev[4], ev[5]);
 					const dx = length ? ev[4] / length : 0, dy = length ? ev[5] / length : 0;
 					const flip = body && x !== body.fromX ? x < body.fromX : dx > 0;
-					this.enemyFalls.push({ x, y, type, id: body?.id, dx, dy, flip, t: 0, life: type === 'brute' ? .33 : .30 });
+					const born = ev[6], t = born === undefined ? 0 : Math.max(0, this.view.tm - born);
+					this.enemyFalls.push({ x, y, type, id: ev[7] ?? body?.id, dx, dy, flip, born, t, life: type === 'brute' ? .33 : .30 });
 					break;
 				}
 				this.burst(+ev[1], +ev[2], def.color, def.boss ? 60 : def.r > 15 ? 14 : 8, def.r);
@@ -3060,7 +3078,7 @@ export class Game {
 		if (this.absorb && (this.absorb.t += dt) > 0.8) this.absorb = null;
 		if (this.lordDie) this.lordDie.t += dt;
 		compact(this.numbers, (n) => (n.t += dt) < 0.8);
-		compact(this.enemyFalls, f => (f.t += dt) < f.life);
+		compact(this.enemyFalls, f => (f.t = f.born === undefined ? f.t + dt : Math.max(0, this.view.tm - f.born)) < f.life);
 		compact(this.particles, (p) => {
 			p.t += dt;
 			p.x += p.vx * dt;
