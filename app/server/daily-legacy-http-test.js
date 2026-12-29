@@ -270,7 +270,7 @@ test('#729: после обрыва SSE вкладка принимает ком
 });
 
 for (const transport of ['WS', 'SSE']) {
-	for (const version of [66, 67]) {
+	for (const version of [66, 67, 69]) {
 		test(`#868: возврат вкладки ${version} в обычный забег по ${transport}`, {timeout: 20000}, async t => {
 			const {url, connection, events} = await openServer(t);
 			const {sid} = await (await fetch(url + '/api/session')).json();
@@ -290,7 +290,7 @@ for (const transport of ['WS', 'SSE']) {
 				assert(!back.messages.some(m => m.t === 'start' || m.t === 's'));
 				return;
 			}
-			assert.equal(welcome.v, 67);
+			assert.equal(welcome.v, version);
 			assert.equal((await back.until(m => m.t === 'start')).mobilityRun, first.mobilityRun);
 			await back.send({t: 'ping', c: 868});
 			await back.until(m => m.t === 'pong' && m.c === 868);

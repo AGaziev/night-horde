@@ -1,3 +1,4 @@
+import { bossItemFrame } from '/shared/boss-items.js';
 import { dailyLabel } from '/shared/daily.js';
 import { runClock } from '/shared/run-clock.js';
 import { parseGameVersion } from '/shared/game-version.js';
@@ -376,6 +377,17 @@ function renderPlayer(box, p, color, opts = {}) {
 	if (p.lord) num(fmtNum(p.lord), 'по Владыке');
 	if (p.drops) num(String(p.drops), 'обрыв связи');
 	box.appendChild(nums);
+	if (p.bossItems?.length) {
+		const belt = el('div', 'res-finds');
+		for (const [cell, name] of p.bossItems) {
+			const badge = el('span', 'boss-item-icon');
+			badge.style.setProperty('--cell', bossItemFrame[cell]);
+			const item = el('span', 'px-inline');
+			item.append(badge, name);
+			belt.append(item);
+		}
+		box.append(belt);
+	}
 	if (p.smithy) box.appendChild(smithyBlock(p));
 	else {
 		// #234: the evolutions of this hero this run, or how one is made.

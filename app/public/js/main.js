@@ -36,6 +36,7 @@ import { setupEvolutionReels } from './evolution-reels.js';
 import { setupSandbox } from './sandbox.js';
 import { HORDE_RULESET, HORDE_SECONDS } from '/shared/horde-content.js';
 import { HordeUI } from './horde-ui.js';
+import { bossPicker, bossSheets, drawBossGear, drawBossFields } from './boss-items.js';
 import { EvolutionPanel } from './evolution-moment.js';
 import { SmithyUI } from './smithy.js';
 import { SMITHY_CURSED_WIN } from '/shared/smithy.js';
@@ -76,6 +77,15 @@ $('camp-menu')?.addEventListener('click', () => chat.close());
 const game = new Game(net);
 const canvas = $('game');
 const renderer = new Renderer(canvas);
+renderer.bossGear = drawBossGear;
+renderer.bossFields = drawBossFields;
+const bossPick = bossPicker(net, game);
+sprites.loadMany(bossSheets, Object.keys(bossSheets)).then(missing => {
+	if (missing.length) sprites.retry(bossSheets, 0, missing);
+});
+for (const event of ['start', 'over', 'lobby']) net.on(event, () => bossPick.show(null));
+net.on('status', msg => { if (!msg.connected) bossPick.show(null); });
+net.on('boss-hand', msg => { if (game.running) bossPick.show(msg.hand); });
 const input = new Input(canvas, $('joystick'));
 const sound = new Sound();
 game.sound = sound;
@@ -588,7 +598,7 @@ net.on('start', (msg) => {
 		ui.smithy.evolution.prepare(game.meta(game.me).hero);
 		net.send({ t: 'evolution-ready' });
 	}
-	input.onSmithy = sandbox.active ? action => !chat.isOpen() && sandbox.key(action) : game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && ui.smithy.act(action) : null;
+	input.onSmithy = sandbox.active ? action => !chat.isOpen() && sandbox.key(action) : game.smithy ? action => !chat.isOpen() && $('snd-panel').hidden && (game.bossHand ? bossPick.pick(action) : ui.smithy.act(action)) : null;
 	$('hud-weapons').hidden = $('hud-passives').hidden = !!game.smithy;
 	ui.hud.classList.toggle('horde', horde);
 	ui.hud.classList.toggle('director', game.isDirector());
@@ -611,6 +621,7 @@ net.on('pause', (msg) => {
 	game.setPause(msg.on, msg.menu, msg.smithy);
 	ui.syncMidnight(game);
 	ui.showPause(game.menuPause);
+	bossPick.menu();
 	if (game.smithy) ui.smithy.pause();
 	input.setEnabled(!game.menuPause);
 	ui.pauseForge(game.menuPause); // #81: the result's reading time stands still under the pause menu
@@ -1671,9 +1682,10 @@ function frame(now) {
 			const left = Math.ceil(game.dashRemaining()), dash = $('hud-dash');
 			dash.hidden = game.isDirector();
 			const airborne = !!game.smithy?.flight;
-			const disabled = airborne || !game.isAlive() || game.frozen || !!game.dashWaiting || !!game.dashTravel || left > 0;
-			const label = left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
-			const accessible = airborne ? 'Рывок доступен после приземления' : left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
+			const debt = !airborne && left > 0 && game.canBorrowDash();
+			const disabled = airborne || !game.isAlive() || game.frozen || !!game.dashWaiting || !!game.dashTravel || (left > 0 && !debt);
+			const label = debt ? 'Рывок в долг' : left ? `Рывок · ${left}` : touchOnly.matches ? 'Рывок' : 'Рывок · пробел';
+			const accessible = airborne ? 'Рывок доступен после приземления' : debt ? 'Рывок за 6% здоровья' : left ? `Рывок, перезарядка ${left} с` : 'Рывок готов';
 			if (dash.disabled !== disabled) dash.disabled = disabled;
 			if (dash.textContent !== label) dash.textContent = label;
 			if (dash.getAttribute('aria-label') !== accessible) dash.setAttribute('aria-label', accessible);

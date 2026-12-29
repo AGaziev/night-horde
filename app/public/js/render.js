@@ -433,6 +433,7 @@ export class Renderer {
 			this.drawPuddles(ctx, view.b, now, game);
 			if (game.enemyFalls?.length || (!view.b.applied && view.b.fallBodies?.size)) this.drawEnemyFalls(ctx, game, now);
 			this.drawItemZones(ctx, game, now);
+			if (view.a?.bossFields?.length || view.b?.bossFields?.length) this.bossFields?.(ctx, this, game);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
 			this.lightningLift?.clear();
@@ -4993,6 +4994,8 @@ export class Renderer {
 			ctx.strokeText(meta.name, nx, ny);
 			ctx.fillStyle = me ? '#ffffff' : meta.color;
 			ctx.fillText(meta.name, nx, ny);
+			const kit = (game.view.tm < b.tm ? game.view.a : b)?.bossItems?.[pid];
+			if (kit) this.bossGear?.(ctx, this.sprites, kit, x, y, textBounds(ctx, meta.name, nx, ny).right, ny, me, game.view.tm);
 			ctx.textAlign = 'center';
 			if (!down) {
 				const hp = Math.max(0, Math.min(1, displayHealth(game, b, row) / (row[P.maxHp] || 1)));
@@ -5410,7 +5413,7 @@ export class Renderer {
 				if (coversFallen(ctx, this.fallenTargets, n.v, n.x, y)) continue;
 				ctx.globalAlpha = (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4) * (over ? lordAlpha : 1) * (team ? TEAM_NUMBER : 1);
 				ctx.strokeText(n.v, n.x, y);
-				ctx.fillStyle = n.fire ? '#ff7a2f' : n.v >= 30 ? '#ffb74d' : '#ffffff';
+				ctx.fillStyle = n.healing ? '#f5d68a' : n.fire ? '#ff7a2f' : n.v >= 30 ? '#ffb74d' : '#ffffff';
 				ctx.fillText(n.v, n.x, y);
 			}
 			// Crits: 40% bigger, yellow, with «!»; own ones brighter than allies'.

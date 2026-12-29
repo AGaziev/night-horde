@@ -1,4 +1,5 @@
 // #672. XP grants personal decisions. The shared clock still drives the v92/v94 fallback.
+import { initBossItems } from './boss-items.js';
 import { enableMoments, land, nextMoment, stepMoment } from './evolution-moment.js';
 import { randomUUID } from 'node:crypto';
 import { BASE_MAGNET, MAX_LEVEL } from '../public/shared/content.js';
@@ -99,13 +100,14 @@ export function initSmithy(room, h) {
 	h.smithy = createSmithy();
 	h.smithyRewards = [];
 	h.victoryBanner = room.outposts?.status === 'won';
-	h.smithyPower = (room.bossChests + clock.eliteChests) * REWARD_POWER.chest
+	h.smithyPower = ((clock.forgeLevels ? 0 : room.bossChests) + clock.eliteChests) * REWARD_POWER.chest
 		+ (room.caravan?.status === 'claimed' ? REWARD_POWER.caravan : 0)
 		+ (h.victoryBanner ? REWARD_POWER.outposts : 0);
 	h.smithyBurst = 0;
 	h.smithyKills = 0;
 	h.smithyChoice = null;
 	if (clock.forgeLevels) {
+		initBossItems(room, h);
 		h.smithy.levels = true;
 		h.momentEntry = room.time;
 		h.smithy.items = [];
@@ -168,7 +170,7 @@ export function smithyAction(room, pid, msg) {
 		}
 	}
 	if (!['smithy', 'smithy-open'].includes(msg.t)) return;
-	if (room.state !== 'play' || !choice || h.offline || msg.id !== choice.id || (choice.until != null && room.time >= choice.until)) return;
+	if (room.state !== 'play' || !choice || (h.bossItems?.hand && !h.bossItems.suspended) || h.offline || msg.id !== choice.id || (choice.until != null && room.time >= choice.until)) return;
 	if (msg.t === 'smithy-open') {
 		if (typeof msg.v !== 'boolean') return;
 		// If another hero joined in flight, release the sender's pending R key without pausing the party.
@@ -194,6 +196,7 @@ export function smithyAction(room, pid, msg) {
 		}
 		const id = choice.options[msg.i];
 		if (!allowed(h.arsenal, id, h.hero)) return;
+		if (h.evoTurn >= 0) h.bossItems.afterEvo = room.time + 1;
 		passVital(h, id);
 		h.smithy.items.push(...(h.smithy.stage === 0 ? [id] : dealt(h.arsenal, id)));
 		h.smithy.picks.push(id);

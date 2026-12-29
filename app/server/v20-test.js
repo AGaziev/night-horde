@@ -48,7 +48,7 @@ function setBuild(r, h, weapons, passives = ['crit', 'might', 'haste', 'regen', 
 const NO_PAIRS = ['orbit', 'flask', 'sickle', 'traps', 'prism', 'bomb']; // no duo pairs, no evolutions with the artifacts above
 
 assert.equal(GAME_VERSION, 'v108.1');
-assert.equal(PROTO, 69); // Находки поля.
+assert.equal(PROTO, 70); // Выбор предмета за босса.
 
 // --- table: two variants for each plain weapon, one-line descriptions, stats patched only at level 5 ---
 {

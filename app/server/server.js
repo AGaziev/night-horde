@@ -1,3 +1,4 @@
+import { holdsBossSeat } from './boss-items.js';
 import { startVoices } from './voice-service.js';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -271,6 +272,7 @@ function scheduleRemoval(s, ms) {
 	clearTimeout(s.timer);
 	s.timer = setTimeout(() => {
 		if (s.conn) return;
+		if (holdsBossSeat(hub.players.get(s.pid)?.room, s.pid)) return scheduleRemoval(s, PLAY_GRACE_MS);
 		sessions.delete(s.sid);
 		byPid.delete(s.pid);
 		if (s.uid) store.release(s.uid);

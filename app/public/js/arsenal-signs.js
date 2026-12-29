@@ -19,8 +19,8 @@ const DASHES = {
 };
 
 export const dashHint = (hero, ranks) => hero === 'spearmaiden' && ranks?.spearmaidenFence
-	? ' Светлые стрелки — Таранный рывок готов, Частокол заряжается. Золотые — готов и Частокол. Новый ряд можно поставить через 4,5 с.'
-	: ' Стрелки под героем означают, что рывок готов. Золотые — готов и приём.';
+	? ' Светлые стрелки — Таранный рывок готов, Частокол заряжается. Золотые — готов Частокол или предмет рывка. Новый ряд можно поставить через 4,5 с.'
+	: ' Стрелки под героем означают, что рывок готов. Золотые — готов приём или предмет рывка.';
 
 export const canFire = state => state[0] > 0 && !!(state[6] & CAN_FIRE);
 
@@ -43,6 +43,8 @@ export function signals(game, now) {
 	const dash = dashReady(game);
 	const nativeReady = rule && Array.isArray(verb) && rule(verb, bits);
 	const charged = reserve != null ? snap.tm >= reserve : !!(ranks.smithAnvil || ranks.spur || ranks.buckle || nativeReady);
+	const kit = snap.bossItems?.[game.me];
+	const itemReady = kit?.ids.some(id => (id === 'anchor' || id === 'smoke') && !(kit.ready[id] > snap.tm));
 	const age = game.frozen || game.hold > 0 || game.awaitingSnapshot ? 0 : Math.max(0, now - snap.at);
 	const left = plantAt ? plantAt - snap.tm - age : Infinity;
 	return {
@@ -50,7 +52,7 @@ export function signals(game, now) {
 		stored: Math.min(stored, stats.cap),
 		fire: canFire(state),
 		dash,
-		charged: dash && charged,
+		charged: dash && (charged || !!itemReady),
 		plant: left <= PLANT_WARN + 1e-6 && age <= STALE ? Math.min(1, Math.max(0, 1 - left / PLANT_WARN)) : null,
 		flag: active ? { active, x, y, link: stats.link } : null,
 	};

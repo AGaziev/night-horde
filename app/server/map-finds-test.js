@@ -204,13 +204,13 @@ test('ключ, дельта, повтор, возврат, смыкание; п
 });
 
 test('только обычная Кузня; действующая вкладка версии 67 возвращается в бой', () => {
-	assert.equal(PROTO,69);
+	assert.equal(PROTO,70);
 	const msgs=[];const hub=new Hub((id,m)=>msgs.push(m),{smithy:true});
 	hub.addPlayer(1,'Герой');hub.handle(1,{t:'create',hero:'ranger'});const r=hub.players.get(1).room;
 	r.start();clientProto.set(1,67);
 	try{
 		hub.welcome(1);assert.equal(msgs.findLast(m=>m.t==='welcome').v,67);assert(msgs.some(m=>m.t==='start'));
-		r.toLobby();hub.welcome(1);assert.equal(msgs.findLast(m=>m.t==='welcome').v,69);
+		r.toLobby();hub.welcome(1);assert.equal(msgs.findLast(m=>m.t==='welcome').v,PROTO);
 	}finally{clientProto.delete(1);}
 	const plain=new Room('PLAIN',()=>{});plain.addPlayer(1,'Герой','knight');plain.start();assert.equal(plain.mapFinds,null);
 });

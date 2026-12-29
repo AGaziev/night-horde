@@ -1002,6 +1002,7 @@ export class Game {
 			tr: Array.isArray(msg.tr) ? msg.tr : EMPTY,
 			it: Array.isArray(msg.it) ? msg.it : EMPTY,
 			fx: Array.isArray(msg.fx) ? msg.fx : EMPTY,
+			bossItems: msg.bossItems, bossFields: msg.bossFields,
 			boss: Array.isArray(msg.boss) ? msg.boss : null,
 			swarm: msg.swarm ?? null,
 			swarmResult: msg.swarmResult ?? null,
@@ -1058,6 +1059,27 @@ export class Game {
 			heat.end = end;
 			this.zk.set(id, ZK_FIRE);
 			(emberTimes ??= new Map()).set(id, heat);
+		}
+		if (snap.fx.some(ev => ev[0] === 'hit' && Number.isFinite(ev[6]))) {
+			snap.bossHits = snap.fx.filter(ev => ev[0] === 'hit' && Number.isFinite(ev[6]));
+			snap.fx = snap.fx.filter(ev => !(ev[0] === 'hit' && Number.isFinite(ev[6])));
+		}
+		// Привязываем подтверждённые удары к самому взрыву до того, как очередь чисел их погасит.
+		if (snap.bossFields?.some(f => f.id === 'ward')) snap.bossFields = snap.bossFields.map(field => {
+			if (field.id !== 'ward') return field;
+			const contacts = last?.bossFields?.find(f => f.key === field.key && f.start === field.start)?.contacts
+				?? snap.bossHits?.filter(hit => hit[5] === field.pid && hit[6] === field.start);
+			return contacts?.length ? { ...field, contacts } : field;
+		});
+		// Ключ чинит и знакомый выстрел: пакет с остановкой мог потеряться. После остановки
+		// строка несёт текущее место, поэтому полёт продолжается отсюда.
+		for (const [id,x,y,vx,vy,r,until,life,since] of msg.sandShots ?? []) {
+			const known = this.hostile.get(id);
+			if (known?.sand?.at === since) continue;
+			const stopped = until > tm, at = stopped ? since : tm;
+			const sand = { x, y, at, until: stopped ? until : tm };
+			if (known) Object.assign(known, { sand, end: sand.until + life });
+			else this.hostile.set(id, { x0:x, y0:y, vx, vy, r, x, y, show:true, st:at, end:sand.until + life, sand });
 		}
 		snap.eIdx = indexFlat(snap.e, E_STRIDE);
 		snap.fallBodies = matchEnemyFalls(last, snap);
@@ -1169,13 +1191,13 @@ export class Game {
 		if (mobility && !staleDash) {
 			this.dashReadyAt = mobility[2];
 			const cooldown = mobility[4] ?? this.dashCooldown(); // #231: «Огненный рывок» shortens the cooldown
-			const end = mobility[2] - cooldown + DASH.duration;
+			const end = cooldown === 0 ? tm + (mobility[3] ?? 0) : (mobility[6] ?? (mobility[2] - cooldown)) + DASH.duration;
 			const completed = mobility[1] > this.dashConfirmedEpoch && (mobility[3] === 0 || mobility[3] === undefined && tm >= end);
 			if (mine && (completed || mobility[1] > (this.moveEpoch ?? 0) || this.dashTravel && mobility[1] === this.moveEpoch)) {
 				this.moveEpoch = mobility[1];
 				this.cancelDash();
 				this.local.x = mine[P.x]; this.local.y = mine[P.y];
-				this.dashSyncAt = mobility[2] - cooldown + DASH.duration;
+				this.dashSyncAt = end;
 				const left = Math.min(DASH.duration, Math.max(0, mobility[3] ?? this.dashSyncAt - tm));
 				this.dashTravel = left > 1e-8 ? { x: mine[P.fx] ?? this.local.fx, y: mine[P.fy] ?? this.local.fy, left } : null;
 				if (!this.dashTravel) { this.dashConfirmedEpoch = mobility[1]; this.discardPrediction(mine); }
@@ -1473,10 +1495,17 @@ export class Game {
 		return Math.max(0, (this.dashReadyAt ?? 0) - (this.latest()?.tm ?? 0));
 	}
 
+	canBorrowDash() {
+		const snap = this.latest(), kit = snap?.bossItems?.[this.me];
+		if (!kit?.ids.includes('debt') || kit.ready.debt > snap.tm) return false;
+		const row = this.myRow();
+		return !!row && row[P.hp] >= 10 && row[P.hp] > row[P.maxHp] * .06;
+	}
+
 	requestDash(input) {
 		if (this.myTrap() || this.smithy?.flight) return false; // #208: no dash out of «Капкан»
 		// #398: an open offer does not block the dash — in solo it pauses the run (frozen), in a group the run goes on.
-		if (!this.running || !this.mobilityRun || this.frozen || !this.isAlive() || this.dashWaiting || this.dashTravel || this.dashRemaining() > 0) return false;
+		if (!this.running || !this.mobilityRun || this.frozen || !this.isAlive() || this.dashWaiting || this.dashTravel || (this.dashRemaining() > 0 && !this.canBorrowDash())) return false;
 		const v = input.vector(this.ruleset === 'living'), len = Math.hypot(v.x, v.y);
 		const x = len ? v.x / len : this.local.fx, y = len ? v.y / len : this.local.fy;
 		this.dashWaiting = performance.now() + 1500;
@@ -1505,7 +1534,7 @@ export class Game {
 		// Ответ о бесплатном развороте может опередить снимок с кольцом.
 		const duration = msg.cooldown === 0 ? freeRingDashTime(msg.x, msg.y, msg.dx, msg.dy, ring, PLAYER_RADIUS) ?? 0 : DASH.duration;
 		const travel = clipDash(msg.x, msg.y, msg.dx, msg.dy, Math.min(elapsed, duration), ring, dashBounds(this.arena, PLAYER_RADIUS));
-		const start = msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown());
+		const start = msg.borrowedAt ?? (msg.readyAt - (Number.isFinite(msg.cooldown) ? msg.cooldown : this.dashCooldown()));
 		if (msg.cooldown !== 0 && msg.technique !== false && this.ruleset !== 'living' && this.players.get(this.me)?.hero === 'spearmaiden') {
 			this.spearRamEpochs.set(this.me, msg.epoch);
 			this.spearRams.set(this.me, { epoch: msg.epoch, start,
@@ -1523,8 +1552,8 @@ export class Game {
 	// и cooldown. Координаты берём из удара, даже если герой уже у стены.
 	trackSpearRams(snap, previous) {
 		if (this.ruleset === 'living' || !snap.fx.length) return;
-		for (const [pid, epoch, readyAt, left, cooldown] of snap.mob) {
-			if (!epoch || cooldown === 0 || this.players.get(pid)?.hero !== 'spearmaiden') continue;
+		for (const [pid, epoch, readyAt, left, cooldown, , borrowedAt] of snap.mob) {
+			if (borrowedAt != null || !epoch || cooldown === 0 || this.players.get(pid)?.hero !== 'spearmaiden') continue;
 			if (previous?.mob.some(m => m[0] === pid && m[1] === epoch)) continue;
 			const start = readyAt - cooldown;
 			if (!Number.isFinite(start)) continue;
@@ -1802,6 +1831,14 @@ export class Game {
 				this.hostile.set(ev[1], { x0: +ev[2], y0: +ev[3], vx: +ev[4], vy: +ev[5], st, end: st + (+ev[6] || 1), x: +ev[2], y: +ev[3], show: false, r: +ev[8] || 12 });
 				break;
 			}
+			case 'sandshot': {
+				const shot = this.hostile.get(ev[1]);
+				if (shot && !(shot.sand?.at >= ev[4])) {
+					shot.sand = { x: ev[2], y: ev[3], at: ev[4], until: ev[5] };
+					shot.end = ev[5] + ev[6];
+				}
+				break;
+			}
 			case 'epend': {
 				const s = this.hostile.get(ev[1]);
 				if (s) {
@@ -1911,6 +1948,11 @@ export class Game {
 			const k = Math.max(0, time - s.st);
 			s.x = s.x0 + s.vx * k;
 			s.y = s.y0 + s.vy * k;
+			if (s.sand && time >= s.sand.at) {
+				const flight = Math.max(0, time - s.sand.until);
+				s.x = s.sand.x + s.vx * flight;
+				s.y = s.sand.y + s.vy * flight;
+			}
 		}
 		for (const [id, l] of this.lobs) if (vt > l.st + l.fuse + 0.05) this.lobs.delete(id);
 		for (const [id, o] of this.orbs) {
@@ -1979,6 +2021,11 @@ export class Game {
 		}
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
+			if (s.bossHits?.length) compact(s.bossHits, ev => {
+				if (rt < ev[6]) return true;
+				this.effect(ev, s);
+				return false;
+			});
 			if (s.anvilHits?.length) compact(s.anvilHits, ev => {
 				if (rt < ev[7] / 1000) return true;
 				this.effect(ev, s);
@@ -2311,6 +2358,11 @@ export class Game {
 			case 'living':
 				if (this.ruleset === 'living' && !Number.isFinite(ev[10])) this.livingFx.push({ ev, start: this.fxTm ?? snap.tm });
 				break;
+			case 'campheal':
+				if (this.visual.numbers !== 'off' && this.numbers.length < MAX_NUMBERS) this.numbers.push({
+					x:ev[2], y:ev[3]-26, v:'+' + ev[4], t:0, healing:true,
+				});
+				break;
 			case 'hit': {
 				const crit = ev[4] === 1, fire = ev[4] === 2; // 2: fire over time (burn, «Уголёк» heat), drawn orange
 				const shown = this.visual.numbers === 'all' || (this.visual.numbers === 'crits' && crit);
@@ -2452,6 +2504,7 @@ export class Game {
 				this.onEvent('boss', ev[1]);
 				break;
 			case 'chest':
+				if (snap?.bossFields?.some(f => f.id === 'fall' && Math.round(f.x) === ev[1] && Math.round(f.y) === ev[2])) break;
 				this.burst(+ev[1], +ev[2], '#ffd54f', 40, 20);
 				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 1, r0: 10, r1: 160, color: '#ffd54f' });
 				this.onEvent('chest');
