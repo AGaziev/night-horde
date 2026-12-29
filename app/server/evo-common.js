@@ -18,6 +18,15 @@ export function ordinary(e, now) {
 		!(e.statueUntil > now || e.goldUntil > now || e.glassUntil > now || e.frozenT > now || e.rootT > now);
 }
 
+// Тело уже может ехать на Рогах, двигаться вместе с приёмом или стоять на якоре после натяжения цепи.
+export function freeOrdinary(e, now) {
+	return ordinary(e, now) && !e.hold && !e.hornCarrier && !(e.anchorUntil > now);
+}
+
+export function canShoveOrdinary(e, now) {
+	return freeOrdinary(e, now) && !(e.nail?.end > now || e.stunT > now || e.sandUntil > now);
+}
+
 // The sturdiest body around `at`, the nearest of equals. `fits` narrows the choice.
 export function toughest(room, at, r, fits = () => true) {
 	let best = null, hp = 0, near = Infinity;

@@ -1,6 +1,6 @@
 import { hammerTip } from '../public/shared/hammer-path.js';
 import { segmentDistance2 } from '../public/shared/mobility.js';
-import { ordinary } from './evo-common.js';
+import { freeOrdinary } from './evo-common.js';
 // #685, #687, #750. The native hammer: one chain per throw, a hit on the outgoing leg and a hit on the
 // return are separate contacts. The moves live beside it: evo-smith-whirl, -blow and -anvil.
 import { distance, hitCircle, point, position, round } from './smithy-native.js';
@@ -93,7 +93,7 @@ function crosses(q, hand, before, head, e, limit = e.r + 6) {
 
 // Полёт тела занимает тот же слот движения, что и якорь. Следующие удары по-прежнему наносят урон.
 function scatter({ room, h }, e, hand, tip, remaining) {
-	if (!ordinary(e, room.time) || e.hold || e.hornCarrier || e.anchorUntil > room.time) return;
+	if (!freeOrdinary(e, room.time)) return;
 	const length = distance(hand, tip);
 	if (!length) return;
 	const dx = (tip.x - hand.x) / length, dy = (tip.y - hand.y) / length;
