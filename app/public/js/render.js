@@ -1675,15 +1675,21 @@ export class Renderer {
 		// «Ночной ловчий»: the hook mark above the target, seen by everyone.
 		const hooked = st & ST.hooked && this.sprites.ready ? this.sprites.get('duo_hooked') : null;
 		if (hooked) blit(ctx, hooked, 0, x, y - r - 14, ART * 2, false);
-		if (st & ST.stun && !(st & ST.gold)) { // «Громовые вешки»: a stun crackle (UI layer)
-			ctx.strokeStyle = 'rgba(179,229,252,0.9)';
-			ctx.lineWidth = 1.5;
-			ctx.beginPath();
-			const a = now * 9 + x * 0.1;
-			ctx.moveTo(x + Math.cos(a) * r, y - r * 0.6);
-			ctx.lineTo(x, y - r * 0.9);
-			ctx.lineTo(x - Math.cos(a) * r, y - r * 0.5);
-			ctx.stroke();
+		if (st & ST.stun && !(st & ST.gold)) {
+			const spark = this.sprites.get('evo_stormcaller_spark');
+			if (spark) {
+				const phase = Math.floor(now * 9 + Math.abs(x)) % spark.frames;
+				ctx.drawImage(spark.img, phase * spark.cw, 0, spark.cw, spark.ch, x - r, y - r, 2 * r, 1.35 * r);
+			} else {
+				ctx.strokeStyle = 'rgba(179,229,252,0.9)';
+				ctx.lineWidth = 1.5;
+				ctx.beginPath();
+				const a = now * 9 + x * 0.1;
+				ctx.moveTo(x + Math.cos(a) * r, y - r * 0.6);
+				ctx.lineTo(x, y - r * 0.9);
+				ctx.lineTo(x - Math.cos(a) * r, y - r * 0.5);
+				ctx.stroke();
+			}
 		}
 		if (st & ST.frozen && !statue && !painted) {
 			ctx.fillStyle = 'rgba(200,235,255,0.32)';
@@ -5340,14 +5346,14 @@ export class Renderer {
 		for (const z of game.zaps) {
 			if (z.born === undefined) continue;
 			const [x, y, tx, ty] = z.pts, length = Math.hypot(tx - x, ty - y);
-			const phase = Math.min(2, Math.floor(z.t * 12));
-			if (z.thunder) {
+			const phase = Math.min(2, Math.floor(Math.max(0, z.t - .21) * 10));
+			if (z.thunder && z.t < .25) {
 				const burst = this.sprites.get('path_thunder') || this.sprites.get('evo_stormcaller_foot');
 				if (burst) {
 					const r = z.thunder;
 					ctx.save();
 					ctx.globalAlpha *= z.by === game.me ? 1 : .5;
-					ctx.drawImage(burst.img, Math.min(phase, burst.frames - 1) * burst.cw, 0, burst.cw, burst.ch,
+					ctx.drawImage(burst.img, Math.min(Math.floor(z.t * 12), burst.frames - 1) * burst.cw, 0, burst.cw, burst.ch,
 						tx - r, ty - r, 2 * r, 2 * r);
 					ctx.restore();
 				}
@@ -5356,14 +5362,20 @@ export class Renderer {
 			ctx.globalAlpha = (z.by === game.me ? 1 : .5) * (z.repeat ? .7 : 1);
 			ctx.translate(x, y);
 			ctx.rotate(Math.atan2(ty - y, tx - x));
-			const height = Math.min(22, Math.max(6, length * .18));
+			const height = z.branch ? 17 : 42;
 			if (sheet) {
 				ctx.imageSmoothingEnabled = false;
 				ctx.drawImage(sheet.img, (phase + (z.gold ? 3 : 0)) * sheet.cw, 0, sheet.cw, sheet.ch,
 					0, -height / 2, Math.max(3, length), height);
+				if (z.t < .2 && sheet.frames >= 8) {
+					// Контакт сохраняет круглый блик даже между соседними телами.
+					const size = 19 - 35 * z.t;
+					ctx.drawImage(sheet.img, (z.gold ? 7 : 6) * sheet.cw, 0, sheet.ch, sheet.ch,
+						length - size / 2, -size / 2, size, size);
+				}
 			} else {
-				ctx.strokeStyle = ['#b2edff', '#58a7df', '#425998'][phase];
-				ctx.lineWidth = 3 - phase * .7;
+				ctx.strokeStyle = z.gold ? ['#fffbde', '#fff28e', '#ffcf59'][phase] : ['#e4fbff', '#9deaff', '#67bfff'][phase];
+				ctx.lineWidth = (z.branch ? 3 : 7) - phase * .7;
 				ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(length * .45, -height * .2);
 				ctx.lineTo(length * .55, height * .2); ctx.lineTo(Math.max(3, length), 0); ctx.stroke();
 			}

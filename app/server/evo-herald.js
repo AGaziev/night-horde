@@ -78,7 +78,8 @@ function bellGroup(c, v, at, start, radius, damage, src, third) {
 		thin: c.room.heroes.size >= 8 && v.thinEchoes };
 	c.h.pathFlash = false;
 	v.thinEchoes = !v.thinEchoes;
-	nativeWave(c, v, at, start, radius, damage, src, volley, third);
+	const main = nativeWave(c, v, at, start, radius, damage, src, volley, third);
+	main.showReply = main.echoRank === 3 && !volley.thin;
 	if (!rank) return;
 	const count = Math.min(2, rank);
 	const old = v.oldBells ??= [];
@@ -164,6 +165,7 @@ function echoFrom(c, v, q, e) {
 	}
 	volley.echoes++;
 	const echo = pulse(v, e, c.room.time + .18, 68 * c.area, FORK, q.damage * .68, effectSource(c.src, 'bellEcho'));
+	volley.replyAt ??= echo.start;
 	Object.assign(echo, {
 		volley, echoRank: q.echoRank, originId: e.id, generation: (q.generation ?? 0) + 1,
 		gold: q.echoRank === 3 || volley.flash ? 2 : 1, hidden: volley.thin && volley.echoes % 2 === 0,
@@ -261,7 +263,7 @@ export function row(h, room) {
 	const b = v.bell;
 	const result = [
 		b ? [round(b.x), round(b.y), round(b.born * 100), b.beat, round(b.strike * 100), round(b.radius), +!!h.arsenal.heraldCall] : null,
-		v.waves.filter(q => !q.hidden).map(q => [round(q.x), round(q.y), round(q.start * 100), round(q.radius), q.kind, q.hits?.slice() ?? null, ...(q.gold ? [q.gold] : [])]),
+		v.waves.filter(q => !q.hidden).map(q => [round(q.x), round(q.y), round(q.start * 100), round(q.radius), q.kind, q.hits?.slice() ?? null, ...(q.gold ? [q.gold] : []), ...(q.showReply && q.volley.replyAt ? [round(q.volley.replyAt * 100)] : [])]),
 	];
 	const others = [...(v.oldBells ?? []), ...(v.street?.towers ?? [])];
 	if (v.alarmBell) others.push(v.alarmBell);

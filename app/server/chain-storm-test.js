@@ -146,8 +146,16 @@ for (const me of [1,2]) for (const key of [false,true]) test('Очередь с�
 	const ctx = { save(){}, restore(){}, translate(){}, rotate(){}, beginPath(){}, moveTo(){}, lineTo(){}, stroke(){strokes.push(this.strokeStyle);} };
 	Renderer.prototype.drawChainStorm.call({ sprites:{ get:()=>null } },ctx,game);
 	assert.equal(strokes.length, confirmed.length, 'Каждое звено видно при заблокированном листе');
+	assert.equal(links[0].branch, false);
+	assert(links.slice(1).every(z => z.branch), 'Перескоки тоньше ствола');
 	net.receive(packet); game.applyEffects();
 	assert.equal(game.zaps.length, confirmed.length + 1);
+	game.view.tm = 10.44;
+	game.updateEffects(.34);
+	assert.equal(game.zaps.length, confirmed.length, 'Весь путь ещё светится, старый разряд уже погас');
+	game.view.tm = 10.53;
+	game.updateEffects(.09);
+	assert.equal(game.zaps.length, 0);
 });
 
 test('В восьмёрке повтор через раз скрыт, каждый из семи получает оба удара', () => {
@@ -226,6 +234,8 @@ for (const camera of [1, 2]) for (const key of [false, true]) {
 		const claps = r.fx.filter(ev => ev[0] === 'zap' && ev[9]);
 		assert.equal(claps.length, 3);
 		assert(foes[3].dead);
+		const fall = r.fx.find(f => f[0] === 'die' && f[1] === Math.round(foes[3].x) && f[2] === Math.round(foes[3].y));
+		assert.deepEqual(fall.slice(4), [0, 127], 'Падение направлено от центра раската к телу');
 		if (key) r.needKey.add(camera);
 		r.time = 10.1; r.snapshot(); net.receive(wire.at(-1));
 		game.view.tm = 10.0999; game.applyEffects();

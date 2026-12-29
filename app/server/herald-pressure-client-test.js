@@ -16,7 +16,7 @@ function scene(lite = false) {
 	const calls = [], turns = [], stack = [];
 	const ctx = { globalAlpha: 1, save() { stack.push(this.globalAlpha); }, restore() { this.globalAlpha = stack.pop(); }, translate() {}, rotate(a) { turns.push(a); },
 		drawImage(img, ...args) { calls.push({ img, args, alpha: this.globalAlpha }); } };
-	const sprites = { get: img => ({ img, cw: sheets[img].cell[0], ch: sheets[img].cell[1] }) };
+	const sprites = { get: img => ({ img, cw: sheets[img].cell[0], ch: sheets[img].cell[1], frames: sheets[img].frames }) };
 	const e = Array.from({ length: 36 }, (_, i) => [i, ENEMY_TYPES.indexOf('ghoul'), 174, 0, 80, 0]).flat();
 	return { calls, turns, ctx, renderer: { sprites, lite }, tm: 1.25, now: 1.25, own: true,
 		x: 0, y: 0, events: [], layer: 'ground', row: [1], game: { snaps: [], view: { a: { eIdx: new Map() }, b: { e }, et: 1 } } };
@@ -248,4 +248,25 @@ test('Без PNG волны первый видимый гребень берё�
 	const crest = v.calls.find(c => c.img === 'evo_smith_ring');
 	assert.ok(crest);
 	assert.deepEqual(crest.args.slice(-4), [-160, -160, 320, 320]);
+});
+
+test('Большой звон и ответ Эха идут по земле от прежней точки даже после ухода героя', () => {
+	const v = scene(), origins = [];
+	v.ctx.translate = (x, y) => origins.push([x, y]);
+	v.x = 240;
+	v.tm = 1.5;
+	v.state = [null, [[-45, 28, 100, 620, 1, null, 2, 135]]];
+	draw(v);
+	assert.deepEqual(origins, [[-45, 28], [-45, 28]]);
+	assert.deepEqual(v.calls.map(c => c.img), ['path_peal', 'path_peal_large']);
+	assert.equal(v.calls[1].args.at(-1), 465);
+	const get = v.renderer.sprites.get;
+	v.renderer.sprites.get = id => id === 'path_peal_large' ? null : get(id);
+	v.calls.length = 0;
+	draw(v);
+	assert.deepEqual(v.calls.map(c => c.img), ['path_peal', 'path_peal']);
+	v.calls.length = 0;
+	v.layer = 'front';
+	draw(v);
+	assert.equal(v.calls.length, 0);
 });

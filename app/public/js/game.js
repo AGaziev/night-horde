@@ -15,6 +15,8 @@ import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
 import { BLAST_RING, gearOf, specs } from '/shared/arsenal.js';
 import { rideHeading } from '/shared/evo-mount.js';
 
+const CHAIN_LIGHT_TIME = .48;
+
 // Внутренний край замкнутого пути нужен, пока живы его десятисекундные штрихи.
 function findEffectLive(ev, tm) {
 	return tm-ev[1] < (ev[0] === 'findLoop' ? 10 : .55);
@@ -2445,11 +2447,12 @@ export class Game {
 			case 'zap':
 				if (ev.length >= 9) {
 					const born = ev[6] / 1000, t = Math.max(0, this.view.tm - born);
-					if (t >= .25 || (ev[8] & 4)) break;
+					if (t >= CHAIN_LIGHT_TIME || (ev[8] & 4)) break;
 					// Несколько атак могут попасть в одно окно интерполяции.
 					const live = this.zaps.filter(z => z.born !== undefined && z.by === ev[5]);
+					const branch = live.some(z => z.born === born && z.pts[2] === ev[1] && z.pts[3] === ev[2]);
 					if (live.length >= 12) this.zaps.splice(this.zaps.indexOf(live[0]), 1);
-					this.zaps.push({ pts: ev.slice(1, 5), born, t, by: ev[5], gold: !!(ev[8] & 1), repeat: !!(ev[8] & 2), thunder: ev[9] });
+					this.zaps.push({ pts: ev.slice(1, 5), born, t, by: ev[5], branch, gold: !!(ev[8] & 1), repeat: !!(ev[8] & 2), thunder: ev[9] });
 					break;
 				}
 				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0, by: ev[5] });
@@ -2897,7 +2900,7 @@ export class Game {
 			return p.t < p.life;
 		});
 		for (const [pid, ram] of this.spearRams) if (this.view.tm - ram.start >= RAM_TURF_LIFE) this.spearRams.delete(pid);
-		compact(this.zaps, z => (z.t = z.born === undefined ? z.t + dt : Math.max(0, this.view.tm - z.born)) < .25);
+		compact(this.zaps, z => (z.t = z.born === undefined ? z.t + dt : Math.max(0, this.view.tm - z.born)) < (z.born === undefined ? .25 : CHAIN_LIGHT_TIME));
 		compact(this.coals, (c) => (c.t += dt) < COAL_LIFE);
 		compact(this.arcs, (s) => (s.t += dt) < s.life);
 		compact(this.rings, (r) => {

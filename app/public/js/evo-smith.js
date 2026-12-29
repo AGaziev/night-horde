@@ -48,12 +48,19 @@ function hammer({ ctx, renderer, x, y, own, tm }, q, dense) {
 	const { x: hx, y: hy } = hammerTip(ox, oy, ex, ey, sx, sy, age, out, flags & 32);
 	const lean = atan2(hy - sy, hx - sx);
 	const art = renderer.sprites;
-	const strong = main && !side;
+	const yoke = !!(flags & 32);
+	const strong = main && (!side || yoke);
 	ctx.save();
-	ctx.globalAlpha *= (main ? side ? .72 : 1 : dense ? .36 : .6) * (own ? 1 : .42);
+	ctx.globalAlpha *= (main ? side && !yoke ? .72 : 1 : dense ? .36 : .6) * (own ? 1 : .42);
 	const strand = (flags & 256) && art.get('path_chain');
-	if (strand) stamp(ctx, strand, 0, (sx + hx) / 2, (sy + hy) / 2, hypot(hx - sx, hy - sy), flags & 128 ? 19 : 10, 1, lean);
+	if (strand) stamp(ctx, strand, 0, (sx + hx) / 2, (sy + hy) / 2, hypot(hx - sx, hy - sy), flags & 128 || yoke ? 19 : 10, 1, lean);
 	else chain(ctx, art.get('evo_smith_link'), sx, sy, hx - sx, hy - sy, turn >= 0, strong ? .68 : .5);
+	if (yoke) {
+		const before = hammerTip(ox, oy, ex, ey, sx, sy, max(0, age - .095), out, true);
+		const dx = hx - before.x, dy = hy - before.y;
+		stamp(ctx, art.get('evo_smith_ribbon') || art.get('evo_smith_flame'), 0,
+			hx - dx / 2, hy - dy / 2, hypot(dx, dy), 23 * size / 100, 1, atan2(dy, dx));
+	}
 	// The anchor is the striking face, not the midpoint of the handle.
 	const a = (turn >= 0 ? lean : dir) + PI / 2 + (u - 1) * TAU;
 	const hot = turn >= 0 || (flags & 8);

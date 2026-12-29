@@ -61,7 +61,7 @@ function thunder(c, centers, damage, src) {
 		for (const e of room.grid.query(at.x, at.y, radius + room.maxEnemyR, [])) {
 			const n = hits.get(e.id) ?? 0;
 			if (n >= 2 || e.dead || Math.hypot(at.x - e.x, at.y - e.y) > radius + e.r * .5) continue;
-			if (room.hurtEnemy(e, damage * .74, h, src) > 0) {
+			if (room.hurtEnemy(e, damage * .74, h, src, e.x - at.x, e.y - at.y) > 0) {
 				hits.set(e.id, n + 1);
 				bodies.push(e.id);
 			}

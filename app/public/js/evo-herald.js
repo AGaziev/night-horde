@@ -42,12 +42,21 @@ function wave(ctx, sprites, data, tm, own, quiet) {
 	const [x, y, start, radius, kind] = data;
 	if (kind >= TOLL) return;
 	const elapsed = tm - start / 100, speed = kind === 4 ? 370 : 465, travel = radius / speed;
-	if (elapsed < 0 || elapsed > travel + 0.07) return;
+	const small = data[6] && sprites.get('path_peal');
+	// Один отклик у неподвижного колокола, когда началось первое настоящее эхо.
+	if (data[7] && small) {
+		const age = tm - data[7] / 100;
+		if (age > 0 && age < .36) {
+			const diameter = 2 * Math.min(radius, age * speed);
+			frame(ctx, small, age < .28 ? Math.min(3, small.frames - 1) : 2, x, y, diameter, diameter, own ? 1 : .55);
+		}
+	}
+	if (elapsed < 0 || elapsed > travel + .07) return;
 	const r = Math.min(radius, elapsed * speed);
-	const sheet = data[6] && sprites.get('path_peal');
+	const sheet = data[6] && r > 160 ? sprites.get('path_peal_large') || small : small;
 	if (sheet) {
-		const cool = clamp((elapsed - travel + .035) / .105);
-		frame(ctx, sheet, Math.min(2, (data[6] === 2 ? 0 : 1) + Math.floor(cool * 3)), x, y, 2 * r, 2 * r, own ? .85 : .4);
+		const phase = elapsed >= travel ? 2 : data[6] === 2 ? 0 : 1;
+		frame(ctx, sheet, Math.min(sheet.frames - 1, phase), x, y, 2 * r, 2 * r, own ? 1 : .52);
 		return;
 	}
 	ctx.save();
