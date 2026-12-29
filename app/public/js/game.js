@@ -135,29 +135,40 @@ function atLord(snap, x, y) {
 	return false;
 }
 
-// В die есть координаты и вид, но нет id. Ищем только среди выбывших в соседнем
+// При исчерпанном лимите отдельных die сервер кладёт позу в контакт ножа.
+function enemyDeathEvent(ev) {
+	if (ev?.[0] === 'die') return ev;
+	if (ev?.[0] === 'pathContact' && ev[2] === 'ricochet') return ev[9];
+}
+
+// Для die без id ищем позу только среди выбывших в соседнем
 // снимке: идущий рядом живой враг никогда не станет источником позы.
 function matchEnemyFalls(previous, snap) {
-	if (!previous || snap.tm <= previous.tm || snap.tm - previous.tm > .25 || !snap.fx.some(ev => ev?.[0] === 'die')) return;
+	if (!previous || snap.tm <= previous.tm || snap.tm - previous.tm > .25 || !(snap.knifeDeaths || snap.fx.some(ev => ev?.[0] === 'die'))) return;
 	const e = previous.e, gone = [];
 	for (let i = 0; i < e.length; i += E_STRIDE) {
-		if (!snap.eIdx.has(e[i])) gone.push(i);
+		if (!snap.eIdx.has(e[i]) && !snap.knifeFallAt?.has(e[i])) gone.push(i);
 	}
 	const matches = new Map();
-	for (const ev of snap.fx) {
-		if (ev?.[0] !== 'die') continue;
+	for (const fx of snap.fx) {
+		const ev = enemyDeathEvent(fx);
+		if (!ev) continue;
 		const [, x, y, ty] = ev;
-		let best = -1, distance = 64 ** 2;
-		for (let j = 0; j < gone.length; j++) {
-			const i = gone[j];
-			if (e[i + 1] !== ty) continue;
-			const d2 = (e[i + 2] - x) ** 2 + (e[i + 3] - y) ** 2;
-			if (d2 < distance) { best = j; distance = d2; }
+		let i = previous.eIdx.get(ev[6]);
+		if (ev[6] === undefined) {
+			let best = -1, distance = 64 ** 2;
+			for (let j = 0; j < gone.length; j++) {
+				const row = gone[j];
+				if (e[row + 1] !== ty) continue;
+				const d2 = (e[row + 2] - x) ** 2 + (e[row + 3] - y) ** 2;
+				if (d2 < distance) { best = j; distance = d2; }
+			}
+			if (best < 0) continue;
+			i = gone[best];
+			gone[best] = gone[gone.length - 1];
+			gone.pop();
 		}
-		if (best < 0) continue;
-		const i = gone[best];
-		gone[best] = gone[gone.length - 1];
-		gone.pop();
+		if (i === undefined) continue;
 		const type = ENEMY_TYPES[ty], def = ENEMIES[type], st = e[i + 5];
 		if (!def || def.boss || def.special) continue;
 		matches.set(ev, { id: e[i], type, x, y, fromX: e[i + 2], fromY: e[i + 3], st,
@@ -229,6 +240,13 @@ function readRicochet(snap, previous) {
 		if (e?.[0] === 'knifeTravel' || e?.[0] === 'knifeRest' || e?.[0] === 'pathContact' && e[2] === 'ricochet') rows.push(e);
 	}
 	if (rows.length) snap.knifeRows = rows;
+	for (const e of rows) {
+		if (e[0] !== 'pathContact' || !e[8]) continue;
+		const hits = snap.knifeFlinches ??= new Map();
+		const id = e[4][0];
+		if (!hits.has(id)) hits.set(id, []);
+		hits.get(id).push(e[3] / 1000);
+	}
 }
 
 function knifeEndTime(e) {
@@ -1134,6 +1152,11 @@ export class Game {
 		if (last?.brews || last?.brewBursts || last?.brewTouches || msg.brews || snap.fx.some(ev =>
 			ev?.[0] === 'brewPool' || ev?.[6] === 'boiling' || ev?.[2] === 'potion')) readBrews(snap, last, msg.brews);
 		for (const [i, ev] of snap.fx.entries()) {
+			const death = enemyDeathEvent(ev);
+			if (Number.isFinite(death?.[7])) {
+				(snap.knifeFallAt ??= new Map()).set(death[6], death[7]);
+				(snap.knifeDeaths ??= []).push(death);
+			}
 			if (ev?.[0] !== 'pathContact') continue;
 			const source = snap.fx[i - 1];
 			if (source?.[0] === 'forgefx' && source[1] === ev[1] && source[2] === ev[2]) {
@@ -1174,9 +1197,15 @@ export class Game {
 				snap.hornContacts.set(id, history);
 			}
 		}
-		if (msg.landingPushes?.length) {
-			snap.landingPaths = new Map();
-			for (const jump of msg.landingPushes) {
+		if (msg.landingPushes?.length || snap.knifeRows) {
+			const pushes = [...(msg.landingPushes ?? [])];
+			for (const ev of snap.fx) {
+				if (ev?.[0] === 'pathContact' && ev[2] === 'ricochet' && ev[8]) {
+					pushes.push([ev[4][0], ev[3] / 1000, ...ev[8]]);
+				}
+			}
+			for (const jump of pushes.sort((a,b) => a[1] - b[1])) {
+				snap.landingPaths ??= new Map();
 				const path = snap.landingPaths.get(jump[0]) ?? [];
 				path.push(jump);
 				snap.landingPaths.set(jump[0], path);
@@ -1235,8 +1264,8 @@ export class Game {
 				// Раскол и гибель приходят с одними координатами. Если между ними
 				// есть другие удары, сверяем id статуи, чтобы сохранить падение соседа.
 				for (let j = i + 1; j < snap.fx.length; j++) {
-					const death = snap.fx[j];
-					if (death?.[0] !== 'die' || death[1] !== ev[1] || death[2] !== ev[2]) continue;
+					const death = enemyDeathEvent(snap.fx[j]);
+					if (!death || death[1] !== ev[1] || death[2] !== ev[2]) continue;
 					if (j === i + 1 || statues?.has(snap.fallBodies?.get(death)?.id)) {
 						(snap.shatteredDeaths ??= new Set()).add(death);
 						break;
@@ -2213,6 +2242,11 @@ export class Game {
 				}
 				return false;
 			});
+			if (s.knifeDeaths?.length) compact(s.knifeDeaths, ev => {
+				if (rt < ev[7]) return true;
+				this.showEnemyDeath(ev, s);
+				return false;
+			});
 			if (s.bossHits?.length) compact(s.bossHits, ev => {
 				if (rt < ev[6]) return true;
 				this.effect(ev, s);
@@ -2534,6 +2568,25 @@ export class Game {
 		this.teleWait.length = 0;
 	}
 
+	showEnemyDeath(ev, snap) {
+		const type = ENEMY_TYPES[ev[3]], def = ENEMIES[type];
+		if (!def) return;
+		const body = snap?.fallBodies?.get(ev);
+		if (body?.transformed || snap?.shatteredDeaths?.has(ev)) return;
+		if (!def.boss && !def.special && !body?.special) {
+			const x = +ev[1], y = +ev[2];
+			// Старые снимки и удары без направления дают падение на месте.
+			const length = Math.hypot(ev[4], ev[5]);
+			const dx = length ? ev[4] / length : 0, dy = length ? ev[5] / length : 0;
+			const flip = body && x !== body.fromX ? x < body.fromX : dx > 0;
+			const t = ev[7] === undefined ? 0 : Math.max(0, this.view.tm - ev[7]);
+			this.enemyFalls.push({ x, y, type, id: ev[6] ?? body?.id, dx, dy, flip, born: ev[7], t, life: type === 'brute' ? .33 : .30 });
+			return;
+		}
+		this.burst(+ev[1], +ev[2], def.color, def.boss ? 60 : def.r > 15 ? 14 : 8, def.r);
+		this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.3, r0: def.r * 0.5, r1: def.r * 2, color: def.color });
+	}
+
 	effect(ev, snap) {
 		this.sound?.fx(ev[0] === 'slotStart' ? ['evt', EVENTS.findIndex(def => def.id === ev[1])] : ev, this);
 		this.lordPoseEvent(ev, snap);
@@ -2589,24 +2642,9 @@ export class Game {
 				if (crit) this.burst(+ev[1], +ev[2] - 6, ev[5] === this.me ? '#ffee58' : '#fff59d', ev[5] === this.me ? 6 : 3, 2);
 				break;
 			}
-			case 'die': {
-				const type = ENEMY_TYPES[ev[3]], def = ENEMIES[type];
-				if (!def) break;
-				const body = snap?.fallBodies?.get(ev);
-				if (body?.transformed || snap?.shatteredDeaths?.has(ev)) break;
-				if (!def.boss && !def.special && !body?.special) {
-					const x = +ev[1], y = +ev[2];
-					// Старые снимки и удары без направления дают падение на месте.
-					const length = Math.hypot(ev[4], ev[5]);
-					const dx = length ? ev[4] / length : 0, dy = length ? ev[5] / length : 0;
-					const flip = body && x !== body.fromX ? x < body.fromX : dx > 0;
-					this.enemyFalls.push({ x, y, type, id: body?.id, dx, dy, flip, t: 0, life: type === 'brute' ? .33 : .30 });
-					break;
-				}
-				this.burst(+ev[1], +ev[2], def.color, def.boss ? 60 : def.r > 15 ? 14 : 8, def.r);
-				this.rings.push({ x: +ev[1], y: +ev[2], t: 0, life: 0.3, r0: def.r * 0.5, r1: def.r * 2, color: def.color });
+			case 'die':
+				if (!Number.isFinite(ev[7])) this.showEnemyDeath(ev, snap);
 				break;
-			}
 			case 'buildbeam':
 				this.zaps.push({ pts: [+ev[1], +ev[2], +ev[3], +ev[4]], t: 0, color: '#d897ff' });
 				break;
@@ -3083,7 +3121,7 @@ export class Game {
 		if (this.absorb && (this.absorb.t += dt) > 0.8) this.absorb = null;
 		if (this.lordDie) this.lordDie.t += dt;
 		compact(this.numbers, (n) => (n.t += dt) < 0.8);
-		compact(this.enemyFalls, f => (f.t += dt) < f.life);
+		compact(this.enemyFalls, f => (f.t = f.born === undefined ? f.t + dt : Math.max(0, this.view.tm - f.born)) < f.life);
 		compact(this.particles, (p) => {
 			p.t += dt;
 			p.x += p.vx * dt;

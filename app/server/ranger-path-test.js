@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { Room } from './game.js';
 import { armRicochet } from './ranger-path.js';
+import { Sprites } from '../public/js/sprites.js';
+import manifest from '../public/sprites/manifest.json' with { type: 'json' };
 import { tickBossFields } from './boss-items.js';
 import { gearOf } from '../public/shared/arsenal.js';
 
@@ -12,6 +14,7 @@ const hooks = registerHooks({
 	},
 });
 const { Game, E_STRIDE } = await import('../public/js/game.js');
+const { Renderer } = await import('../public/js/render.js');
 const { Net } = await import('../public/js/net.js');
 const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
 const { drawRicochet, drawCatch } = await import('../public/js/ranger-path.js');
@@ -187,7 +190,7 @@ test('Прицел и Навылет сохраняют залп, два поп�
 	assert.ok(room.projectiles.every((p) => p.ricochet));
 });
 
-function paint(rows, time, blocked) {
+function paint(rows, time, blocked, atlas) {
 	const images = [];
 	let origin;
 	const ctx = {
@@ -201,7 +204,7 @@ function paint(rows, time, blocked) {
 			images.push([img, sx / 48, ...origin]);
 		},
 	};
-	const art = { get: (id) => (blocked && id === 'path_ranger' ? null : { img: id, cw: 48, ch: 48 }) };
+	const art = atlas ?? { get: (id) => (blocked && id === 'path_ranger' ? null : { img: id, cw: 48, ch: 48, frames: manifest[id].frames }) };
 	drawRicochet(ctx, art, rows, time);
 	drawCatch(ctx, art, rows, time, { playerPos: () => null });
 	return images;
@@ -347,4 +350,183 @@ test('Отскоки и возврат между снимками дают бл
 		}
 	}
 	assert.deepEqual([...stages], [0, 1, 2, 3, 5]);
+});
+
+// Настоящие проходы Renderer. На выходе фиксируем ID стоящих и листы падения.
+function paintBodies(game, a, b, tm) {
+	const standing = new Map(), falls = [];
+	const et = (tm - a.tm) / (b.tm - a.tm);
+	Object.assign(game.view, { a, b, tm, t: et, et });
+	game.applyEffects();
+	const renderer = Object.assign(Object.create(Renderer.prototype), {
+		ecount: new Uint16Array(64), tmp: {}, elites: [], visible: () => true,
+		drawWindupWarnings() {}, drawStates() {}, facing: () => 1,
+		drawType(ctx, type, count) {
+			for (let k = 0; k < count; k++) standing.set(this.eid[type][k], [this.ex[type][k], this.ey[type][k]]);
+		},
+		sprites: { get: id => ({ img: id, flip: id, cw: 48, ch: 48, ax: 24, ay: 24 }) },
+	});
+	for (const name of ['ex', 'ey', 'eh', 'eid', 'edx', 'est']) {
+		renderer[name] = Array.from({ length: 64 }, () => new Float64Array(8));
+	}
+	const ctx = new Proxy({ drawImage: id => falls.push(id) }, { get: (o, k) => o[k] ?? (() => {}) });
+	renderer.drawEnemyFalls(ctx, game, tm);
+	renderer.drawEnemies(ctx, game.view, tm);
+	return { standing, falls };
+}
+
+for (const camera of [1, 2]) for (const key of [true, false]) for (const stage of [0, 1, 5]) {
+	test('Падение в кадре ножа · этап ' + stage + ' · камера ' + camera + ' · ключ ' + key, () => {
+		const { room, h, ally, spawn, knife, packet } = arena(camera);
+		room.spawn = () => {};
+		h.weapons.clear();
+		ally.weapons.clear();
+		const first = spawn(75, 0, stage === 0 ? 1 : stage === 5 ? 40 : 1000);
+		const second = spawn(137, 0, stage === 1 ? 1 : 1000);
+		first.speed = second.speed = 0;
+		const victim = stage === 1 ? second : first;
+		const neighbour = victim === first ? second : first;
+		const net = Object.assign(Object.create(Net.prototype), {
+			outbox: [], handlers: new Map(), snapDec: new SnapshotDecoder(),
+		});
+		net.resetSnapshots();
+		const game = new Game(net);
+		game.me = camera;
+		game.begin(room.startMsg());
+		net.on('s', m => game.onSnapshot(m));
+		room.tickNo = 1;
+		room.snapshot();
+		net.receive(packet());
+		knife(0, 0);
+		for (let i = 0; i < 45; i++) {
+			const wire = packet(), a = game.latest();
+			if (key) room.needKey.add(camera);
+			room.step(dt);
+			if (wire === packet()) continue;
+			net.receive(packet());
+			const b = game.latest();
+			const impact = b.fx.find(e => e[0] === 'pathContact' && e[4][0] === victim.id && e[6] === stage);
+			if (!impact) continue;
+			assert.equal(JSON.parse(packet()).K === 1, key);
+			const at = impact[3] / 1000;
+			assert.ok(a.tm < at && at < b.tm, 'Удар внутри интервала ' + [a.tm, at, b.tm]);
+			assert.ok(victim.dead && !neighbour.dead);
+			const before = paintBodies(game, a, b, at - .00001);
+			assert.ok(before.standing.has(victim.id));
+			assert.deepEqual(before.falls, []);
+			const count = game.numbers.length;
+			const contact = paintBodies(game, a, b, at);
+			assert.ok(game.numbers.length > count);
+			assert.ok(paint(b.knifeRows, at).some(([, cell, x, y]) =>
+				cell === 1 && x === impact[5][0] && y === impact[5][1]));
+			assert.deepEqual(contact.falls, ['fall_ghoul']);
+			assert.deepEqual(game.enemyFalls.map(f => f.id), [victim.id]);
+			assert.ok(!contact.standing.has(victim.id) && contact.standing.has(neighbour.id));
+			net.receive(packet());
+			const end = paintBodies(game, a, b, b.tm);
+			assert.ok(!end.standing.has(victim.id) && end.standing.has(neighbour.id));
+			assert.deepEqual(end.falls, ['fall_ghoul']);
+			return;
+		}
+		assert.fail('Нет смертельного контакта на этапе ' + stage);
+	});
+}
+
+test('Свободное тело отскакивает на контакте, сосед на якоре сохраняет позу', () => {
+	const { room, spawn, knife, step, packet } = arena();
+	const target = spawn(75, 0), anchored = spawn(75, 60);
+	anchored.anchorUntil = 5;
+	const decoder = new SnapshotDecoder(), game = new Game({});
+	game.me = 1;
+	game.begin(room.startMsg());
+	room.snapshot();
+	game.onSnapshot(decoder.decode(JSON.parse(packet())));
+	const a = game.latest();
+	for (const e of [target, anchored]) knife(43, e.y);
+	step();
+	assert.ok(target.hp < target.maxHp && anchored.hp < anchored.maxHp);
+	room.time = .1;
+	room.snapshot();
+	game.onSnapshot(decoder.decode(JSON.parse(packet())));
+	const b = game.latest();
+	const at = b.knifeRows.find(e => e[0] === 'pathContact')[3] / 1000;
+	const before = paintBodies(game, a, b, at - .00001).standing;
+	assert.deepEqual(before.get(target.id), [75, 0]);
+	assert.deepEqual(before.get(anchored.id), [75, 60]);
+	const onHit = paintBodies(game, a, b, at).standing;
+	assert.deepEqual(onHit.get(target.id), [target.x, -6]);
+	assert.deepEqual(onHit.get(anchored.id), [75, 60]);
+});
+
+test('Одно лезвие в кадре поворота и возврата, в том числе без PNG пути', () => {
+	const rows = [
+		['knifeTravel', 0, 100, 4, 0, 10, 0, 60, 0],
+		['knifeTravel', 100, 200, 4, 1, 60, 0, 90, 15],
+		['knifeTravel', 200, 350, 4, 5, 90, 15, 5, 0],
+	];
+	for (const [at, cell] of [[.05, 0], [.1, 3], [.15, 3], [.2, 3], [.3, 3]]) {
+		const loaded = paint(rows, at, false), blocked = paint(rows, at, true);
+		assert.deepEqual(loaded.map(r => r.slice(0, 2)), [['path_ranger', cell]]);
+		assert.deepEqual(blocked.map(r => r.slice(0, 2)), [['knife', 0]]);
+		assert.deepEqual(loaded[0].slice(2), blocked[0].slice(2));
+	}
+});
+
+test('Новый удар по тому же телу переносит искры к своему острию', () => {
+	const hits = [
+		['pathContact', 1, 'ricochet', 100, [7], [45, 50], 0, 3],
+		['pathContact', 1, 'ricochet', 110, [7], [60, 53], 3, 5],
+	];
+	for (const blocked of [false, true]) {
+		assert.deepEqual(paint(hits, .109, blocked).map(e => e.slice(2)), [[45, 50]]);
+		assert.deepEqual(paint(hits, .110, blocked).map(e => e.slice(2)), [[60, 53]]);
+	}
+});
+
+test('Отказ PNG пути в загрузчике и старый лист из трёх ячеек оставляют нож видимым', async t => {
+	const atlas = new Sprites();
+	class BlockedImage {
+		set src(url) {
+			assert.equal(url, '/sprites/path_ranger.png');
+			this.onerror(new Error('PNG заблокирован'));
+		}
+	}
+	const original = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+	Object.defineProperty(globalThis, 'Image', { configurable: true, value: BlockedImage });
+	t.after(() => original ? Object.defineProperty(globalThis, 'Image', original) : delete globalThis.Image);
+	await assert.rejects(atlas.loadOne('path_ranger', manifest.path_ranger), /PNG заблокирован/);
+	for (const id of ['knife', 'evo_ranger_pop']) atlas.map.set(id, { img: id, cw: 48, ch: 48 });
+	const rows = [
+		['knifeTravel', 100, 200, 1, 1, 60, 0, 90, 15],
+		['pathContact', 1, 'ricochet', 100, [7], [58, 0], 0, 1],
+	];
+	assert.deepEqual(paint(rows, .1, false, atlas).map(e => e[0]), ['knife', 'evo_ranger_pop']);
+	atlas.map.set('path_ranger', { img: 'старый лист', cw: 48, ch: 48, frames: 3 });
+	assert.deepEqual(paint(rows, .1, false, atlas).map(e => e.slice(0, 2)), [['старый лист', 0], ['старый лист', 1]]);
+});
+
+test('После сорока смертей в пакете падение ножа приходит в его подтверждении', () => {
+	const { room, h, spawn, knife, step, packet } = arena();
+	const target = spawn(75, 0, 1);
+	const mob = Array.from({ length: 40 }, (_, i) => spawn(-400 - i, 280, 1));
+	const game = new Game({}), codec = new SnapshotDecoder();
+	game.me = 1;
+	game.begin(room.startMsg());
+	room.snapshot();
+	game.onSnapshot(codec.decode(JSON.parse(packet())));
+	const a = game.latest();
+	for (const e of mob) room.hurtEnemy(e, 2, h, room.srcOf('bolt'));
+	knife(43, 0);
+	step();
+	assert.ok(target.dead);
+	room.time = .1;
+	room.snapshot();
+	game.onSnapshot(codec.decode(JSON.parse(packet())));
+	const b = game.latest(), at = b.knifeRows.find(e => e[0] === 'pathContact')[3] / 1000;
+	assert.equal(b.fx.filter(e => e[0] === 'die').length, 40);
+	assert.ok(paintBodies(game, a, b, at - .00001).standing.has(target.id));
+	const hit = paintBodies(game, a, b, at);
+	assert.ok(!hit.standing.has(target.id));
+	assert.ok(hit.falls.includes('fall_ghoul'));
+	assert.deepEqual(game.enemyFalls.map(f => f.id), [target.id]);
 });

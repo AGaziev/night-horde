@@ -4,6 +4,7 @@ export function drawRicochet(ctx, sprites, rows, time) {
 	const sheet = sprites.get('path_ranger'),
 		knife = sheet ?? sprites.get('knife');
 	const spark = sheet ?? sprites.get('evo_ranger_pop');
+	const spinFrame = sheet && (sheet.img.width ?? sheet.frames * sheet.cw) >= 4 * sheet.cw ? 3 : 0;
 	const knives = new Set(),
 		contacts = new Map();
 	// В точный момент стыка двух отрезков у ножа одно положение.
@@ -31,20 +32,26 @@ export function drawRicochet(ctx, sprites, rows, time) {
 					y = e[i + 3],
 					dx = e[i + 4] - x,
 					dy = e[i + 5] - y;
-				const angle = Math.atan2(dy, dx) + (stage ? 15 * time : 0);
-				const size = stage === 0 ? 44 : stage === 5 ? 40 : 37 - 2 * Math.min(stage, 3);
-				stamp(ctx, knife, 0, x + dx * u, y + dy * u, size, size, 1, angle);
+				// На обратном пути остриё смотрит к руке, после рикошета клинок кувыркается.
+				const heading = Math.atan2(dy, dx);
+				const spin = stage === 5 ? 0.13 * Math.sin(time * 21) : stage ? time * 24 + id * 1.7 : 0;
+				const angle = heading + spin;
+				const size = stage === 0 ? 44 : stage === 5 ? 56 : 62 - 2 * Math.min(stage, 3);
+				stamp(ctx, knife, stage ? spinFrame : 0, x + dx * u, y + dy * u, size, size, 1, angle);
 			}
 		} else {
 			const age = time - e[3] / 1000;
 			if (age < 0 || age >= 0.14) continue;
-			const size = (e[6] === 0 ? 32 : e[6] === 5 ? 24 : 25 - e[6] * 2) * Math.sqrt(1 - age / 0.14);
-			const id = e[4][0];
-			if (!(contacts.get(id)?.size >= size)) contacts.set(id, { size, point: e[5] });
+			const full = e[6] === 0 ? 72 : e[6] === 5 ? 54 : 67 - e[6] * 4;
+			const size = full * Math.sqrt(1 - age / 0.14);
+			const id = e[4][0], previous = contacts.get(id);
+			if (!previous || e[3] > previous.at || (e[3] === previous.at && size > previous.size)) {
+				contacts.set(id, { at: e[3], size, point: e[5], angle: Math.sin(e[7] + e[6]) * 0.8 });
+			}
 		}
 	}
-	for (const { size, point } of contacts.values()) {
-		stamp(ctx, spark, sheet ? 1 : 0, point[0], point[1], size, size);
+	for (const { size, point, angle } of contacts.values()) {
+		stamp(ctx, spark, sheet ? 1 : 0, point[0], point[1], size, size, 1, angle);
 	}
 }
 

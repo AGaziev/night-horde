@@ -170,6 +170,7 @@ const PROFILE_EYE = { knight: [63, 29], witch: [57, 36], ranger: [63, 29], heral
 	smith: [62, 16], stormcaller: [66, 25], alchemist: [58, 33], spearmaiden: [65, 33] };
 const HERO_FOOT = 14 * 0.95;
 const ENTRANCE_HERO_ZOOM = 0.78;
+const EMPTY_FLINCHES = [];
 const SIGN_SCALE = 0.7; // the board over a fallen hero is bigger than life: it is read from across the fight
 const NAME_FALLEN = 68; // the name of a fallen hero stands over the board of his sign
 const REVIVE_RING = 28, RING_WIDTH = 3, PROGRESS_WIDTH = 4;
@@ -1294,7 +1295,7 @@ export class Renderer {
 		if (b?.fallBodies && !b.applied) {
 			for (const body of b.fallBodies.values()) {
 				if (room <= 0) break;
-				if (body.special || body.transformed) continue;
+				if (body.special || body.transformed || b.knifeFallAt?.has(body.id)) continue;
 				const x = body.fromX + (body.x - body.fromX) * t, y = body.fromY + (body.y - body.fromY) * t;
 				if (!this.visible(x, y, VIEW_PAD)) continue;
 				const s = enemyArt(this.sprites, body.type);
@@ -1315,6 +1316,7 @@ export class Renderer {
 		const elites = this.elites;
 		elites.length = 0;
 		for (let i = 0; i + E_STRIDE <= e.length; i += E_STRIDE) {
+			if (view.tm >= b.knifeFallAt?.get(e[i])) continue;
 			const type = e[i + 1] | 0;
 			if (type < 0 || type >= TYPE_COUNT) continue;
 			lerpEnemy(view, i, p, e);
@@ -1369,11 +1371,19 @@ export class Renderer {
 
 		this.drawWindupWarnings(ctx, cnt, now);
 		// Тени и круги атаки используют координаты земли. Поднимаем только тела.
-		if (this.lightningLift?.size) {
+		if (this.lightningLift?.size || b.knifeFlinches) {
 			for (let ty = 0; ty < TYPE_COUNT; ty++) {
-				for (let k = 0; k < cnt[ty]; k++) this.ey[ty][k] -= this.lightningLift.get(this.eid[ty][k]) ?? 0;
+				for (let k = 0; k < cnt[ty]; k++) {
+					const id = this.eid[ty][k];
+					let lift = this.lightningLift?.get(id) ?? 0;
+					for (const at of b.knifeFlinches?.get(id) ?? EMPTY_FLINCHES) {
+						const age = view.tm - at;
+						if (age >= 0 && age < .12) lift = Math.max(lift, 6 * (1 - age / .12) ** 2);
+					}
+					this.ey[ty][k] -= lift;
+				}
 			}
-			for (const el of elites) el.y -= this.lightningLift.get(el.id) ?? 0;
+			for (const el of elites) el.y -= this.lightningLift?.get(el.id) ?? 0;
 		}
 		// #701: those who cannot hurt lie under those who can.
 		for (this.pass = 1; this.pass < 3; this.pass++) for (let ty = 0; ty < TYPE_COUNT; ty++) if (!BOSS_SET.has(ty)) this.drawType(ctx, ty, cnt[ty], now);

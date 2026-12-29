@@ -5527,7 +5527,7 @@ export class Room {
 	}
 
 	// The single damage entry point: mark → crit → reactions → armor → hp → burn.
-	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt) {
+	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt, dateFall = false) {
 		this.lastCrit = false;
 		if (e.dead || dmg <= 0) return 0;
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
@@ -5695,7 +5695,7 @@ export class Room {
 				fallX = e.x - h.x;
 				fallY = e.y - h.y;
 			}
-			this.killEnemy(e, h, src, fallX, fallY);
+			this.killEnemy(e, h, src, fallX, fallY, dateFall ? contactAt : undefined);
 			if (burning && !src.bossItem) this.spreadAsh(e, ashHeat);
 			if (!src.bossItem && e.heat > 0) this.jumpHeat(e);
 			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage, src)) this.spreadAsh(e);
@@ -5974,7 +5974,7 @@ export class Room {
 		timedControl(e, 'slow', slow, dur, owner, this.time);
 	}
 
-	killEnemy(e, h, src = SRC_NONE, fallX = 0, fallY = 0) {
+	killEnemy(e, h, src = SRC_NONE, fallX = 0, fallY = 0, fallAt) {
 		breakStatue(this, e);
 		if (e.dead) return;
 		e.dead = true;
@@ -5994,14 +5994,25 @@ export class Room {
 			else if (((h.smithy?.picks ?? h.smithy?.items)?.length ?? h.smithy?.stage) >= 2 && src.weapon === h.startWeapon) h.smithyKills++;
 			this.countStreak(h);
 		}
-		if (this.dieFx < MAX_DIE_FX) {
-			this.dieFx++;
+		if (this.dieFx < MAX_DIE_FX || fallAt !== undefined) {
 			const ev = ['die', Math.round(e.x), Math.round(e.y), e.type];
 			if ((fallX || fallY) && !e.boss && !e.def.special && !e.elite) {
 				const scale = 127 / Math.hypot(fallX, fallY);
 				ev.push(Math.round(fallX * scale), Math.round(fallY * scale));
 			}
-			this.fx.push(ev);
+			// В плотной стае два тела одного вида могут стоять в одной точке.
+			if (fallAt !== undefined) {
+				ev[4] ??= 0;
+				ev[5] ??= 0;
+				ev.push(e.id, fallAt);
+			}
+			if (this.dieFx < MAX_DIE_FX) {
+				this.dieFx++;
+				this.fx.push(ev);
+			} else {
+				// Лимит отдельных die исчерпан. Поза уедет с подтверждением этого ножа.
+				e.knifeFall = ev;
+			}
 		}
 		const luck = h ? h.mods.luck : 0;
 		const gold = Math.random() < GOLD_GEM_CHANCE * (1 + luck);
