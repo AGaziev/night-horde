@@ -2,7 +2,7 @@
 import { effectSource, usable } from './arsenal-effects.js';
 import { brewTiming } from '../public/shared/weapon-paths.js';
 import { TICK_HZ } from '../public/shared/content.js';
-import { ordinary } from './evo-common.js';
+import { canShoveOrdinary } from './evo-common.js';
 import { distance, point, round } from './smithy-native.js';
 
 const POOLS = 15, BOTTLES = 12;
@@ -13,11 +13,6 @@ export function brewRanks(h) {
 	return splashes || boiling ? { splashes, boiling } : null;
 }
 
-function canRecoil(e, time) {
-	return ordinary(e, time) && !e.hold && !e.hornCarrier && !(e.nail?.end > time || e.anchorUntil > time ||
-		e.stunT > time || e.sandUntil > time);
-}
-
 function strike(c, at, radius, damage, src, seen, bossDamage = damage) {
 	const { room, h } = c, time = milli(room.time), contacts = [], ids = [];
 	for (const e of room.grid.query(at.x, at.y, radius + room.maxEnemyR, [])) {
@@ -25,14 +20,14 @@ function strike(c, at, radius, damage, src, seen, bossDamage = damage) {
 		if (e.dead || d > radius + e.r || (e.boss && seen?.has(e.id))) continue;
 		const hp = e.hp, dx = e.x - at.x, dy = e.y - at.y;
 		const power = e.boss ? bossDamage : damage;
-		const free = canRecoil(e, room.time);
+		const free = canShoveOrdinary(e, room.time);
 		const dealt = room.hurtEnemy(e, power, h, src, -dx, -dy, time);
 		if (!(dealt > 0) || (!e.dead && e.hp >= hp)) continue;
 		if (e.boss) seen?.add(e.id);
 		const k = d ? Math.min(1, radius / d) : 0;
 		ids.push(e.id);
 		contacts.push(round(at.x + dx*k), round(at.y + dy*k));
-		if (free && canRecoil(e, room.time))
+		if (free && canShoveOrdinary(e, room.time))
 			room.knock(e, at.x, at.y, 14);
 	}
 	if (contacts.length) {
