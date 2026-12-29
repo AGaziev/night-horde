@@ -1,5 +1,5 @@
 // #125: battle with and without the sprite atlas, all 16 enemy types on screen; 1280×800 and 320×568.
-// Modes: atlas — normal; none — every /sprites/*.png and the manifest fail; partial — only sniper, shield, goldshade,
+// Modes: atlas — normal; none — every sprite sheet and the manifest fail; partial — only sniper, shield, goldshade,
 // ghoul and boss sheets fail. Fails on any page or console error.
 // PLAYWRIGHT_MODULE=<.../playwright/index.mjs> [CHROME=<chromium binary>] APP=<app dir> OUT=<dir> [TAG=after] node battle-shots.mjs
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
@@ -26,7 +26,7 @@ try {
 			const p = await ctx.newPage();
 			p.on('pageerror', (e) => errors.push(e.message));
 			p.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
-			if (mode === 'none') await p.route(/\/sprites\/[^/]+\.(png|json)$/, (r) => { blocked.push(r.request().url()); return r.abort(); });
+			if (mode === 'none') await p.route(/\/sprites\/[^/]+\.(png|webp|json)$/, (r) => { blocked.push(r.request().url()); return r.abort(); });
 			if (mode === 'partial') await p.route(new RegExp(`/sprites/(${PARTIAL.join('|')})\\.png$`), (r) => { blocked.push(r.request().url()); return r.abort(); });
 			await p.goto(url); await p.waitForFunction(() => window.__nh?.net.connected);
 			await p.locator('#menu-name').fill('Анна'); await p.locator('#menu-name').blur();

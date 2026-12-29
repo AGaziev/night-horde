@@ -1,7 +1,7 @@
 // Из корня репозитория: node sprites/repack.mjs (Node 24).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { constants, crc32, deflateSync } from 'node:zlib';
 import { decodePng, pngChunks, predictor } from '../app/server/test-png.js';
@@ -117,6 +117,7 @@ const names = execFileSync('git', ['ls-tree', '-rz', '--name-only', 'origin/main
 let changed = 0, saved = 0;
 for (const name of names) {
 	if (!name.endsWith('.png') || name.includes('/evo_witch_')) continue;
+	if (!existsSync(root + name) && existsSync(root + name.slice(0, -4) + '.webp')) continue;
 	// mire.json фиксирует хеш файла, а icons.png поставляется побайтовой копией sprites/out/icons.png.
 	if (['app/public/sprites/mire.png', 'app/public/sprites/icons.png'].includes(name)) continue;
 	const delta = repack(root + name);

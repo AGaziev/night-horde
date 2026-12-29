@@ -126,7 +126,7 @@
     "bodyRadius": 0
   },
   "evo_smith_ring": {
-    "file": "evo_smith_ring.png",
+    "file": "evo_smith_ring.webp",
     "cell": [
       768,
       512
@@ -140,7 +140,7 @@
     "bodyRadius": 0
   },
   "evo_smith_ring_copper": {
-    "file": "evo_smith_ring_copper.png",
+    "file": "evo_smith_ring_copper.webp",
     "cell": [
       768,
       512
@@ -154,7 +154,7 @@
     "bodyRadius": 0
   },
   "evo_smith_ring_orange": {
-    "file": "evo_smith_ring_orange.png",
+    "file": "evo_smith_ring_orange.webp",
     "cell": [
       768,
       512
@@ -168,7 +168,7 @@
     "bodyRadius": 0
   },
   "evo_smith_ring_gold": {
-    "file": "evo_smith_ring_gold.png",
+    "file": "evo_smith_ring_gold.webp",
     "cell": [
       768,
       512
@@ -182,7 +182,7 @@
     "bodyRadius": 0
   },
   "evo_smith_ring_hot": {
-    "file": "evo_smith_ring_hot.png",
+    "file": "evo_smith_ring_hot.webp",
     "cell": [
       768,
       512

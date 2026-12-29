@@ -42,7 +42,7 @@
     "bodyRadius": 0
   },
   "evo_stormcaller_cloud": {
-    "file": "evo_stormcaller_cloud.png",
+    "file": "evo_stormcaller_cloud.webp",
     "cell": [
       144,
       128
@@ -70,7 +70,7 @@
     "bodyRadius": 0
   },
   "evo_stormcaller_spit": {
-    "file": "evo_stormcaller_spit.png",
+    "file": "evo_stormcaller_spit.webp",
     "cell": [
       144,
       128
@@ -98,7 +98,7 @@
     "bodyRadius": 0
   },
   "evo_stormcaller_charge": {
-    "file": "evo_stormcaller_charge.png",
+    "file": "evo_stormcaller_charge.webp",
     "cell": [
       384,
       128

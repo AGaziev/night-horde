@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { decodePng } from './test-png.js';
+import { readSprite } from './test-support/read-sprite.js';
 import { radius } from './evo-smith-anvil.js';
 
 const hooks = registerHooks({ resolve(id, ctx, next) {
@@ -62,7 +62,7 @@ test('На каждом миллисекундном кадре жизни во�
 	function minimumAlpha({ id, sx, sy, sw }) {
 		const key = [id, sx, sy, sw].join('/');
 		if (minima.has(key)) return minima.get(key);
-		if (!sheets.has(id)) sheets.set(id, decodePng(readFileSync(new URL(atlas[id].file, dir))));
+		if (!sheets.has(id)) sheets.set(id, readSprite(new URL(atlas[id].file, dir)));
 		const { width, px } = sheets.get(id);
 		// Одна и та же окружность во всех фазах. На мелких копиях берём крайний ряд пикселей.
 		const r = Math.max(0, sw / 2 - Math.max(.5, sw / 512));
@@ -134,7 +134,7 @@ test('Оттенок каждой ступени отличается от пр�
 	for (const [heat, id] of ringSheets.entries()) {
 		let nearest = 180;
 		const { cell: [stride, side], file, frames } = atlas[id];
-		const png = decodePng(readFileSync(new URL(file, dir)));
+		const png = readSprite(new URL(file, dir));
 		for (let phase = 0; phase < frames; phase++) {
 			const rgb = crestColor(png, phase * stride, side), tone = hue(rgb);
 			for (const warning of warnings) {
@@ -156,7 +156,7 @@ test('Оттенок каждой ступени отличается от пр�
 
 test('На всех пяти ступенях гребень замыкается и истончается, хвост пропускает поле', () => {
 	for (const id of ringSheets) {
-		const m = atlas[id], [cw, side] = m.cell, png = decodePng(readFileSync(new URL(m.file, dir)));
+		const m = atlas[id], [cw, side] = m.cell, png = readSprite(new URL(m.file, dir));
 		assert.deepEqual([png.width, png.height, m.frames], [4 * cw, side, 4]);
 		// Непрерывный блик идёт по одному радиусу во всех фазах.
 		const rays = Math.ceil(2 * Math.PI * side);

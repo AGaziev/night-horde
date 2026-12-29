@@ -48,7 +48,7 @@ test('Выбор до манифеста, смена героя и повтор 
 	roster('herald');
 	await settle();
 	assert.ok(atlas.get('ram_thrust'));
-	assert.equal(requests.filter(src => src.endsWith('/evo_herald_swell.png')).length, 1);
+	assert.equal(requests.filter(src => src === '/sprites/' + manifest.evo_herald_swell.file).length, 1);
 });
 
 test('Вход в середине боя и камера напарника берут весь состав и публичное снаряжение', async t => {
@@ -90,7 +90,7 @@ test('Предмет и приём запрашиваются при предл�
 	assert.ok(atlas.get('caravan'));
 });
 
-test('Отказ PNG даёт три повтора с паузами, повтор предложения не начинает новый цикл', async t => {
+test('Отказ WebP даёт три повтора с паузами, повтор предложения не начинает новый цикл', async t => {
 	const { atlas, net } = scene(t);
 	await atlas.load();
 	const timers = [], attempts = [];
@@ -112,8 +112,8 @@ test('Отказ PNG даёт три повтора с паузами, повт�
 	signal(); await settle();
 	assert.equal(atlas.get('item_smoke'), null);
 	assert.ok(atlas.get('item_horn'));
-	assert.equal(attempts.filter(s => s.endsWith('/item_horn.png')).length, 2);
-	assert.equal(attempts.filter(s => s.endsWith('/item_smoke.png')).length, 4);
+	assert.equal(attempts.filter(s => s === '/sprites/' + manifest.item_horn.file).length, 2);
+	assert.equal(attempts.filter(s => s === '/sprites/' + manifest.item_smoke.file).length, 4);
 	assert.equal(timers.length, 0);
 });
 
@@ -150,7 +150,7 @@ test('После возвращения в комнату камера павш�
 	room.time += .1; room.snapshot();
 	assert.ok(last.fx.some(([kind]) => kind === 'smoke'));
 	net.emit('s', last);
-	assert.equal(requests.filter(url => url.endsWith('/item_smoke.png')).length, 1);
+	assert.equal(requests.filter(url => url === '/sprites/' + manifest.item_smoke.file).length, 1);
 });
 
 test('При ошибке манифеста запрос группы сохраняется до повтора', async t => {
@@ -185,7 +185,7 @@ test('Стартовый бюджет общий для смены героя, �
 	atlas.afterFirstFrame();
 	await settle();
 	assert.ok(atlas.get('ram_pike') && atlas.get('item_smoke'));
-	assert.equal(requests.filter(src => src.endsWith('item_smoke.png')).length, 1);
+	assert.equal(requests.filter(src => src === '/sprites/' + manifest.item_smoke.file).length, 1);
 });
 
 test('Статический HTML без таблицы весов откладывает редкую группу до первого кадра', async t => {

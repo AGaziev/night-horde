@@ -39,7 +39,7 @@
 		]
 	},
 	"evo_herald_swell": {
-		"file": "evo_herald_swell.png",
+		"file": "evo_herald_swell.webp",
 		"cell": [
 			512,
 			512
@@ -52,7 +52,7 @@
 		]
 	},
 	"evo_herald_walls": {
-		"file": "evo_herald_walls.png",
+		"file": "evo_herald_walls.webp",
 		"cell": [
 			420,
 			124

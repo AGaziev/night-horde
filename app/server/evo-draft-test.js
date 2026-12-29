@@ -1,3 +1,4 @@
+import { readSprite } from './test-support/read-sprite.js';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,9 +54,9 @@ test('#687 A card retired after v97 or v98 keeps its name in an old run and is n
 
 test('#694 The page scales the icon strip to the number of pictures in it', () => {
 	const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
-	const strip = fs.readFileSync(new URL('../public/sprites/evo_cards.png', import.meta.url));
-	assert.equal(strip.readUInt32BE(16), iconStrip.length * 32);
-	assert.equal(Number(css.match(/evo_cards\.png'\) no-repeat 0 0 \/ (\d+)px/)[1]), iconStrip.length * 16);
+	const strip = readSprite(new URL('../public/sprites/evo_cards.webp', import.meta.url));
+	assert.equal(strip.width, iconStrip.length * 32);
+	assert.equal(Number(css.match(/evo_cards\.webp'\) no-repeat 0 0 \/ (\d+)px/)[1]), iconStrip.length * 16);
 });
 
 test('#687 Two modes, eight independent queues, evolutions ahead of the queue and always an ordinary alternative', () => {

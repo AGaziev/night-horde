@@ -1,5 +1,7 @@
-// Joins the card pictures into app/public/sprites/evo_cards.png, in the order of the registry.
+// Joins the card pictures into app/public/sprites/evo_cards.webp, in the order of the registry.
 // One 32×32 file for each card: sprites/evo687/icons/<id>.png. A card without a picture borrows its pair's.
+import writeStrip from './write-strip.cjs';
+import { formatManifest } from '../format-manifest.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -18,8 +20,9 @@ iconStrip.forEach((id, k) => {
 	if (png.width !== 32 || png.height !== 32) throw Error(`${from}: ${png.width}×${png.height}`);
 	PNG.bitblt(png, out, 0, 0, 32, 32, k * 32, 0);
 });
-fs.writeFileSync(path.join(sprites, 'evo_cards.png'), PNG.sync.write(out));
 const list = path.join(sprites, 'manifest.json'), manifest = JSON.parse(fs.readFileSync(list, 'utf8'));
-(manifest.sprites ?? manifest).evo_cards.frames = iconStrip.length;
-fs.writeFileSync(list, JSON.stringify(manifest, null, 2) + '\n');
+const sheet = (manifest.sprites ?? manifest).evo_cards;
+writeStrip(path.join(sprites, sheet.file), PNG.sync.write(out));
+sheet.frames = iconStrip.length;
+fs.writeFileSync(list, formatManifest(manifest));
 console.log(iconStrip.length, 'кадров; ещё не нарисованы:', missing.join(' ') || 'нет');

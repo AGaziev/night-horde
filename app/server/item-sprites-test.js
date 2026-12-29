@@ -181,3 +181,9 @@ test('the renderer draws the strips and falls back to vectors without them', asy
 		if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument); else delete globalThis.document;
 	}
 });
+
+test('Манифест компактен, каждый лист можно исправить отдельно', async () => {
+	const { formatManifest } = await import('../../sprites/format-manifest.mjs');
+	assert.equal(fs.readFileSync(new URL('manifest.json', SPRITES), 'utf8'), formatManifest(manifest),
+		'Из корня репозитория выполните node sprites/format-manifest.mjs');
+});
