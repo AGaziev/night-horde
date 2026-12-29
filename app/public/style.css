@@ -790,7 +790,7 @@ body:has(#snd-panel:not([hidden])) #smithy-dock { display: none; }
 .forge-levels .smithy-option.arsenal-vital:hover { background: #1d3325; }
 .arsenal-tag { color: #a5d6a7; font-size: 12px; line-height: 19px; white-space: nowrap; }
 .arsenal-evolution-icon {
-	background: url('/sprites/evo_cards.png') no-repeat 0 0 / 1264px 16px;
+	background: url('/sprites/evo_cards.webp') no-repeat 0 0 / 1264px 16px;
 	image-rendering: pixelated;
 }
 #smithy-choices.forge-levels .arsenal-evolution { padding-left: 82px; }
@@ -915,7 +915,7 @@ body:has(#hud:not([hidden]) #hud-smithy:not([hidden])) .snd-panel {
 .hud-event { background: rgba(150, 100, 0, 0.6); border-color: rgba(255, 213, 79, 0.8); }
 .hud-journey .hud-event-name::before {
 	content: ""; display: inline-block; vertical-align: middle; margin: -4px 4px -3px 0;
-	width: 24px; height: 24px; background: url("/sprites/event_journey.png") var(--journey-x) center / 240px 24px no-repeat;
+	width: 24px; height: 24px; background: url("/sprites/event_journey.webp") var(--journey-x) center / 240px 24px no-repeat;
 }
 .journey-backup .hud-event-name::before {
 	background: url("/sprites/item_star.png") left center / auto 24px no-repeat;

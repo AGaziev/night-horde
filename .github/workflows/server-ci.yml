@@ -44,6 +44,8 @@ jobs:
         run: npm ci
       - name: Run Claude hook tests
         run: node .claude/hooks/deny-force-push-test.mjs
+      - name: Install WebP decoder for pixel tests
+        run: command -v dwebp || (sudo apt-get update -qq && sudo apt-get install -y webp)
       - name: Run server suites
         run: node pm/run-tests.mjs "$RUNNER_TEMP/server-tests"
       - name: Summarize results

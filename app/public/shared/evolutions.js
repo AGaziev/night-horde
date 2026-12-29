@@ -134,7 +134,7 @@ const retired = [
 	['spearmaiden', 'spearmaidenMaypole', 'spearmaidenMaypole', 'Карусель', 'На остановке ближние кружились вокруг копья на лентах.'],
 	['spearmaiden', 'spearmaidenTransfer', 'spearmaidenTransfer', 'Пересадка', 'На новой остановке карусель перелетала к тебе.'],
 ];
-// Frames of evo_cards.png in order: every card, then the pictures of retired moves that live on here.
+// Frames of evo_cards.webp in order: every card, then the pictures of retired moves that live on here.
 const oldArt = ['chime', 'ranks', 'outpost', 'fuel', 'orb', 'whirl', 'stormcallerBow', 'stormcallerSparrows',
 	'smithTop', 'smithNails', 'smithTurnip', 'smithAccordion', 'smithDance',
 	'alchemistTiny', 'alchemistGiant',

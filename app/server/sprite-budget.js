@@ -21,11 +21,11 @@ export function spriteBudget(root = defaultRoot, manifest = JSON.parse(readFileS
 	});
 	const total = files.reduce((n, f) => n + f.bytes, 0);
 	// Вне манифеста есть прямые ссылки из JS, CSS и встроенного лагеря.
-	// Считаем все такие PNG в стартовом бюджете даже при попадании в кэш.
+	// Считаем все такие PNG и WebP в стартовом бюджете даже при попадании в кэш.
 	let base = 0;
 	const costs = {};
 	for (const { file, groups, bytes } of files) {
-		if (!file.endsWith('.png')) continue;
+		if (!/\.(?:png|webp)$/i.test(file)) continue;
 		if (!groups || groups.has('entry')) base += bytes;
 		else for (const group of groups) costs[group] = (costs[group] ?? 0) + bytes;
 	}

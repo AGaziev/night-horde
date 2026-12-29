@@ -21,7 +21,7 @@ const stats = (a) => ({ n:a.length, mean:a.reduce((x,y)=>x+y,0)/(a.length||1), p
 let room, socket, tickCost=[], snapCost=[], delivery=[], tickIntervals=[], previousTick=0;
 const http = createServer((req,res) => {
 	if(req.url === '/') { res.setHeader('Content-Type','text/html');res.end('<html><head><link rel="stylesheet" href="/style.css"></head><body><canvas id="game"></canvas></body></html>');return; }
-	try { const file=path.join(app,'public',decodeURIComponent(req.url.split('?')[0]));const ext=path.extname(file);res.setHeader('Content-Type',ext==='.js'?'text/javascript':ext==='.css'?'text/css':ext==='.png'?'image/png':'application/octet-stream');res.end(readFileSync(file)); } catch {res.writeHead(404);res.end();}
+	try { const file=path.join(app,'public',decodeURIComponent(req.url.split('?')[0]));const ext=path.extname(file);res.setHeader('Content-Type',ext==='.js'?'text/javascript':ext==='.css'?'text/css':ext==='.png'?'image/png':ext==='.webp'?'image/webp':'application/octet-stream');res.end(readFileSync(file)); } catch {res.writeHead(404);res.end();}
 });
 const wss=new WebSocketServer({server:http});wss.on('connection',ws=>{socket=ws;ws.on('message',raw=>{const msg=JSON.parse(raw);if(msg.t==='pos')room?.handle(1,msg);});});
 http.listen(Number(process.env.PORT)||34381,'127.0.0.1'); await new Promise(r=>http.once('listening',r));

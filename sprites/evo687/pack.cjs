@@ -3,9 +3,12 @@
 // recipe: { "source": "/abs/source.png", "grid": [4,4], "strips": [
 //   { "out": "evo_ranger_plume", "cell": [32,32], "frames": [0,1,2], "fit": 30, "align": "center|bottom", "same": true, "colors": 16 } ] }
 // "same" keeps one scale for the whole strip, for the phases of one object.
+const writeStrip = require('./write-strip.cjs');
 const { PNG } = require(process.env.PNGJS || 'pngjs');
 const fs = require('node:fs'), path = require('node:path');
 const root = path.join(__dirname, '../..');
+const publicDir = path.join(root, 'app/public/sprites');
+const manifest = JSON.parse(fs.readFileSync(path.join(publicDir, 'manifest.json'), 'utf8'));
 const recipe = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const src = PNG.sync.read(fs.readFileSync(recipe.source));
 const [cols, rows] = recipe.grid;
@@ -48,7 +51,8 @@ for (const s of recipe.strips) {
 	for (const p of pixels) use.set(p[2], (use.get(p[2]) || 0) + 1);
 	const keep = [...use].sort((a, b) => b[1] - a[1]).slice(0, s.colors ?? 16).map(p => p[0]);
 	for (const [x, y, c] of pixels) { const q = near(c, keep), at = 4 * (y * png.width + x); png.data.set([...q, 255], at); }
-	const dir = s.dir ?? path.join(root, 'app/public/sprites');
-	fs.writeFileSync(path.join(dir, s.out + '.png'), PNG.sync.write(png));
+	const dir = s.dir ?? publicDir;
+	const name = path.resolve(dir) === publicDir ? manifest[s.out]?.file : null;
+	writeStrip(path.join(dir, name ?? s.out + '.png'), PNG.sync.write(png));
 	console.log(s.out, cw * boxes.length + '×' + ch, keep.length + ' цветов');
 }

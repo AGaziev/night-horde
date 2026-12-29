@@ -772,10 +772,12 @@ test('Гребень занимает полосу у края 400, бронза
 	const sheet = manifest.bi_fx_fall;
 	assert.equal(sheet.load, 'boss:fall');
 	assert.ok(!bossSheets.bi_fx_fall, 'нет запроса при входе');
-	const png = readFileSync(new URL('../public/sprites/' + sheet.file, import.meta.url));
-	assert.ok(png.length <= 120000); assert.equal(png[25],3);
-	const {decodePng} = await import('./test-png.js');
-	const {width,height,px} = decodePng(png);
+	const file = new URL('../public/sprites/' + sheet.file, import.meta.url);
+	assert.ok(readFileSync(file).length <= 120000);
+	const { readSprite } = await import('./test-support/read-sprite.js');
+	const {width,height,px} = readSprite(file);
+	const colors = new Set(new Uint32Array(px.buffer, px.byteOffset, px.length / 4));
+	assert.ok(colors.size <= 256, 'палитра гребня');
 	assert.deepEqual([width,height], [3200,800]);
 	const sectors = new Set();
 	const profiles = Array.from({length:360}, () => []);

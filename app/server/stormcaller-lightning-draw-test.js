@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decodePng } from './test-png.js';
+import { readSprite } from './test-support/read-sprite.js';
 import { registerHooks } from 'node:module';
 import { Room } from './game.js';
 import { gearOf, generator } from '../public/shared/arsenal.js';
@@ -475,7 +475,7 @@ function trunkColors(pic) {
 	const key = pic.img + pic.frame;
 	if (cores.has(key)) return cores.get(key);
 	const { file, cell: [cw, ch], frames } = sheets[pic.img];
-	const { width, height, px } = decodePng(readFileSync(new URL('../public/sprites/' + file, import.meta.url)));
+	const { width, height, px } = readSprite(new URL('../public/sprites/' + file, import.meta.url));
 	assert.deepEqual([width, height], [cw * frames, ch]);
 	const colors = new Set();
 	let totalLight = 0;

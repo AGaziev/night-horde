@@ -559,13 +559,18 @@ function serveStatic(req, res, pathname) {
 	}
 	const file = path.resolve(PUBLIC_DIR, '.' + path.posix.normalize('/' + rel));
 	if (file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) return sendText(res, 403, 'forbidden');
-	fs.stat(file, (err, st) => {
-		if (err || !st.isFile()) return sendText(res, 404, 'not found');
-		const type = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
-		res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'no-cache' });
-		if (req.method === 'HEAD') return res.end();
-		fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
-	});
+	function sendFile(file, legacy = false) {
+		fs.stat(file, (err, st) => {
+			// В уже открытой вкладке мог остаться манифест с прежним именем листа.
+			if (legacy && err?.code === 'ENOENT') return sendFile(file.slice(0, -4) + '.webp');
+			if (err || !st.isFile()) return sendText(res, 404, 'not found');
+			const type = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+			res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'no-cache' });
+			if (req.method === 'HEAD') return res.end();
+			fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+		});
+	}
+	sendFile(file, /^\/sprites\/(?:[\w-]+\/)*[\w-]+\.png$/.test(rel));
 }
 
 function handleSession(req, res, url) {

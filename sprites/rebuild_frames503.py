@@ -15,6 +15,7 @@ Usage: python3 sprites/rebuild_frames503.py <folder with the Codex sources>
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -146,7 +147,8 @@ def main() -> None:
             sheet.save(folder / f"{sheet_id}.png")
             if sheet_id in b.HEROES:
                 b.make_hero_mask(sheet_id, sheet, frames, cell, cell).save(folder / f"{sheet_id}_mask.png")
-    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False))
+    subprocess.run(["node", str(ROOT / "format-manifest.mjs")], check=True)
 
 
 if __name__ == "__main__":

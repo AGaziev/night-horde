@@ -1,5 +1,7 @@
 // Rebuilds the #687 part of the sprite manifest from sprites/evo687/<hero>/art.json.
 // Safe to run from several terminals: one atomic rename, a stable key order.
+import { formatManifest } from '../format-manifest.mjs';
+import { readSprite } from '../../app/server/test-support/read-sprite.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,13 +16,13 @@ for (const hero of heroes) {
 	const own = JSON.parse(fs.readFileSync(art, 'utf8'));
 	for (const [key, def] of Object.entries(own)) {
 		if (!key.startsWith('evo_' + hero + '_')) throw Error(`${hero}: чужой ключ ${key}`);
-		const png = fs.readFileSync(path.join(root, 'app/public/sprites', def.file));
-		const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+		const { width: w, height: h } = readSprite(path.join(root, 'app/public/sprites', def.file));
 		if (w !== def.cell[0] * def.frames || h !== def.cell[1]) throw Error(`${key}: лента ${w}×${h}, а в описании ${def.cell} × ${def.frames}`);
-		sprites[key] = def;
+		// Группа загрузки задаётся в игровом манифесте отдельно от размеров рисунка.
+		sprites[key] = { load: sprites[key]?.load, ...def };
 	}
 }
 const tmp = file + '.' + process.pid;
-fs.writeFileSync(tmp, JSON.stringify(manifest, null, 2) + '\n');
+fs.writeFileSync(tmp, formatManifest(manifest));
 fs.renameSync(tmp, file);
 console.log('манифест собран', heroes.join(' '));

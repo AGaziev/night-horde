@@ -287,7 +287,7 @@ try {
 	const fctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 	const fp = await fctx.newPage();
 	fp.on('pageerror', (e) => record.errors.push('fallback: ' + e.message));
-	await fp.route('**/sprites/*.png', (r) => r.abort());
+	await fp.route('**/sprites/*.{png,webp}', (r) => r.abort());
 	await fp.goto(url + '?unlockall=1');
 	await fp.fill('#menu-name', 'Фолбэк');
 	await fp.click('#menu-create');
@@ -303,7 +303,7 @@ try {
 	await scenesOn(fp, fcode);
 	await fctx.close();
 
-	// 7. Raw asset sheet and per-file numbers, computed in the browser from the shipped PNGs.
+	// 7. Raw asset sheet and per-file numbers, computed in the browser from the shipped sheets.
 	const sctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 });
 	const sp = await sctx.newPage();
 	await sp.goto(url + 'sprites/manifest.json');

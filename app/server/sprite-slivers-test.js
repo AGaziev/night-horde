@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { decodePng } from './test-png.js';
+import { readSprite } from './test-support/read-sprite.js';
 import { test } from 'node:test';
 
 // Issue #503: equal-width slicing of Codex sources moved pieces of a pose into the neighbouring cell (the feet of a
@@ -46,7 +46,7 @@ test('#503: no sliver of a neighbouring frame beside the figure', () => {
 	for (const id of SHEETS) {
 		const m = manifest[id];
 		assert.ok(m, `${id} is in the manifest`);
-		const [cw, ch] = m.cell, png = decodePng(fs.readFileSync(new URL(m.file, SPRITES)));
+		const [cw, ch] = m.cell, png = readSprite(new URL(m.file, SPRITES));
 		for (let k = 0; k < m.frames; k++) {
 			if (DRAWN_APART.has(`${id}:${k}`)) continue;
 			const ps = pieces(png, k, cw, ch), main = Math.max(...ps.map((p) => p.size));
@@ -63,7 +63,7 @@ test('#503: no sliver of a neighbouring frame beside the figure', () => {
 test('#503: hero masks stay inside their sheets', () => {
 	for (const [id, m] of Object.entries(manifest)) {
 		if (!m.mask) continue;
-		const png = (f) => decodePng(fs.readFileSync(new URL(f, SPRITES)));
+		const png = (f) => readSprite(new URL(f, SPRITES));
 		const sheet = png(m.file), mask = png(m.mask);
 		let stray = 0;
 		for (let i = 3; i < mask.px.length; i += 4) if (mask.px[i] && !sheet.px[i]) stray++;
