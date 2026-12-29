@@ -300,10 +300,33 @@ test('Обычный звон и дальний удар берут близки
 			assert.ok(layers.length === 1 || layers.length === 4);
 			for (const c of layers) {
 				assert.ok(c.img.startsWith('path_peal'));
-				const [,,sw,sh,,,w,h] = c.args;
+				const [sx,sy,sw,sh,,,w,h] = c.args;
+				const {cell, frames} = sheets[c.img];
+				assert.ok(sx + sw <= cell[0] * frames && sy + sh <= cell[1]);
 				assert.ok(w * zoom <= sw * 1.25 && h * zoom <= sh * 1.25);
 				assert.ok(Math.abs(w - (layers.length === 4 ? r : 2*r)) < 1e-8);
 			}
+		}
+	}
+});
+
+test('Серпы поворачиваются, затем остаются огоньки на том же фронте для обеих камер', () => {
+	for (const own of [true, false]) {
+		const v = scene(), radius = 300;
+		v.own = own;
+		v.state = [null, [[10, 20, 100, radius, 1]]];
+		let previousTurn;
+		for (const [part, phase] of [[.72, 0], [.8, 0], [.9, 1], [.98, 2]]) {
+			v.calls.length = v.turns.length = 0;
+			v.tm = 1 + part * radius / 465;
+			draw(v);
+			assert.equal(v.calls.length, 1);
+			const [{ img, args, alpha }] = v.calls;
+			assert.equal(args[1], phase * sheets[img].cell[0]);
+			assert.ok(Math.abs(args.at(-1) - 2 * radius * part) < 1e-8);
+			assert.ok(alpha > 0 && alpha <= (own ? 1 : .52));
+			assert.notEqual(v.turns[0], previousTurn);
+			previousTurn = v.turns[0];
 		}
 	}
 });

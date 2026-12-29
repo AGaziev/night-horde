@@ -38,20 +38,23 @@ function rim(ctx, sheet, r, alpha) {
 	ctx.restore();
 }
 
-// В малом листе ступени 96, 192 и 384 занимают левый верхний угол своих ячеек.
-// За ними идут целые гребни, а самый дальний собран из четырёх зеркальных четвертей.
+// Диаметр рисунка в пикселях, лист, колонка и верхний диаметр волны в мире.
+// На дальних размерах используем четверти. Дополнительные размеры удерживают
+// ширину световой полосы при росте радиуса.
 const pealSizes = [
-	[96, 'path_peal', 0], [192, 'path_peal', 4], [384, 'path_peal', 8],
-	[640, 'path_peal_large', 0], [1240, 'path_peal_far', 0], [3072, 'path_peal_outer', 0],
+	[96, 'path_peal', 0], [144, 'path_peal', 2], [192, 'path_peal', 4], [384, 'path_peal', 6],
+	[640, 'path_peal_large', 0],
+	[800, 'path_peal_far', 0, 890], [1100, 'path_peal_far', 1, 1230], [1500, 'path_peal_far', 2, 1700],
+	[2080, 'path_peal_outer', 0, 2360], [3000, 'path_peal_outer', 1, 3400],
 ];
 
-function crest(ctx, sprites, x, y, radius, echo, cooling, alpha, zoom) {
+function crest(ctx, sprites, x, y, radius, echo, elapsed, travel, alpha, zoom) {
 	const d = 2 * radius, pixels = d * zoom;
 	// Первый доступный близкий размер. Пока большой лист в пути,
 	// соседний меньший подходит только в пределах четверти родного размера.
 	let choice, sheet;
 	for (const tier of pealSizes) {
-		const [size, id] = tier;
+		const [size, id, , limit = size] = tier;
 		if (echo && id !== 'path_peal') break;
 		if (pixels > size * 1.25) continue;
 		const candidate = sprites.get(id);
@@ -59,7 +62,7 @@ function crest(ctx, sprites, x, y, radius, echo, cooling, alpha, zoom) {
 			choice = tier;
 			sheet = candidate;
 		}
-		if (size >= pixels && choice) break;
+		if (d <= limit && choice) break;
 	}
 	if (!choice) {
 		ctx.save();
@@ -69,18 +72,27 @@ function crest(ctx, sprites, x, y, radius, echo, cooling, alpha, zoom) {
 		return;
 	}
 	const [size, id, base] = choice;
-	const index = base + (echo ? 2 : 0) + (cooling ? 1 : 0);
+	// С последней четверти гаснет сначала трава, затем серпы и последними огоньки.
+	const dissolve = clamp(4 * elapsed / travel - 3);
+	const phase = dissolve < .45 ? 0 : dissolve < .86 ? 1 : 2;
+	const glow = phase === 0 ? 1 - .32 * dissolve / .45
+		: phase === 1 ? 1 - .6 * (dissolve - .45) / .41 : 1;
+	const sx = (base + Number(echo)) * sheet.cw, sy = phase * sheet.cw;
 	ctx.save();
 	ctx.translate(x, y);
+	const heading = .62 * Math.sin(.033 * x + .077 * y);
+	ctx.rotate(heading + .065 * Math.sin(2.8 * elapsed) + .028 * elapsed);
 	ctx.imageSmoothingEnabled = false;
-	ctx.globalAlpha *= alpha;
-	if (id === 'path_peal_outer') {
+	ctx.globalCompositeOperation = 'lighter';
+	ctx.globalAlpha *= alpha * glow * (.92 + .08 * Math.cos(7 * elapsed));
+	if (id === 'path_peal_far' || id === 'path_peal_outer') {
+		const side = size / 2;
 		for (let quarter = 0; quarter < 4; quarter++) {
-			ctx.drawImage(sheet.img, index * sheet.cw, 0, sheet.cw, sheet.ch, 0, 0, radius, radius);
+			ctx.drawImage(sheet.img, sx, sy, side, side, 0, 0, radius, radius);
 			if (quarter !== 3) ctx.scale(quarter % 2 ? 1 : -1, quarter % 2 ? -1 : 1);
 		}
 	} else {
-		ctx.drawImage(sheet.img, index * sheet.cw, 0, size, size, -radius, -radius, d, d);
+		ctx.drawImage(sheet.img, sx, sy, size, size, -radius, -radius, d, d);
 	}
 	ctx.restore();
 }
@@ -109,7 +121,7 @@ function wave(view, data) {
 		const age = tm - data[7] / 100;
 		if (age >= 0 && age < .08) pealStrike(ctx, sprites, x, y, age, true, light);
 		if (age * 465 > 14 && age < .36) {
-			crest(ctx, sprites, x, y, Math.min(radius, age * 465), true, age > .27, light * clamp((.36 - age) / .06), zoom);
+			crest(ctx, sprites, x, y, Math.min(radius, age * 465), true, age, .36, light * clamp((.36 - age) / .06), zoom);
 		}
 	}
 	const front = pealFront(data, tm);
@@ -117,7 +129,7 @@ function wave(view, data) {
 	const { r, elapsed, travel } = front;
 	if (elapsed < .15) pealStrike(ctx, sprites, x, y, elapsed, echo, light);
 	if (r > 14) {
-		crest(ctx, sprites, x, y, r, echo, elapsed >= travel, light * clamp((travel + .07 - elapsed) / .05), zoom);
+		crest(ctx, sprites, x, y, r, echo, elapsed, travel, light * clamp((travel + .07 - elapsed) / .05), zoom);
 	}
 }
 
