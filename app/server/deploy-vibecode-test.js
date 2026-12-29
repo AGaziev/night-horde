@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { startTestServer } from './test-support/start-server.js';
 import { once } from 'node:events';
 import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -460,9 +461,9 @@ test('the production HTTP handler verifies the archive and live storage with a s
 	const dir = mkdtempSync(join(tmpdir(), 'horde-deploy-status-test-'));
 	const sha = 'a'.repeat(40);
 	const nonce = randomUUID();
-	const child = spawn(process.execPath, ['--input-type=module', '--eval', `
+	const preload = join(dir, 'storage.mjs');
+	writeFileSync(preload, `
 		import fs from 'node:fs';
-		import http from 'node:http';
 		import path from 'node:path';
 
 		// Mount the production archive path in an isolated test directory.
@@ -473,11 +474,6 @@ test('the production HTTP handler verifies the archive and live storage with a s
 				return real(root ? path.join(process.env.TEST_DIR, path.basename(root), file.slice(root.length)) : file, ...args);
 			};
 		}
-		const listen = http.Server.prototype.listen;
-		http.Server.prototype.listen = function () {
-			return listen.call(this, 0, '127.0.0.1', () => process.send(this.address().port));
-		};
-
 		let value = JSON.stringify(process.env.TEST_NONCE);
 		globalThis.fetch = async (url, options) => {
 			const { origin, pathname } = new URL(url);
@@ -496,19 +492,17 @@ test('the production HTTP handler verifies the archive and live storage with a s
 			}
 			throw new Error('Unexpected storage request');
 		};
-		await import(${JSON.stringify(new URL('./server.js', import.meta.url).href)});
-	`], {
-		env: { PATH: process.env.PATH, NODE_ENV: 'production', VIBE_APP_KEY: credentials.VIBE_KEY, HORDE_DEPLOY_SHA: sha,
-			TEST_DIR: dir, TEST_NONCE: nonce },
-		stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
-	});
-	const exited = once(child, 'exit');
+	`);
+	const { child, ready, closed } = startTestServer({
+		PATH: process.env.PATH, NODE_ENV: 'production', VIBE_APP_KEY: credentials.VIBE_KEY, HORDE_DEPLOY_SHA: sha,
+		TEST_DIR: dir, TEST_NONCE: nonce,
+	}, [preload]);
 	t.after(async () => {
 		child.kill();
-		await exited;
+		await closed;
 		rmSync(dir, { recursive: true, force: true });
 	});
-	const [port] = await Promise.race([once(child, 'message'), exited.then(([code]) => { throw new Error(`server exited with ${code}`); })]);
+	const { port } = await ready;
 	const post = signature => fetch(`http://127.0.0.1:${port}/api/deploy-status`, {
 		method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nonce, signature }),
 	});

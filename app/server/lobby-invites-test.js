@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { startTestServer } from './test-support/start-server.js';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -101,7 +101,7 @@ test('сотрудники берутся только из действующе
 async function inviteServer(t) {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'horde-invites-'));
 	const notifications = [], clients = [];
-	let heldAccess = null, output = '';
+	let heldAccess = null;
 	const backend = http.createServer(async (req, res) => {
 		const url = new URL(req.url, 'http://localhost');
 		const reply = (data, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
@@ -121,43 +121,26 @@ async function inviteServer(t) {
 	backend.listen(0, '127.0.0.1'); await once(backend, 'listening');
 	const backendOrigin = `http://127.0.0.1:${backend.address().port}`;
 	const preload = path.join(dir, 'local-platform.mjs');
-	fs.writeFileSync(preload, `import { Server } from 'node:net';
-const listen = Server.prototype.listen;
-Server.prototype.listen = function (...args) {
- if (typeof args[0] === 'number') {
-  args[0] = 0;
-  this.once('listening', () => console.log('TEST_LISTENING:' + this.address().port));
- }
- return listen.apply(this, args);
-};
-const nativeFetch = globalThis.fetch;
+	fs.writeFileSync(preload, `const nativeFetch = globalThis.fetch;
 globalThis.fetch = (input, options) => {
  const url = new URL(input);
  if (url.origin !== ${JSON.stringify(new URL(BASE_URL).origin)}) throw new Error('External requests are forbidden in the invite test');
  return nativeFetch(new URL(url.pathname + url.search, ${JSON.stringify(backendOrigin)}), options);
 };\n`);
-	let port, origin;
-	const child = spawn(process.execPath, ['--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname, '--import', preload, new URL('./server.js', import.meta.url).pathname], {
-		env: { ...process.env, PORT: '3000', HORDE_RUNS_DIR: dir, VIBE_APP_KEY: 'local-test-key', HORDE_VIBE_SERVER_ID: 'test-server', HORDE_APP_ORIGIN: 'https://local-game.invalid' },
-		stdio: ['ignore', 'pipe', 'pipe'],
-	});
-	const exited = once(child, 'exit');
-	child.stdout.on('data', (data) => { output += data; port = Number(output.match(/TEST_LISTENING:(\d+)/)?.[1]); });
-	child.stderr.on('data', (data) => { output += data; });
+	const { child, closed, ready } = startTestServer({
+		...process.env, HORDE_RUNS_DIR: dir, VIBE_APP_KEY: 'local-test-key',
+		HORDE_VIBE_SERVER_ID: 'test-server', HORDE_APP_ORIGIN: 'https://local-game.invalid',
+	}, [preload]);
 	t.after(async () => {
 		heldAccess?.release();
 		for (const client of clients) client.socket.terminate();
-		child.kill(); await exited;
+		child.kill(); await closed;
 		backend.closeAllConnections(); await new Promise((resolve) => backend.close(resolve));
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
-	let healthy = false;
-	for (let i = 0; i < 60; i++) {
-		if (port) { origin = `http://127.0.0.1:${port}`; healthy = await fetch(origin + '/health').then((r) => r.ok, () => false); }
-		if (healthy) break;
-		await setTimeout(50);
-	}
-	assert.ok(healthy, output);
+	const { port } = await ready;
+	const origin = `http://127.0.0.1:${port}`;
+	assert.ok((await fetch(origin + '/health')).ok);
 	async function connect(uid = '101') {
 		const session = await (await fetch(origin + '/api/session', { headers: { 'X-Vibe-User-Id': uid } })).json();
 		const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?sid=${session.sid}&v=${PROTO}`), frames = [];
@@ -217,13 +200,21 @@ test('HTTP Horde rejects seven selections before notifications or scheduled star
 });
 
 test('HTTP PvE invites retain seven free slots and seven deliveries for the eight-player room', { timeout: 15_000 }, async (t) => {
-	const api = await inviteServer(t), host = await api.connect();
+	let stage = 'запуск сервера';
+	t.after(() => { if (stage) t.diagnostic('Последний этап: ' + stage); });
+	const api = await inviteServer(t);
+	stage = 'подключение хоста';
+	const host = await api.connect();
+	stage = 'создание лобби';
 	const lobby = await api.create(host, 'pve');
+	stage = 'получение списка';
 	assert.equal((await (await api.request(host, lobby.code)).json()).slots, 7);
+	stage = 'отправка семи приглашений';
 	const sent = await api.request(host, lobby.code, ['102', '103', '104', '105', '106', '107', '108']);
 	assert.equal(sent.status, 200); const result = await sent.json();
 	assert.equal(result.active, true); assert.equal(result.sent, 7); assert.equal(result.failed, 0); assert.equal(result.unknown, 0);
 	assert.equal(api.notifications.length, 7);
+	stage = null;
 });
 
 test('HTTP invites recheck Horde free places after access lookup while new members join', { timeout: 15_000 }, async (t) => {

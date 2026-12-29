@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
+import { startTestServer } from './test-support/start-server.js';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,25 +9,6 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { PROTO } from './snapshot-codec.js';
-
-const runtime = new URL('../../pm/test-runtime.mjs', import.meta.url).pathname;
-
-async function waitForServer(child) {
-	const { promise, resolve, reject } = Promise.withResolvers();
-	const onExit = (code, signal) => reject(new Error(`Invite server exited before ready: ${signal ?? 'code ' + code}`));
-	const timer = setTimeout(() => reject(new Error('Invite server startup timed out')), 5000);
-	child.once('exit', onExit);
-	child.once('error', reject);
-	child.once('message', resolve);
-	try {
-		return await promise;
-	} finally {
-		clearTimeout(timer);
-		child.off('exit', onExit);
-		child.off('error', reject);
-		child.off('message', resolve);
-	}
-}
 
 test('HTTP: состав, владелец, частичная доставка и безопасный повтор, ссылка, отмена и рестарт', async (t) => {
 	let retry = false, unknown = true, gateAccess = false, releaseAccess, gateNotification = false, releaseNotification;
@@ -50,14 +31,14 @@ test('HTTP: состав, владелец, частичная доставка 
 	});
 	fixture.listen(0, '127.0.0.1'); await once(fixture, 'listening');
 	const dir = mkdtempSync(join(tmpdir(), 'horde-invites-'));
-	const child = spawn(process.execPath, ['--import', runtime, '--import', new URL('../../pm/lobby-platform-fixture.mjs', import.meta.url).pathname, new URL('./server.js', import.meta.url).pathname], {
-		env: { ...process.env, PORT: '0', HORDE_RUNS_DIR: dir, VIBE_APP_KEY: 'local-fixture-key', HORDE_VIBE_SERVER_ID: 'fixture', HORDE_APP_ORIGIN: 'https://game.example', HORDE_TEST_PLATFORM_URL: `http://127.0.0.1:${fixture.address().port}` }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-	});
-	const closed = new Promise((resolve) => child.once('close', resolve));
+	const { child, ready: listening, closed } = startTestServer({
+		...process.env, HORDE_RUNS_DIR: dir, VIBE_APP_KEY: 'local-fixture-key', HORDE_VIBE_SERVER_ID: 'fixture',
+		HORDE_APP_ORIGIN: 'https://game.example', HORDE_TEST_PLATFORM_URL: `http://127.0.0.1:${fixture.address().port}`,
+	}, [new URL('../../pm/lobby-platform-fixture.mjs', import.meta.url)]);
 	let ws, guest, racingHost, staleHost, collisionHost;
 	t.after(async () => { ws?.terminate(); guest?.terminate(); racingHost?.terminate(); staleHost?.terminate(); collisionHost?.terminate(); child.kill(); await closed; await new Promise((r) => fixture.close(r)); rmSync(dir, { recursive: true, force: true }); });
 
-	const ready = await waitForServer(child);
+	const ready = await listening;
 	assert.equal(ready?.t, 'test-server-ready');
 	assert.ok(Number.isInteger(ready.port) && ready.port > 0 && ready.port <= 65535);
 	assert.notEqual(ready.port, fixture.address().port);

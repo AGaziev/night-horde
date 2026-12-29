@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:net';
-import { spawn } from 'node:child_process';
+import { startTestServer } from './test-support/start-server.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,19 +7,10 @@ import { once } from 'node:events';
 import { PROTO } from './snapshot-codec.js';
 
 const runs = await mkdtemp(join(tmpdir(), 'nh-voice-test-'));
-const probe = createServer().listen(0);
-await once(probe, 'listening');
-const { port } = probe.address();
-probe.close();
-await once(probe, 'close');
-const server = spawn(process.execPath, ['server/server.js'], {
-	env: { PORT: String(port), HORDE_RUNS_DIR: runs, HORDE_VOICE_DIR: 'off' },
-});
+const { child: server, ready, closed } = startTestServer({ HORDE_RUNS_DIR: runs, HORDE_VOICE_DIR: 'off' });
 let ws;
 try {
-	for await (const chunk of server.stdout.iterator({ destroyOnReturn: false })) {
-		if (chunk.toString().includes('http://localhost:')) break;
-	}
+	const { port } = await ready;
 	const base = 'http://127.0.0.1:' + port;
 	const { sid } = await (await fetch(base + '/api/session')).json();
 	ws = new WebSocket('ws://127.0.0.1:' + port + '/ws?sid=' + sid + '&v=' + PROTO);
@@ -51,7 +41,7 @@ try {
 	}
 } finally {
 	ws?.close();
-	server.kill();
+	server.kill(); await closed;
 	await rm(runs, { recursive: true, force: true });
 }
 console.log('Voice subscription scoped to connection, no public voice URLs, text fallback OK');

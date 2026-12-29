@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { startTestServer } from './test-support/start-server.js';
 import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import WebSocket from 'ws';
@@ -21,8 +21,7 @@ test('гость, отключившийся до выдачи Круга, по�
 		fac: Object.fromEntries(SHOP_ITEMS.map(it => [it.id, it.id === 's_owl' ? 15 : 31])),
 		wear: { sign: 's_owl' }, pick: { s_owl: 'copper' },
 	};
-	fs.writeFileSync(preload, `import { Server } from 'node:http';
-import fs from 'node:fs';
+	fs.writeFileSync(preload, `import fs from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { ProgressStore } from ${JSON.stringify(new URL('./storage.js', import.meta.url).href)};
 const data = new Map([['players/427.json', JSON.stringify(${JSON.stringify(wallet)})]]);
@@ -38,30 +37,13 @@ Object.defineProperty(ProgressStore.prototype, 'backend', {
   },
   put: async (k, v) => data.set(k, v),
  } }); }
-});
-const listen = Server.prototype.listen;
-Server.prototype.listen = function (...args) {
- if (typeof args[0] === 'number') {
-  args[0] = 0;
-  this.once('listening', () => console.log('TEST_LISTENING:' + this.address().port));
- }
- return listen.apply(this, args);
-};`);
-	let output = '', port, url;
-	const server = spawn(process.execPath, ['--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname, '--import', preload, new URL('./server.js', import.meta.url).pathname], {
-		env: { ...process.env, PORT: '3000', HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'],
-	});
-	const exit = once(server, 'exit');
+});`);
+	const { child: server, closed, ready } = startTestServer({ ...process.env, HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, [preload]);
 	const sockets = [];
-	server.stdout.on('data', (data) => { output += data; port = Number(output.match(/TEST_LISTENING:(\d+)/)?.[1]); });
-	server.stderr.on('data', (data) => { output += data; });
-	t.after(async () => { for (const ws of sockets) ws.terminate(); server.kill(); await exit; fs.rmSync(dir, { recursive: true, force: true }); });
-	let ready = false;
-	for (let i = 0; i < 100 && !ready; i++) {
-		if (port) { url = `http://127.0.0.1:${port}`; ready = await fetch(url + '/health', { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false); }
-		if (!ready) await wait(50);
-	}
-	assert.ok(ready, output);
+	t.after(async () => { for (const ws of sockets) ws.terminate(); server.kill(); await closed; fs.rmSync(dir, { recursive: true, force: true }); });
+	const { port } = await ready;
+	const url = `http://127.0.0.1:${port}`;
+	assert.ok((await fetch(url + '/health', { signal: AbortSignal.timeout(2000) })).ok);
 	async function connection(sid, version = PROTO) {
 		const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?sid=${sid}&v=${version}`), messages = [];
 		sockets.push(ws);
