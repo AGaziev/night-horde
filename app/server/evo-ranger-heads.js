@@ -1,7 +1,7 @@
 // #687 «Головы долой» and «Чья голова?». A dash throws five knives over the pursuit, they
 // come home through its backs with the heads. Bodies without a head run in circles.
 import { distance, position, round } from './smithy-native.js';
-import { count, effectSource } from './arsenal-effects.js';
+import { castLamp, lampPower, count, effectSource } from './arsenal-effects.js';
 import { ordinary } from './evo-common.js';
 import { hold, held, heldBy, loose, owe, release } from './evo-puppet.js';
 import { movingCircleImpact } from '../public/shared/combat-geometry.js';
@@ -67,7 +67,7 @@ export function launch(room, h, s) {
 	far = Math.max(60, Math.min(far, limit(start.x, end.x, ux, 440), limit(start.y, end.y, uy, 255)));
 	const mid = { x: start.x + ux * far, y: start.y + uy * far };
 	v.cast = {
-		at: room.time, from: start, mid, nx: -uy, ny: ux, home: false, hit: new Set(), felled: new Set(), heads: 0,
+		lamp:lampPower(h), at: room.time, from: start, mid, nx: -uy, ny: ux, home: false, hit: new Set(), felled: new Set(), heads: 0,
 		knives: Array.from({ length: KNIVES }, (_, i) => {
 			const off = (i - 2) * GAP;
 			return { x: mid.x - uy * off, y: mid.y + ux * off, off, vx: 0, vy: 0, heads: [], shots: 0, home: false };
@@ -281,7 +281,7 @@ export function tick(c, dt) {
 	for (const e of v.bare.keys()) if (e.dead || e.hold?.h !== h) v.bare.delete(e);
 	for (const e of v.worn.keys()) if (e.dead) v.worn.delete(e);
 	const q = v.cast;
-	if (q?.home) comeHome(c, q, dt);
+	if (q?.home) comeHome(castLamp(c,q.lamp), q, dt);
 	else if (q && room.time >= q.at + FLIGHT + .22 && !h.dash) {
 		q.stop ??= position(h);
 		const age = room.time - q.at - FLIGHT, dx = Math.abs(q.mid.x - h.x), dy = Math.abs(q.mid.y - h.y);

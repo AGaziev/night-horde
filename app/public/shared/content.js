@@ -1,9 +1,9 @@
-export { DASH, clipDash, dashBounds } from './mobility.js';
+export { DASH, clipDash, dashBounds, freeRingDashTime } from './mobility.js';
 // Shared game content and tuning. Imported by the server (Node ESM) and the browser.
 import { CONFLUENCES } from './confluences.js';
 
 // The one place for the game version: run logs, summaries and /api/runs read it. Bump on every release.
-export const GAME_VERSION = 'v104.1';
+export const GAME_VERSION = 'v112';
 // #662: this default ships in the versioned app archive. Switch it off for a classic-rules release.
 export const SMITHY_DEFAULT = true;
 export const smithyEnabled = setting => setting === '0' ? false : setting === '1' ? true : SMITHY_DEFAULT;
@@ -52,12 +52,35 @@ export const bossHpScale = (seconds, players, slot = -1) => BOSS_HP.k * enemyHpS
 // (sec and the powers are fit on the human bot, pm/balance-199.md).
 // A fast kill makes the next boss tougher, a slow one softer; the result stays within [floor, cap] × base.
 export const BOSS_POWER = { firstPow: 0.9, sec: [0, 86, 68, 68], groupPow: 0.4, ref: 2475, near: 400, minNear: 10, floor: 0.6, cap: 4 };
-export const bossPowerHp = (slot, soloHp, defHp, prev, players = 1) => {
+// В Кузне первый бой измеряет урон всего отряда. Начиная со второй встречи, родное оружие целится в босса.
+const FORGE_BOSS_SECONDS = [0, 145, 72, 46];
+export const FORGE_BOSS_DAMAGE = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
+// Числовая база здоровья также поддерживается для расчёта без особенностей цели.
+export const bossPowerHp = (slot, soloHp, boss, prev, players = 1, forgeLevels = false, gearGrowth = 1, groupHp = null) => {
 	const P = BOSS_POWER, n = Math.max(1, players);
 	if (slot < 0 || slot >= P.sec.length) return null;
 	if (slot === 0 || !prev) return soloHp * n ** P.firstPow;
+	const defHp = boss.hp ?? boss;
 	const base = soloHp * (n + 1) / 2;
-	const want = prev.dealt / Math.max(P.minNear, prev.near) * P.sec[slot] * n ** P.groupPow * defHp / P.ref;
+	const rate = prev.dealt / Math.max(P.minNear, prev.near);
+	if (forgeLevels) {
+		const weight = Math.sqrt(defHp / P.ref);
+		const referenceHp = base / weight; // одинаковая поправка на тип у оценки и обеих границ
+		// Первый замер сделан без приоритета по боссу. С переходом на фокус каждый герой даёт хотя бы соло-долю.
+		const groupCurve = (groupHp ?? base) / weight;
+		const floorHp = slot === 1
+			? Math.max(soloHp * n * FORGE_BOSS_DAMAGE[n - 1] / weight, 1.1 * groupCurve)
+			: Math.max(P.floor * referenceHp, 0.5 * groupCurve);
+		// После первого боя с фокусом ограничиваем и завышенный прогноз, например после Двуликого.
+		const capHp = slot === 1 ? 12 * referenceHp : Math.min(12 * referenceHp, 2.4 * groupCurve);
+		// Рогач уходит из прицела при рывке. У Двуликого один взмах может снять здоровье с обеих половин.
+		let seconds = FORGE_BOSS_SECONDS[slot];
+		if (boss.bk === 'ram') seconds *= boss.rest / (boss.rest + boss.dashTime);
+		if (boss.splitAt) seconds /= 1 - boss.splitAt + boss.halfHp;
+		const hp = Math.min(capHp, Math.max(floorHp, rate * gearGrowth * seconds * weight));
+		return hp * (1 + 0.08 * Math.max(0, n - 4));
+	}
+	const want = rate * P.sec[slot] * n ** P.groupPow * defHp / P.ref;
 	return Math.min(P.cap * base, Math.max(P.floor * base, want));
 };
 
@@ -82,8 +105,8 @@ export const HERO_VERBS = {
 	},
 	witch: {
 		name: 'Отзвук', line: 'Кружи — двойник бьёт с фланга', family: ['bolt', 'prism', 'bomb'], items: ['lantern'],
-		desc: 'За Ведьмой идёт двойник — её место 1,5 с назад. Родное оружие он повторяет из своей точки с 20% урона. Рывок оставляет двойника на месте старта на 2,5 с.',
-		delay: 1.5, damage: 0.2, dashHold: 2.5,
+		desc: 'За Ведьмой идёт двойник — её место 1,5 с назад. Родное оружие он повторяет из своей точки с 20% урона. Рывок оставляет двойника на месте старта на 1 с.',
+		delay: 1.5, damage: 0.2, dashHold: 1, sabbathHold: 2.5,
 	},
 	ranger: {
 		name: 'Гон', line: 'Беги — и ловушки лягут на след', family: ['knives', 'sickle', 'traps'],
@@ -92,8 +115,8 @@ export const HERO_VERBS = {
 	},
 	spearmaiden: {
 		name: 'Таранный рывок', line: 'Врывайся в строй — рывок бьёт копьём', family: ['spear', 'prism', 'whip'],
-		desc: 'Рывок — удар копьём по линии 260: урон растёт за каждого пронзённого, враги отлетают в стороны. Каждый пронзённый снимает 0,7 с с перезарядки рывка (не меньше 4 с), родной удар по 3+ врагам — ещё 1,5 с.',
-		reach: 260, width: 26, dmg: 44, perLevel: 1.5, ram: 0.4, maxRam: 6, kb: 50, refund: 0.7, floor: 4, pierceRefund: 1.5, pierceHits: 3,
+		desc: 'Рывок — удар копьём по линии 260: урон растёт за каждого пронзённого, враги отлетают в стороны. Каждый пронзённый снимает 0,14 с с перезарядки рывка (не меньше 1,2 с), родной удар по 3+ врагам — ещё 0,3 с.',
+		reach: 260, width: 26, dmg: 22, perLevel: 0.75, ram: 0.4, maxRam: 6, kb: 50, refund: 0.14, floor: 1.2, pierceRefund: 0.3, pierceHits: 3,
 	},
 	stormcaller: {
 		name: 'Сеть', line: 'Развесь заряды — замкни сеть рывком', family: ['lightning', 'bolt', 'flask'],
@@ -113,7 +136,7 @@ export const HERO_VERBS = {
 	alchemist: {
 		name: 'Полевая лаборатория', line: 'Готовь поле — лужи принимают стихию', family: ['flask', 'frost', 'trail'],
 		desc: 'Родные лужи живут на 80% дольше, замедляют врагов на 35% и окрашиваются стихией попавшего в них удара любого союзника: огонь поджигает, холод замедляет до 55%, молния проводит разряд. Рывок разливает склянку вдоль пути. Следы оружия и облака Кадила лабораторией не становятся, но облака Кадила замедляют врагов на 35%. Не больше 8 луж.',
-		life: 1.8, cap: 8, slow: 0.35, coldSlow: 0.55, dashStep: 60, dashLife: 1.8, dashR: 42,
+		life: 1.8, cap: 8, slow: 0.35, coldSlow: 0.55, dashStep: 60, dashLife: 1, dashR: 42,
 	},
 };
 
@@ -814,7 +837,6 @@ export function passiveDesc(id, v) {
 // target's heat at once × boltMul.
 export const EMBER = { dur: 3, fireMul: 1.5, jumpFrac: 0.8, jumpR: 110, minJump: 2, maxJumps: 40, hotFrac: 0.35, boltMul: 1.5 };
 export const BASE_MAGNET = 60;
-export const GROUND_PARTY_REACH_BONUS = 36;
 export const GROUND_CALL_EVERY = 45;
 export const GEM_PULL_SPEED = 420;
 // #156 «Хвост кометы»: a gem left `after` s outside every magnet cools once (xp × mul, now 1: no discount; a gold one × goldMul) and crawls to
@@ -888,6 +910,10 @@ export const ENEMIES = {
 		near: 480, far: 780, turn: 3, show: 3, showSpeed: 1,
 	},
 };
+
+// Предельная скорость погони в «Обеде» и «Полной ночи» до поправок на местность и замедление.
+export const PURSUIT_SPEED = { ghoul: 78, skel: 90, brute: 56, bat: 132, wisp: 158 };
+export const PVE_SHIELD_CHARGE = { ...ENEMIES.shield, dashSpeed: 460, dashTime: 252 / 460 };
 
 // v19: every charge, blink and the Lord's shock wave warn ≥ WARN_MIN s ahead (a person needs ~1–1.5 s to react and step out).
 export const WARN_MIN = 1.2;
@@ -1419,12 +1445,12 @@ export const DUOS = {
 	firestep: {
 		name: 'Огненный рывок', icon: '⇢', parts: ['whip', 'trail'], tags: ['phys', 'fire'], sprite: 'icon_duo_firedash.png', offerPull: false, ruleSlot: true,
 		signaturePower: 2.6, // no walking trail: the fire comes from the dash; the blade alone still beats the parts (pm/duo-bench.mjs with and without DASH=1)
-		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 6/5/4 с',
+		desc: 'Дуга клинка; рывок прорубает горящий коридор, оставляет огненную борозду и бьёт кольцом на приземлении. Рывок готов через 2,4/2,1/1,8 с, с Кукловодом — через 6/5/4 с',
 		// dashCd replaces DASH.cooldown for the owner; pathW: corridor width; trailEvery: px between fire patches.
 		levels: [
-			{ dmg: 24, cd: 1.0, range: 145, arc: 150, back: 0, dashCd: 6, pathDmg: 60, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3, trailDmg: 8, trailTick: 0.3, burn: 10, landR: 120, landDmg: 40 },
-			{ dmg: 30, cd: 0.95, range: 155, arc: 160, back: 0, dashCd: 5, pathDmg: 80, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3.5, trailDmg: 10, trailTick: 0.3, burn: 14, landR: 120, landDmg: 55 },
-			{ dmg: 37, cd: 0.9, range: 165, arc: 170, back: 130, dashCd: 4, pathDmg: 105, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 4, trailDmg: 12, trailTick: 0.3, burn: 18, landR: 130, landDmg: 70 },
+			{ dmg: 24, cd: 1.0, range: 145, arc: 150, back: 0, dashCd: 2.4, pathDmg: 30, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3, trailDmg: 4, trailTick: 0.3, burn: 5, landR: 120, landDmg: 20 },
+			{ dmg: 30, cd: 0.95, range: 155, arc: 160, back: 0, dashCd: 2.1, pathDmg: 40, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 3.5, trailDmg: 5, trailTick: 0.3, burn: 7, landR: 120, landDmg: 28 },
+			{ dmg: 37, cd: 0.9, range: 165, arc: 170, back: 130, dashCd: 1.8, pathDmg: 53, pathW: 44, trailEvery: 30, trailR: 22, trailLife: 4, trailDmg: 6, trailTick: 0.3, burn: 9, landR: 130, landDmg: 35 },
 		],
 	},
 };
@@ -1665,7 +1691,7 @@ export const HEAL_OFFER_HP = 0.5; // below this hp fraction the 3rd card is alwa
 // Enemy state bits in snapshot `e` (6th field).
 // hot (Issue #150): additive bit — older clients ignore it.
 // aimLeft (Issue #360): a Sniper («Трубач») in its windup faces its volley, to the left; additive like hot.
-export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576, gold: 1 << 22, glass: 1 << 23 };
+export const ST = { burn: 1, chill: 2, frozen: 4, wet: 8, mark: 16, root: 32, elite: 64, shield: 128, windup: 256, resonance: 8192, stormMarked: 16384, guard: 32768, hot: 65536, stun: 131072, statue: 262144, hooked: 524288, aimLeft: 1048576, gold: 1 << 22, glass: 1 << 23, hornCarried: 1 << 24 };
 
 // Elites: from ELITE_START every ELITE_EVERY seconds one regular enemy becomes an elite.
 export const ELITE_START = 240;

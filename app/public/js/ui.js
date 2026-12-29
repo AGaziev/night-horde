@@ -1,3 +1,4 @@
+import { SHORT_ROUTES, SLOT_HUNTS, SLOT_NOTICE } from '/shared/event-slots.js';
 import { styles } from '/shared/arsenal.js';
 import { dailyLabel } from '/shared/daily.js';
 import { LIVING_STATS } from '/shared/living-stats.js';
@@ -105,6 +106,7 @@ export function lobbyConditions(lobby) {
 	const daily = lobby.dailySelected === true;
 	const parts = [RULESET_NAMES.pve, modeLabel(modeOf(lobby.mode).id), mapOf(daily ? DEFAULT_MAP : lobby.map).name];
 	if (daily) parts.push(`Испытание дня${lobby.daily?.name ? `: ${lobby.daily.name}` : ''}`);
+	if (lobby.weaponPaths) parts.push('Пути оружия');
 	const line = withAccess(parts.join(' · '), lobby);
 	// #134: only a forbidden late entry is named; the Horde never takes latecomers, so its line stays as it is.
 	return lobby.lateJoin === false ? `${line} · ${LATE_JOIN_OFF}` : line;
@@ -294,7 +296,9 @@ export class UI {
 			return;
 		}
 		const box = $('toasts');
-		const n = el('div', 'toast' + (kind === 'info' || revival || down || kind?.fallen != null ? ' info' : ''), msg);
+		const info = kind === 'info' || kind === 'hint' || revival || down || kind?.fallen != null;
+		const n = el('div', 'toast' + (info ? ' info' : ''), msg);
+		if (kind === 'hint') n.classList.add('tutorial');
 		if (kind?.fallen != null) n.fallen = kind.fallen; // #731: who lies, for the news of the fall
 		if (revival) revival.toast = n;
 		if (down) {
@@ -302,8 +306,14 @@ export class UI {
 			down.toast = n;
 		}
 		box.appendChild(n);
-		while (box.children.length > 4) box.firstChild.remove();
-		setTimeout(() => n.remove(), 3300);
+		if (this.smithy?.evolution?.flight) {
+			const visible = Array.from(box.children).filter(node => !node.classList.contains('tutorial'));
+			for (const old of visible.slice(0, -4)) old.remove();
+		} else {
+			while (box.children.length > 4) box.firstChild.remove();
+		}
+		if (kind === 'hint') n.addEventListener('animationend', () => n.remove(), { once: true });
+		else setTimeout(() => n.remove(), 3300);
 		// #287: a long toast may need another band on a portrait phone.
 		this.toastsDirty = true; this.placeToasts();
 		return n;
@@ -895,6 +905,9 @@ export class UI {
 		$('lobby-open-hint').textContent = lobby.open !== false
 			? 'Войти может любой: по коду, из списка комнат и по ссылке.'
 			: 'Новые игроки не войдут ни в лобби, ни в забег. Пройдут только сотрудники, которых вы пригласили к этому старту.';
+		$('lobby-paths-box').hidden = !lobby.forgeLevels;
+		$('lobby-paths').checked = !!lobby.weaponPaths;
+		$('lobby-paths').disabled = !isHost || lobby.startsAt != null;
 		const late = $('lobby-late');
 		$('lobby-late-box').hidden = horde;
 		late.checked = lobby.lateJoin !== false;
@@ -1861,8 +1874,9 @@ export class UI {
 		this.set('hud-down-text', 'text', '');
 	}
 
-	updateDownText(reviving) {
-		const text = reviving ? 'Вас поднимают…' : 'Вы повержены — ждите, пока союзник поднимет вас';
+	updateDownText(reviving, spiritSeconds = 0) {
+		this.set('hud-spirit-time', 'text', spiritSeconds ? spiritSeconds + ' с' : '');
+		const text = spiritSeconds ? 'Беги к своим!' : reviving ? 'Вас поднимают…' : 'Вы повержены — ждите, пока союзник поднимет вас';
 		const down = this.hordeDown;
 		// Expose the status for a frame before inserting the cause. Only the instruction changes on a lift.
 		if (!down?.line) {
@@ -1910,15 +1924,28 @@ export class UI {
 			if (pk) this.set('hud-peak', 'text', `${pk.def.name}${xpm && xpm !== 1 ? ` · опыт\u00a0×${String(xpm).replace('.', ',')}\u00a0·` : ' ·'}\u00a0${Math.ceil(pk.left)}\u00a0с`);
 		}
 		const ev = game.event();
-		this.set('hud-event', 'hidden', !ev);
-		const evText = ev ? `${eventLabel(ev)} · ${Math.ceil(ev.left)} с` : '', evWhy = ev ? eventWhy(ev) : '';
+		const route = game.ruleset === 'pve' && snap?.route, hunt = snap?.slotHunt;
+		const labels = [];
+		if (ev) labels.push(`${snap?.slotSmall ? SLOT_NOTICE[ev.def.id] : eventLabel(ev)} · ${Math.ceil(ev.left)} с`);
+		if (route) {
+			const def = SHORT_ROUTES[route.id];
+			labels.push(`${def.name} · ${route.done}/${def.count} · ${game.smithy?.paths ? def.pathReward : def.reward} · ${Math.max(0,Math.ceil(route.end-snap.tm))} с`);
+		}
+		if (hunt) labels.push(`${SLOT_HUNTS.find(h => h.id === hunt.id).name} · сундук · ${Math.max(0,Math.ceil(hunt.end-snap.tm))} с`);
+		this.set('hud-event', 'hidden', !labels.length);
+		const emblem = route?.id || hunt?.id;
+		const journey = emblem ? ' hud-journey journey-' + emblem : '';
+		const backup = emblem && !sprites.get('event_journey') ? ' journey-backup' : '';
+		this.set('hud-event', 'class', 'hud-peak hud-event' + journey + backup);
+		this.set('hud-event', 'title', route ? SHORT_ROUTES[route.id].action : hunt ? 'Победите и заберите сундук' : '');
+		const evText = labels.join('  /  '), evWhy = ev ? eventWhy(ev) : '';
 		// Refit an open offer on the first frame after the fog changes the height of the HUD.
 		if (this.fogVisible !== !!evWhy) {
 			this.fogVisible = !!evWhy;
 			this.offerAt = -Infinity;
 			this.bannerDirty = true;
 		}
-		if (ev && this.cache['hud-event:parts'] !== evText + '|' + evWhy) {
+		if (labels.length && this.cache['hud-event:parts'] !== evText + '|' + evWhy) {
 			this.cache['hud-event:parts'] = evText + '|' + evWhy;
 			const pill = $('hud-event');
 			pill.textContent = '';
@@ -1972,7 +1999,8 @@ export class UI {
 			this.set('hud-hp-fill', 'width', `${Math.min(100, (hp / maxHp) * 100).toFixed(1)}%`);
 			this.set('hud-hp-text', 'text', `${Math.ceil(hp)} / ${maxHp}`);
 			this.set('hud-down', 'hidden', row[P.st] !== 1);
-			this.updateDownText(game.beingRevived);
+			const spirit = row[P.st] === 1 && snap.bossItems?.[game.me]?.spirit;
+			this.updateDownText(game.beingRevived, spirit ? Math.min(12, Math.max(1, Math.ceil(spirit.start + 12 - snap.tm))) : 0);
 			this.set('hud-spectate', 'hidden', !watch);
 			this.set('spectate-name', 'text', !watch ? '' : game.spectate === null ? 'Смотреть за союзником' : 'Смотрим: ' + game.meta(game.spectate).name);
 			this.set('spectate-self', 'hidden', !watch || game.spectate === null);
@@ -2117,7 +2145,7 @@ export class UI {
 		// #42: the duel phase goes with his name (the line above stays short on a phone).
 		// #290: the phase is a part of its own: a narrow bar shortens the name, never the phase.
 		if (boss && boss[2] !== undefined) {
-			const phase = duel && fin.duel ? `\u00a0· фаза ${fin.duel}` : '';
+			const phase = boss[3] ? ' · Скоро его заберёт Владыка' : duel && fin.duel ? `\u00a0· фаза ${fin.duel}` : '';
 			this.set('hud-boss-title', 'text', ENEMIES[ENEMY_TYPES[boss[2]]]?.name || 'Босс');
 			this.set('hud-boss-phase', 'text', phase);
 			this.set('hud-boss-phase', 'hidden', !phase);

@@ -1,7 +1,7 @@
 // #687 «Раскрутка», #750 «Два молота». A turn on the run swings the hammer around the smith, a straight
 // course throws it into the thickest heap. The second hammer runs opposite and follows into the next heap.
 import { angle, distance, point, position, round } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { POSE, fling, free, heap, splash, wrap } from './evo-smith-folk.js';
 import { GRAZED, struck } from './evo-smith-anvil.js';
 
@@ -40,7 +40,7 @@ function turned(v) {
 
 export const reach = (q, now) => {
 	const t = now - q.at, grown = RIPE + (FULL - RIPE) * Math.min(1, Math.max(0, t - SNAP) / GROW);
-	return q.r0 + (grown - q.r0) * Math.min(1, t / SNAP);
+	return q.r0 + (grown * (q.wider ? 1.4 : 1) - q.r0) * Math.min(1, t / SNAP);
 };
 export const heading = (q, now) => q.swing && now > q.swing.at
 	? q.swing.a + q.swing.w * (now - q.swing.at) : q.a0 + q.side * W * (now - q.at);
@@ -59,7 +59,7 @@ function start(c, sum) {
 	// The chain tightens from wherever the hammer is now.
 	const i = s.evo?.findIndex(q => q.main && !(q.flags & 2)) ?? -1;
 	const head = i >= 0 ? s.evo.splice(i, 1)[0].head : w ? w.head : point(h, s.smithRun.a - side * .6, 26);
-	s.smithWhirl = { at: now, a0: angle(h, head), side, r0: Math.min(SIGHT + 90, distance(h, head)), old: position(h), head: position(head),
+	s.smithWhirl = { wider: !!h.smithy?.paths?.whirl, at: now, a0: angle(h, head), side, r0: Math.min(SIGHT + 90, distance(h, head)), old: position(h), head: position(head),
 		hit: new Map(), bend: now, met: now, src: null, hot: h.weapons.get('orbit')?.anvilT > now };
 	count(h, 'whirl');
 }
@@ -113,7 +113,7 @@ function fly(c, q, m = q) {
 	const from = position(m.head);
 	const a = goal ? angle(h, goal) : heading(m, now);
 	const len = goal ? Math.max(Math.min(distance(h, goal), SIGHT) + 90, 210) : reach(q, now) + 20;
-	const to = point(h, a, len);
+	const to = point(h, a, h.smithy?.paths?.whirl >= 2 ? Math.min(600, 2 * len) : len);
 	m.out = { at: now, from, to, time: Math.max(.14, distance(from, to) / SPEED), a: angle(from, to), hit: new Set(), goal };
 	q.src = null;
 	if (!goal) return;
@@ -150,6 +150,7 @@ function glide(c, q, m, api) {
 		}
 		if (k < 1) return false;
 		m.landed = true;
+		if (m === q && h.smithy?.paths?.whirl === 3) api.fire(c, m.head, 'path');
 		if (b.special) {
 			const r = 60 * c.area, src = splash(c, 'special');
 			room.fx.push(['forgefx', h.pid, 3, round(m.head.x), round(m.head.y), round(r)]);
@@ -174,7 +175,10 @@ export function step(c, len, api) {
 		if (sum) { start(c, sum); q = s.smithWhirl; }
 	}
 	if (!q) return;
+	q.lamp ??= c.lamp;
+	c = q.cast ?? castLamp(c, q.lamp);
 	q.power ??= c.power * (q.hot ? 1.6 : 1);
+	if (h.smithy?.paths) c = q.cast ??= { ...c, power: q.power };
 	q.src ??= api.sourceFor(c);
 	if (!q.out) {
 		// One corner of the keys is one turn, though the path rounds it over a few steps.
@@ -192,6 +196,7 @@ export function step(c, len, api) {
 		sweep(c, q);
 		if (q.swing?.until <= now) {
 			fly(c, q);
+			if (h.smithy?.paths?.hammerYoke) api.whirlSides(c, q.out.to);
 			if (b.smithTwin) follow(c, q);
 		}
 		return;
@@ -214,7 +219,7 @@ export function step(c, len, api) {
 // The hammers and their chains cover the whole angle passed since the last tick.
 function sweep(c, q, m = q) {
 	const { h, room, b } = c, now = room.time, far = reach(q, now), a = heading(m, now);
-	const r = Math.min(FULL, far); // a chain still being pulled in hits no wider than a full circle
+	const r = Math.min(FULL * (q.wider ? 1.4 : 1), far); // a chain still being pulled in hits no wider than a full circle
 	const last = m.angle ?? q.a0;
 	const passed = Math.abs(a - last) + .02;
 	m.angle = a;
@@ -242,7 +247,7 @@ const swung = w => [round(w.at * 1000), round(w.a * 1000), round(w.w * 1000)];
 export function row(s, area) {
 	const q = s.smithWhirl;
 	if (!q) return 0;
-	const out = [round(q.at * 100), round(q.a0 * 1000), q.side, round(q.r0), Number(!!q.hot) | (s.gear.teeth ? 2 : 0) | (s.gear.smithTwin ? 4 : 0), round(area * 100)];
+	const out = [round(q.at * 100), round(q.a0 * 1000), q.side, round(q.r0), Number(!!q.hot) | (s.gear.teeth ? 2 : 0) | (s.gear.smithTwin ? 4 : 0) | (q.wider ? 8 : 0), round(area * 100)];
 	if (q.swing) out.push(...swung(q.swing));
 	if (q.out) out.push(...thrown(q.out));
 	if (q.twin) out.push(...swung(q.twin.swing));

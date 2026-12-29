@@ -17,9 +17,9 @@ export function fire(c, src, api) {
 }
 
 // Called with the dash accepted, she still stands at its start.
-export function dash(room, h) {
+export function dash(room, h, cast) {
 	const s = h.arsenalState;
-	if (s && live(room, h)) s.stormDashed = true;
+	if (s && live(room, h)) s.stormDashed = cast ?? true;
 }
 
 export function step(c, dt, old, api) {
@@ -35,10 +35,10 @@ export function step(c, dt, old, api) {
 	run.y += (Math.max(-1, Math.min(1, (h.y - old.y) / dt / speed)) - run.y) * u;
 	cloud.hang(c);
 	hold.step(c, api);
-	if (s.stormDashed) cloud.launch(c);
+	if (s.stormDashed) cloud.launch(s.stormDashed === true ? c : s.stormDashed);
 	s.stormDashed = false;
-	cloud.step(c, dt);
-	arrow.step(c, old, run);
+	cloud.step(c, dt, api);
+	arrow.step(c, old, run, api);
 }
 
 export function extraRow(h, room) {
@@ -46,5 +46,8 @@ export function extraRow(h, room) {
 	if (!s || !live(room, h)) return null;
 	const k = s.stormcallerPet, q = hold.held(s), v = s.stormcallerArrow;
 	if (!(k || q || v?.list.length)) return null;
-	return [k ? cloud.row(k) : 0, q ? hold.row(q) : 0, v?.list.length ? arrow.row(v) : 0];
+	const parts = [k ? cloud.row(k) : 0, q ? hold.row(q) : 0, v?.list.length ? arrow.row(v) : 0];
+	const paths = h.smithy?.paths;
+	if (paths?.forkedStorm || paths?.stormcallerArrow >= 2) parts.push([paths.forkedStorm ?? 0, +(paths.stormcallerArrow >= 2)]);
+	return parts;
 }

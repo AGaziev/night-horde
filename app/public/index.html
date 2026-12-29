@@ -113,6 +113,7 @@
 						<h2>Карта</h2>
 						<div id="lobby-map" class="mode-pick" role="radiogroup" aria-label="Карта забега"></div>
 						<p id="lobby-map-hint" class="muted small mode-hint"></p>
+						<label class="daily-toggle" id="lobby-paths-box" hidden><input id="lobby-paths" type="checkbox"> Пути оружия · пробный режим</label>
 						<div class="daily-pick">
 							<label class="daily-toggle"><input id="lobby-daily" type="checkbox" aria-describedby="lobby-daily-description lobby-daily-hint"> Испытание дня</label>
 							<p id="lobby-daily-title" class="daily-title"></p>
@@ -355,6 +356,10 @@
 
 	<!-- HUD -->
 	<div id="hud" hidden>
+		<aside id="evolution-panel" aria-label="Эволюция" hidden>
+			<header><b>Эволюция</b><span id="evolution-clock" role="timer"></span></header>
+			<div id="evolution-films"></div>
+		</aside>
 		<div class="hud-xp">
 			<div id="hud-xp-fill"></div>
 			<span id="smithy-gain" hidden></span>
@@ -394,6 +399,7 @@
 			</div>
 			<div class="hud-center">
 				<div id="hud-time" class="hud-time">00:00</div>
+				<div id="evolution-next" class="hud-mode" hidden></div>
 				<div id="hud-mode" class="hud-mode"></div>
 				<div id="hud-horde-boss" class="hud-mode hud-horde-boss" hidden></div>
 				<div id="hud-peak" class="hud-peak" hidden></div>
@@ -402,7 +408,7 @@
 				<div class="hud-kills">☠ <span id="hud-kills">0</span></div>
 			</div>
 			<div class="hud-right">
-				<button id="hud-dash" class="hud-dash" type="button" title="180 ед. за 0,15 с. Перезарядка 12 с. Во время рывка можно получить урон.">Рывок · пробел</button>
+				<button id="hud-dash" class="hud-dash" type="button" title="180 ед. за 0,15 с. Перезарядка 2,8 с. Во время рывка можно получить урон.">Рывок · пробел</button>
 				<button id="hud-item" class="hud-dash hud-item" type="button" hidden>Предмет · F</button>
 				<button id="hud-pause" class="hud-pause" type="button" aria-label="Пауза" title="Пауза (Esc)" hidden>⏸</button>
 				<div id="hud-marks" class="hud-marks" role="group" aria-label="Быстрые команды команде" hidden></div>
@@ -444,7 +450,11 @@
 		</div>
 		<div id="offer-live" class="offer-live" role="status" aria-live="polite"></div>
 			<div id="smithy-dock"></div>
+		<section id="boss-picker" aria-label="Предмет за босса" hidden>
+			<header>Добыча босса <time></time></header><div></div>
+		</section>
 		<div id="hud-down" class="hud-down" hidden>
+			<time id="hud-spirit-time"></time>
 			<span id="hud-down-text" role="status" aria-live="polite" aria-atomic="false">Вы повержены — ждите, пока союзник поднимет вас</span>
 			<!-- #225: an open level-up waits while the hero is down; the panel and its buttons stay free. -->
 			<span id="hud-down-offer" class="hud-down-offer" hidden>Выбор улучшения ждёт подъёма</span>

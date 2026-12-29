@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #687, #760: run, dash and turn of the spearmaiden through a real room and real position packets.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +18,8 @@ function fight(cards, { ally = false, levels = true, time = 100, throws = false 
 	if (ally) room.addPlayer(2, 'B', 'knight');
 	assert(room.start());
 	room.spawn = () => {};
-	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	disableEvents(room);
+	room.nextEliteT = room.nextInvasionT = Infinity;
 	room.peaks = [];
 	room.bossAt = [];
 	room.enemies.length = 0;
@@ -462,7 +464,7 @@ test('#760 Every set of up to four special cards survives a 20 second brawl', ()
 	}
 });
 
-test('#760 Ограда исчезает до следующего штатного рывка даже в пустом поле', () => {
+test('#760 Запас Частокола восстанавливается за 4,5 с, промежуточный рывок сохраняет Ограду', () => {
 	const { h, room, go, stop, stakes, did } = fight([FENCE, HEDGE]);
 	let request = 0;
 	const press = () => room.handle(1, { t: 'dash', x: 1, y: 0, run: room.runLog.id,
@@ -470,15 +472,19 @@ test('#760 Ограда исчезает до следующего штатно�
 	const start = room.time;
 	press();
 	assert(h.dash);
-	assert.equal(h.dashReadyAt, start + 12);
+	assert.equal(h.dashReadyAt, start + 2.8);
 	go(0, 1, 3.5);
 	assert(stakes().length > 10);
+	const fence = h.arsenalState.spearFence;
+	assert.equal(h.dashMoveReadyAt, fence.born + 4.5);
+	press();
+	assert(h.dash);
+	stop(.3);
+	assert.equal(h.arsenalState.spearFence, fence);
+	assert.equal(h.dashMoveReadyAt, fence.born + 4.5);
+	assert.equal(did(FENCE), 1);
 	stop(4.5);
 	assert.equal(stakes().length, 0);
-	press();
-	assert(!h.dash);
-	assert.equal(did(FENCE), 1);
-	stop(4.1);
 	press();
 	assert(h.dash);
 	stop(.4);

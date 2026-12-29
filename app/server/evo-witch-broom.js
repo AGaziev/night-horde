@@ -3,8 +3,9 @@
 // back: an enemy steals the broom and bowls it through his own pack.
 import { ENEMIES } from '../public/shared/content.js';
 import { segmentDistance2 } from '../public/shared/mobility.js';
+import { inTechniqueDash } from './mobility.js';
 import { angle, distance, point, round } from './smithy-native.js';
-import { count, effectSource } from './arsenal-effects.js';
+import { castLamp, count, effectSource } from './arsenal-effects.js';
 import { clearOfHeroes, heldBy, hold, mount, pass } from './evo-puppet.js';
 import { light, thickest, tumble, winged } from './evo-witch-tumble.js';
 
@@ -87,8 +88,8 @@ export function broom(c, dt, old, api) {
 		return;
 	}
 	if (q.st === 1) lie(c, q, old, api);
-	else if (q.st === 2) ride(c, q, old, api);
-	else steal(c, q, dt, api);
+	else if (q.st === 2) ride(castLamp(c,q.lamp), q, old, api);
+	else steal(castLamp(c,q.lamp), q, dt, api);
 }
 
 function lie(c, q, old, api) {
@@ -97,13 +98,13 @@ function lie(c, q, old, api) {
 		const v = { speed: BROOM.speed, glide: true, turn: BROOM.turn };
 		mount(room, h, BROOM.ride, v);
 		h.vaultUntil = now + BROOM.ride + .25;
-		s.witchBroom = { st: 2, from: now, until: now + BROOM.ride, trail: [{ x: h.x, y: h.y }], hit: new Set(), whip: 0 };
+		s.witchBroom = { st: 2, lamp: c.lamp, from: now, until: now + BROOM.ride, trail: [{ x: h.x, y: h.y }], hit: new Set(), whip: 0 };
 		room.fx.push(['forgefx', h.pid, 10, round(q.x), round(q.y)]);
 		count(h, 'witchBroom');
 		return;
 	}
 	// A dash leaves it behind at once, usually in the middle of those she has escaped from.
-	if (h.dash || h.dashPath) q.look = Math.min(q.look, q.at + .05);
+	if (inTechniqueDash(h)) q.look = Math.min(q.look, q.at + .05);
 	if (now < q.look || h.dash || h.dashPath) return;
 	q.look = now + .1;
 	if (passed(c, q)) lay(c, { x: q.x, y: q.y });
@@ -112,7 +113,7 @@ function lie(c, q, old, api) {
 function ride(c, q, old, api) {
 	const { room, h, s, power, src } = c, now = room.time;
 	// A dash carries the broom along, the flight is counted from its end.
-	if (h.dash || h.dashPath) {
+	if (inTechniqueDash(h)) {
 		if (now - q.from < .15) q.until = now + BROOM.ride;
 		h.mount.until = q.until;
 		h.vaultUntil = q.until + .25;
@@ -130,7 +131,7 @@ function ride(c, q, old, api) {
 	const thief = !!c.b.witchThief;
 	s.broomRest = now + (thief ? BROOM.restThief : BROOM.rest);
 	room.fx.push(['forgefx', h.pid, 11, round(h.x), round(h.y), +thief]);
-	s.witchBroom = thief ? { st: 3, x: h.x, y: h.y, from: now, until: now + BROOM.wait, trail: q.trail, foe: null } : null;
+	s.witchBroom = thief ? { st: 3, lamp: q.lamp, x: h.x, y: h.y, from: now, until: now + BROOM.wait, trail: q.trail, foe: null } : null;
 }
 
 function comb(c, q, old, api) {

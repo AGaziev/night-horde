@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
@@ -11,7 +12,7 @@ const {Game}=await import('data:text/javascript;base64,'+Buffer.from(source).toS
 const dt=1/30;
 function stick(x,y){const i=Object.create(Input.prototype);i.held={};i.joy={active:true,dx:x/50,dy:y/50};i.out={x:0,y:0};return i;}
 for(const[sx,sy]of[[26,15],[35,20]])test(`actual Input/Game direction at a rounded radial boundary is stationary, stick${sx}/${sy}`,()=>{
- const sent=[],r=new Room('NUMERIC-ZERO',()=>{});r.addPlayer(1,'P','witch');r.start();r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];
+ const sent=[],r=new Room('NUMERIC-ZERO',()=>{});r.addPlayer(1,'P','witch');r.start();r.spawn=()=>{};r.breakAround=()=>{};disableEvents(r);r.peaks=[];
  const h=r.heroes.get(1);h.weapons.clear();h.verb.off=true;
  const input=stick(sx,sy),v=input.vector(),len=Math.hypot(v.x,v.y),dx=v.x/len,dy=v.y/len;
  // Ordinary 30Hz position preparation, using the same tenth-unit wire rounding as Game.update.
@@ -22,9 +23,9 @@ for(const[sx,sy]of[[26,15],[35,20]])test(`actual Input/Game direction at a round
  if(sx===35)assert.equal(Math.hypot(h.x,h.y),435,'boundary without a fresh clipDash projection');
  else assert.ok(Math.hypot(h.x,h.y)>=435,'the other input exercises a fresh clipDash projection');
  const g=new Game({send:m=>{sent.push(m);r.handle(1,m)}});g.me=1;g.begin(r.startMsg());assert.equal(g.requestDash(input),true);
- assert.equal(sent[0].t,'dash');assert.equal(sent[0].x,dx);assert.equal(sent[0].y,dy);assert.ok(h.dash);
+ assert.equal(sent[0].t,'dash');assert.equal(sent[0].x,dx);assert.equal(sent[0].y,dy);assert.equal(h.dash, null);
  stepMobility(r,dt);assert.equal(hasActualDash(h),false,JSON.stringify(h.dashPath));
- assert.equal(h.dashPath.moveX,0);assert.equal(h.dashPath.moveY,0);assert.equal(h.dashPath.duration,0);
+ assert.equal(h.dashPath,null);
 });
 for(const gap of[1e-10,1e-6,2])test(`real interior partial movement is preserved, gap${gap}`,()=>{
  const start=435-gap,p=clipDash(start,0,1,0,dt,{cx:0,cy:0,r:435});
@@ -52,7 +53,7 @@ test('fresh projection of an oblique outside start cannot create outward movemen
 for(const hp of[10,100])test(`rounded 30-degree blocked dash preserves ordinary body damage, HP${hp}`,()=>{
  function scene(press){
   const r=new Room('ROUND-OFF-BODY',()=>{});r.addPlayer(1,'P','witch');r.addPlayer(2,'Ally','witch');r.start();
-  r.time=100;r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];r.bossIdx=r.bossAt.length;r.nextEliteT=r.nextInvasionT=Infinity;
+  r.time=100;r.spawn=()=>{};r.breakAround=()=>{};disableEvents(r);r.peaks=[];r.bossIdx=r.bossAt.length;r.nextEliteT=r.nextInvasionT=Infinity;
   const h=r.heroes.get(1),input=stick(50*Math.cos(Math.PI/6),25),v=input.vector();
   for(const p of r.heroes.values()){p.weapons.clear();p.verb.off=true;p.ward=0;p.iframes=0;}
   const initial={x:h.x,y:h.y};
@@ -70,12 +71,12 @@ for(const hp of[10,100])test(`rounded 30-degree blocked dash preserves ordinary 
  const ordinary=scene(false),blocked=scene(true);
  assert.equal(ordinary.hp,hp);assert.ok(ordinary.distance>28,'native shrink leaves body outside contact');
  assert.equal(blocked.hp,ordinary.hp,JSON.stringify(blocked));assert.equal(blocked.st,0);
- assert.equal(blocked.path.duration,0);assert.equal(blocked.path.moveX,0);assert.equal(blocked.path.moveY,0);
+ assert.equal(blocked.path,null);
 });
 
 for(const distance of[24,40])test(`real ${distance}-unit dash retains its early body contact`,()=>{
  const r=new Room('REAL-SHORT-DASH',()=>{});r.addPlayer(1,'P','witch');r.start();r.time=100;
- r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];
+ r.spawn=()=>{};r.breakAround=()=>{};disableEvents(r);r.peaks=[];
  const h=r.heroes.get(1);Object.assign(h,{x:435-distance,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.verb.off=true;
  r.fin={cx:0,cy:0,r:449,r1:449,nextAdd:Infinity};
  const e=r.spawnEnemy('ghoul',[h],1);Object.assign(e,{x:h.x+1,y:27,speed:0});

@@ -398,6 +398,28 @@ function arrows(room,h) {
 	return {ax:Math.round(Math.cos(angle)),ay:Math.round(Math.sin(angle))};
 }
 
+// Свет и вместимость видны в предупреждении. Сначала занимаем ближние места.
+function midnightShelters(room) {
+	const islands = room.fin.tele.filter(t => t.ev[0] === 'light' && t.at + t.life > room.time);
+	const routes = [];
+	for (const h of room.heroes.values()) {
+		if (h.st !== 0 || h.offline) continue;
+		for (const island of islands) {
+			const [, x, y] = island.ev;
+			routes.push({ pid: h.pid, island, distance: Math.hypot(x - h.x, y - h.y) });
+		}
+	}
+	const targets = new Map(), taken = new Map();
+	for (const { pid, island } of routes.sort((a, b) => a.distance - b.distance)) {
+		const count = taken.get(island) ?? 0;
+		const [, x, y, radius, , cap] = island.ev;
+		if (targets.has(pid) || count >= cap) continue;
+		targets.set(pid, { x, y, radius });
+		taken.set(island, count + 1);
+	}
+	return targets;
+}
+
 function runOnce(k) {
 	const pending = [];
 	const r = new Room('SIM', (pid, msg) => {
@@ -420,8 +442,13 @@ function runOnce(k) {
 	const directions=new Map();
 	const plan = new Map();
 	const danceState = new Map(); // per run: the dancer's clock is the room's
+	const midnightTrace = [];
 	const dodges = { crowd:0, blast:0, shot:0, lord:0 };
 	const result = runToTerminal(r, { k, seconds: SECS, tickHz: TICK_HZ }, (i) => {
+		const midnight = FORGE_LEVELS && pick === 'smart' && !DANCE && !FLEE && r.fin?.hits?.find(p => p.kind === 'midnight');
+		const shelters = midnight ? midnightShelters(r) : null;
+		const tracing = midnight && midnight.t - r.time <= 1 + 1e-8;
+		const decisions = tracing ? new Map() : null;
 		// Smart видит тот же рисунок магнита на обеих версиях. Идёт ближайший из тех, кому он виден.
 		let runner, call, nearest = Infinity;
 		if (FORGE_LEVELS && pick === 'smart') for (const it of r.items ?? []) {
@@ -555,6 +582,20 @@ function runOnce(k) {
 			if (spearAware && h.hero === 'spearmaiden') [vx, vy] = spearHand.steer(r, h, vx, vy);
 			if (ATTENTIVE && h.pid === 1 && h.hero === 'stormcaller') [vx, vy] = steerStorm(r, h, [vx, vy], hand, DASH_DISTANCE);
 			else if (MOVES.size && h.hero === 'stormcaller') [vx, vy] = stormMoves(r, h, vx, vy);
+			const shelter = shelters?.get(h.pid);
+			if (shelter) {
+				const dx = shelter.x - h.x, dy = shelter.y - h.y, d = Math.hypot(dx, dy);
+				const inside = d <= shelter.radius * .7;
+				vx = inside ? 0 : dx / d;
+				vy = inside ? 0 : dy / d;
+			}
+			if (tracing) {
+				const loot = runner === h ? call : best;
+				decisions.set(h.pid, {
+					goal: shelter ? 'island' : runner === h ? 'magnet' : !loot ? 'crowd/party' : loot.type === undefined ? 'gem' : ITEM_TYPES[loot.type],
+					target: shelter ? [shelter.x, shelter.y] : loot ? [loot.id, loot.x, loot.y] : null, walk: [vx, vy],
+				});
+			}
 			plan.set(h.pid, [vx, vy]);
 			const sp = h.speed * h.mods.speedMul * mapSpeedAt(r.runMap, h.x, h.y) * dt;
 			r.handle(h.pid, { t: 'pos', ...fire, epoch: h.moveEpoch ?? 0, x: h.x + vx * sp, y: h.y + vy * sp, fx: vx || 1, fy: vy });
@@ -595,7 +636,7 @@ function runOnce(k) {
 		// #232 hero verbs: the dash is the hero's button. Only heroes with a verb (`h.verb`, code variants with #232) press
 		// it, so a baseline without verbs plays exactly as before. Human looks every 0.5 s and wants a bigger reason.
 		for (const h of r.heroes.values()) {
-			if (h.st !== 0 || !h.verb || NO_VERB_DASH || h.weapons.has('firestep') || h.dash || r.time < (h.dashReadyAt ?? 0)) continue;
+			if (shelters?.has(h.pid) || h.st !== 0 || !h.verb || NO_VERB_DASH || h.weapons.has('firestep') || h.dash || r.time < (h.dashReadyAt ?? 0)) continue;
 			const aware = ATTENTIVE && h.hero === 'stormcaller' && h.pid === 1;
 			const ordinary = !human || i % 15 === h.pid % 15 ? verbDashDir(r, h, human) : null;
 			const dir = aware ? stormDash(r, h, hand, ordinary, DASH_DISTANCE) : ordinary;
@@ -608,7 +649,7 @@ function runOnce(k) {
 		// Ringed — out to the calmest landing spot (it must hold half the enemies or fewer than around the hero now);
 		// an ally down nearby — to him, if the spot by him is no worse. Human looks every 0.5 s.
 		for (const h of r.heroes.values()) {
-			if (h.st !== 0 || !h.weapons.has('firestep') || h.dash || r.time < (h.dashReadyAt ?? 0)) continue;
+			if (shelters?.has(h.pid) || h.st !== 0 || !h.weapons.has('firestep') || h.dash || r.time < (h.dashReadyAt ?? 0)) continue;
 			if (human && i % 15 !== h.pid % 15) continue;
 			const crowdAt = (x, y, rad) => {
 				let n = 0;
@@ -634,6 +675,14 @@ function runOnce(k) {
 			h.simDash = (h.simDash ?? 0) + 1;
 			r.handle(h.pid, { t: 'dash', run: r.runLog?.id, request: h.simDash, expiresAt: Date.now() + 1000, x: dx, y: dy });
 		}
+		if (tracing) {
+			midnightTrace.push({
+				t: r.time, impact: midnight.t,
+				islands: r.fin.tele.filter(t => t.ev[0] === 'light' && t.at+t.life >= r.time).map(t => t.ev.slice(1,4)),
+				heroes: [...r.heroes.values()].map(h => ({ pid: h.pid, x: h.x, y: h.y, hp: h.hp, st: h.st,
+					...decisions.get(h.pid), dash: !!h.dash })),
+			});
+		}
 		if (TICKS) {
 			const t0 = performance.now();
 			r.tick(dt);
@@ -642,6 +691,12 @@ function runOnce(k) {
 		stance.look();
 		drainOffers(r, pending, choose, chooseBan);
 		if (FORGE_ITEMS) for (const h of r.heroes.values()) {
+			const bossHand = h.bossItems?.hand;
+			if (bossHand && !h.bossItems.suspended) {
+				if (pick !== 'auto' && !h.st && !h.offline && !r.paused)
+					r.handle(h.pid, { t: 'boss-pick', id: bossHand.id, i: bossHand.index });
+				continue;
+			}
 			const hand = h.smithyChoice;
 			if (!hand || h.offline) continue;
 			// One explicit answer per live tick. Without input the same hand must stay open.
@@ -651,6 +706,7 @@ function runOnce(k) {
 			if (FORGE_LEVELS && h.smithyChoice?.id === hand.id) throw new Error(`SIMULATION_OFFER_REJECTED pid=${h.pid} stage=${h.smithy.stage}`);
 		}
 	});
+	if (midnightTrace.length) result.completion.midnightTrace = midnightTrace;
 	if (ATTENTIVE) result.completion.attention = { tries: hand.tries, refused: hand.refused, dash: hand.usedDash };
 	if (r.isLiving) result.completion.dodges = dodges;
 	// How often every move really worked, with the cards in the order they were taken.

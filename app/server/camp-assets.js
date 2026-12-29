@@ -2,6 +2,7 @@
 // No generated copies in Git, no second fetch when CSS reveals a hidden room.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spriteBudget } from './sprite-budget.js';
 import { SHEETS } from '../public/shared/ogranka.js';
 import { HEROES } from '../public/shared/content.js';
 
@@ -40,7 +41,8 @@ export function campFiles(dir) {
 		art['/sprites/' + name] = json(name);
 	}
 	for (const sheet of Object.values(art['/sprites/ui_key.json'])) include(sheet.file);
-	const data = JSON.stringify({ images, heroes, art }).replaceAll('<', '\\u003c');
+	const { preload } = spriteBudget(path.join(dir, 'sprites'), manifest);
+	const data = JSON.stringify({ images, heroes, art, preload }).replaceAll('<', '\\u003c');
 	const html = read('index.html').toString().replace('<!-- camp-assets -->',
 		() => '<script type="application/json" id="camp-assets">' + data + '</script>');
 	const css = read('camp.css').toString().replace(/url\(\/(fonts\/alegreya-sc-[\w-]+\.woff2)\)/g, (original, file) => {

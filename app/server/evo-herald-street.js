@@ -1,8 +1,9 @@
 // #759 «Улица» and «Площадь». A dash rings the bell, and the sound cuts a passage through the crowd, farther than
 // the ringer himself gets. The same stroke throws back those at his heels. For five seconds nobody enters it from the sides or from behind. The far end stays open.
 // With the second card every stroke of the bell moves the walls apart.
+import { takeDashMove } from './mobility.js';
 import { point, position, round } from './smithy-native.js';
-import { count, effectSource } from './arsenal-effects.js';
+import { castLamp, count, effectSource, lampPower } from './arsenal-effects.js';
 import { hush, pushable, shove } from './evo-herald-push.js';
 
 const LONG = 420, BACK = 46, HALF = 62, WIDER = 38, MOST = 3;
@@ -12,15 +13,21 @@ const OPEN = 2, TOUCH = .4, BEAT = .5, SQUARE = .8, AGAIN = .6, OVER = 34;
 const REAR = 110, SLAM = 70;            // one dashes away from a crowd: its first rows at his heels are thrown back
 const KNOCK = 40, SWAY = .15;          // a stroke of the bell moves those at the wall that far, in that time
 
-export function dash(room, h, v) {
-	if (!h.dash) return;
+export function dash(room, h, v, cast) {
+	if (!h.dash || !takeDashMove(room, h)) return;
 	const a = Math.atan2(h.dash.y, h.dash.x), from = point(h, a, -BACK);
-	v.street = { ...position(from), a, start: room.time, until: room.time + LIFE, steps: 0, was: HALF, beat: room.time, rung: 0, hit: new Map(), guests: new Set(), opened: new Set(), heels: new Map() };
+	const rank = h.smithy?.paths?.heraldStreet ?? 0, base = rank ? 120 : HALF;
+	v.street = { base, cast, lamp: lampPower(h), ...position(from), a, start: room.time, until: room.time + (rank >= 2 ? 8 : LIFE), steps: 0, was: base, beat: room.time, rung: 0, hit: new Map(), guests: new Set(), opened: new Set(), heels: new Map() };
+	if (rank === 3) {
+		const middle = point(from, a, LONG / 2);
+		v.street.towers = [-1, 1].map(side => ({ ...point(middle, a + side * Math.PI / 2, base), born: room.time, strike: room.time }));
+		v.street.next = room.time;
+	}
 	count(h, 'heraldStreet');
 	room.fx.push(['forgefx', h.pid, 54, round(h.x), round(h.y), round(a * 100)]);
 }
 
-const target = q => HALF + WIDER * q.steps;
+const target = q => (q.base ?? HALF) + WIDER * q.steps;
 export const half = (q, now) => Math.min(target(q), q.was + SPREAD * Math.max(0, now - q.beat));
 
 function local(q, p) {
@@ -44,10 +51,15 @@ export function rang({ room, h, b }, v, n = 1) {
 	room.fx.push(['forgefx', h.pid, 55, round(h.x), round(h.y), q.steps]);
 }
 
-export function step(c, v, dt) {
+export function step(c, v, dt, ringAt) {
 	const { room, h } = c, now = room.time, q = v.street;
 	if (!q) return;
 	if (now >= q.until) { v.street = null; return; }
+	c = q.cast ?? castLamp(c, q.lamp);
+	if (q.towers && now >= q.next) {
+		q.next = now + 1;
+		for (const tower of q.towers) { tower.strike = now; ringAt(tower, c); }
+	}
 	const wide = half(q, now), far = Math.min(LONG, BACK + (now - q.start) * SPEED), young = now - q.start < .4;
 	const mid = point(q, q.a, LONG / 2), src = effectSource(c.src, 'heraldStreet');
 	const nx = Math.cos(q.a), ny = Math.sin(q.a);

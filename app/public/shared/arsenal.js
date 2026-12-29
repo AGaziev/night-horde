@@ -1,6 +1,7 @@
 // #672. A hero always attacks with the same weapon. Level and time deliberately
 // never enter this calculation. A hand stays valid while further levels accumulate.
-import { BASE_MAGNET, DASH, HEROES, WEAPONS } from './content.js';
+import { spurCooldown } from './mobility.js';
+import { BASE_MAGNET, HEROES, WEAPONS } from './content.js';
 import { lineOpen, pretty, vitalCards, vitalInfo } from './forge-vitals.js';
 import { EVOLUTION, EVOLUTION_HANDS, FOLLOWUP, RETIRED, evolutionCards, evolutionChoices, retiredCards } from './evolutions.js';
 // Шестое поле buildring: 1 — обратная волна, 2 — подрыв метки Петарды.
@@ -196,7 +197,7 @@ const common = {
 		3,
 		2,
 		'Острога',
-		n => 'В начале рывка остаётся удар оружия на ' + (65 + 25 * n) + '% силы.',
+		n => 'В начале рывка остаётся удар оружия на ' + (20 + 15 * n) + '% силы.',
 		'Рывок пробивает брешь.',
 		'spur',
 	],
@@ -446,7 +447,7 @@ function specs(hero, b) {
 		range: range * far,
 		reach: BASE_MAGNET + (b.reach || 0) * 22,
 		speed: HEROES[hero].speed * (1 + 0.08 * (b.boots || 0)),
-		dash: DASH.cooldown - 0.24 * (b.dash || 0),
+		dash: spurCooldown(b.dash || 0),
 		cap: b.spring ? b.spring + 1 : 0,
 		wind: 64 - 8 * (b.pawl || 0),
 		link: 72 - 9 * (b.silk || 0),
@@ -466,9 +467,8 @@ function allowed(b, id, hero = null) {
 // and the random stream stay intact, including on rerolls. `picks` are the taken cards, not the ranks.
 // `turn` is the evolution due in this hand. By default nobody is waiting in the queue.
 function options(hero, picks, seed, rejects = 0, vital = null, displayed = null,
-	turn = vital ? -1 : EVOLUTION_HANDS.indexOf(picks.length + 1), shown = []) {
-	const b = gearOf(bagOf(picks)),
-		n = picks.length;
+	turn = vital ? -1 : EVOLUTION_HANDS.indexOf(picks.length + 1), shown = [], b = gearOf(bagOf(picks))) {
+	const n = picks.length;
 	if (!n && !rejects) return origins.slice();
 	const pool = Object.keys(common).filter(id => common[id][1] < 5 && allowed(b, id));
 	// Low health can replace an evolution with a bandage. A reroll must avoid

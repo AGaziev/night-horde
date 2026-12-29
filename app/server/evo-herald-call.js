@@ -11,15 +11,29 @@ const HALF = 68, PAST = 70, BEHIND = 26; // the arc runs a little past the hand 
 // Each arc is worth more than a common ring: it reaches only those between the bells.
 const LOUDER = [1.6, 2.1, 2.6], FASTER = [1, 1.4, 1.8];
 
-export const width = c => HALF * Math.sqrt(c.area) + (c.b.teeth ? 16 : 0);
+export const width = c => (c.h.smithy?.paths?.heraldCall ? 130 : HALF) * Math.sqrt(c.area) + (c.b.teeth ? 16 : 0);
 const pace = d => Math.max(520, Math.min(900, d / .42));
 
 export const apart = (v, h) => !!v.bell && distance(v.bell, h) >= NEAR;
 
 // The nearest body on the line. Nobody there: the bells keep silent and wait.
 export function target(c, v) {
-	const { room, h } = c, half = width(c), q = v.bell, d = distance(q, h);
-	const nx = (h.x - q.x) / d, ny = (h.y - q.y) / d;
+	const bend = v.call?.bend ?? bendAt(c, v);
+	if (bend) return targetBetween(c, v.bell, bend) ?? targetBetween(c, bend, c.h);
+	return targetBetween(c, v.bell, c.h);
+}
+
+function bendAt(c, v) {
+	if (!(c.h.smithy?.paths?.heraldCall >= 2)) return null;
+	const a = v.bell, b = c.h;
+	const dx = b.x - a.x, dy = b.y - a.y, d = Math.max(1, Math.hypot(dx, dy));
+	const offset = Math.min(d / 2, 115);
+	return { x: (a.x + b.x) / 2 - dy / d * offset, y: (a.y + b.y) / 2 + dx / d * offset };
+}
+
+function targetBetween(c, q, end) {
+	const { room, h } = c, half = width(c), d = Math.max(1, distance(q, end));
+	const nx = (end.x - q.x) / d, ny = (end.y - q.y) / d;
 	let best = null, min = Infinity;
 	for (const e of room.grid.query((q.x + h.x) / 2, (q.y + h.y) / 2, d / 2 + PAST + half + room.maxEnemyR, [])) {
 		if (e.dead) continue;
@@ -31,23 +45,29 @@ export function target(c, v) {
 	return best;
 }
 
+function segment(v, h) {
+	const q = v.call, back = q.leg % 2, start = back ? h : v.bell, end = back ? v.bell : h;
+	if (!q.bend) return [start, end];
+	return q.part ? [q.bend, end] : [start, q.bend];
+}
+
 function leg(c, v) {
-	const { room, h } = c, q = v.call, d = distance(v.bell, h), trip = q.leg >> 1;
+	const { room, h } = c, q = v.call, [a, b] = segment(v, h), d = distance(a, b), trip = q.leg >> 1;
 	q.start = room.time;
 	q.time = (d + PAST + BEHIND) / (pace(d) * FASTER[trip]);
 	q.u = 0;
-	q.seen = new Set();
-	room.fx.push(['forgefx', h.pid, q.leg % 2 ? 51 : 50, round(q.leg % 2 ? h.x : v.bell.x), round(q.leg % 2 ? h.y : v.bell.y), trip]);
+	if (!q.part) q.seen = new Set();
+	room.fx.push(['forgefx', h.pid, q.leg % 2 ? 51 : 50, round(a.x), round(a.y), trip]);
 }
 
 export function begin(c, v, damage, src) {
-	v.call = { leg: 0, legs: c.b.heraldPeal ? 6 : 2, damage, src, half: width(c) };
+	v.call = { cast: c, bend: bendAt(c, v), part: 0, born: c.room.time, leg: 0, legs: c.b.heraldPeal ? 6 : 2, damage, src, half: width(c) };
 	leg(c, v);
 	count(c.h, 'heraldCall');
 }
 
 // `rang` tells the street that the big bell has struck again.
-export function step(c, v, rang) {
+export function step(c, v, rang, ringAt) {
 	const { room, h } = c, now = room.time, bell = v.bell;
 	if (bell) {
 		const d = distance(bell, h);
@@ -63,7 +83,7 @@ export function step(c, v, rang) {
 	const q = v.call;
 	if (!q) return;
 	if (!v.bell) { v.call = null; return; }
-	const back = q.leg % 2, a = back ? h : v.bell, b = back ? v.bell : h, d = Math.max(1, distance(a, b));
+	const back = q.leg % 2, [a, b] = segment(v, h), d = Math.max(1, distance(a, b));
 	const nx = (b.x - a.x) / d, ny = (b.y - a.y) / d, before = q.u;
 	q.u = Math.min(1, (now - q.start) / q.time);
 	const from = back ? -PAST : -BEHIND, long = d + PAST + BEHIND;
@@ -81,6 +101,14 @@ export function step(c, v, rang) {
 		room.hurtEnemy(e, damage, h, q.src);
 	}
 	if (q.u < 1) return;
+	if (q.bend && !q.part) {
+		q.part = 1;
+		leg(c, v);
+		if (h.smithy.paths.heraldCall === 3) ringAt(q.bend, q.cast, q.damage);
+		return;
+	}
+	q.part = 0;
+	if (back && h.smithy?.paths?.heraldCall === 3) ringAt(v.bell, q.cast, q.damage);
 	if (++q.leg >= q.legs) { v.call = null; return; }
 	// He has run off beyond the reach of the bell: the sound does not stretch after him, the bell comes to him.
 	if (distance(v.bell, h) > FAR) { v.call = null; return; }
@@ -91,4 +119,4 @@ export function step(c, v, rang) {
 	if (!(q.leg % 2)) rang();
 }
 
-export const row = v => (v.call ? [v.call.leg, round(v.call.start * 100), round(v.call.time * 100), round(v.call.half)] : 0);
+export const row = v => (v.call ? [v.call.leg, round(v.call.start * 100), round(v.call.time * 100), round(v.call.half), ...(v.call.bend ? [round(v.call.bend.x), round(v.call.bend.y), v.call.part] : [])] : 0);

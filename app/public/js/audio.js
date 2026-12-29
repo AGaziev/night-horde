@@ -570,6 +570,10 @@ export class Sound {
 				if (['arc','blast','thunder','impact'].includes(kind)) this.hiss(v.out,v.t,'highpass',2100,1400,.65,.08,.28);
 				return;
 			}
+			case 'campfire':
+				if (!(v = this.at('campfire', game, ev[1], ev[2], .12, 0, .8))) return;
+				for (const offset of [0, .08, .23]) this.hiss(v.out, v.t + offset, 'highpass', 2400, 0, 2, .045, .25);
+				return;
 			case 'hit': {
 				const crit = ev[4] === 1;
 				if (crit) {

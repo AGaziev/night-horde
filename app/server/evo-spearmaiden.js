@@ -3,7 +3,7 @@
 // tears it out: all of them fall at once. The dash belongs to the fence, a sharp turn back to the sweep.
 import { PIKE } from '../public/shared/evolutions.js';
 import { distance, round } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { heldBy, hold, release } from './evo-puppet.js';
 import { ASIDE, big, dot, fallen, fell, near, note, pin, spin, strike, take, track, unit, walker, wrap } from './evo-spearmaiden-bodies.js';
 import * as fence from './evo-spearmaiden-fence.js';
@@ -77,7 +77,7 @@ function mount(c, v, e) {
 	const { room, h, b } = c, { seats } = kit(b), riders = v.riders ??= [];
 	let i = 0;
 	while (i < seats && riders[i]) i++;
-	if (i >= seats || !take(c, e, RIDE, 1, { ghost: true, debt: false, data: { at: room.time, x: e.x, y: e.y, beat: room.time + .12 } })) return false;
+	if (i >= seats || !take(c, e, RIDE, 1, { ghost: true, debt: false, data: { at: room.time, x: e.x, y: e.y, lamp:c.lamp, beat: room.time + .12 } })) return false;
 	riders[i] = e;
 	count(h, 'ranks');
 	note(c, 62, e.x, e.y);
@@ -99,8 +99,9 @@ function carry(c, v) {
 		pin(room, e);
 		if (now < q.data.beat) continue;
 		q.data.beat = now + BEAT;
-		if (b.spearmaidenFull && now < q.data.at + MERCY && e.hp <= c.power * BLEED * 1.5) continue;
-		strike(c, e, BLEED, 'ranks');
+		const hit = castLamp(c, q.data.lamp);
+		if (b.spearmaidenFull && now < q.data.at + MERCY && e.hp <= hit.power * BLEED * 1.5) continue;
+		strike(hit, e, BLEED, 'ranks');
 	}
 }
 

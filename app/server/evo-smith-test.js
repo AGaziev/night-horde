@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -9,6 +10,7 @@ import { allowed, common, gearOf, generator, specs } from '../public/shared/arse
 import { tickArsenal } from './arsenal-combat.js';
 import { aim, fire, row, extraRow } from './evo-smith.js';
 import { requestDash } from './mobility.js';
+import { bossDash } from './boss-items.js';
 import { owedTo } from './evo-puppet.js';
 import { heat } from './evo-smith-anvil.js';
 
@@ -164,7 +166,8 @@ function fight(cards, { ally = null, at = 100, hp = 1e6, send = () => {} } = {})
 	if (ally) room.addPlayer(2, 'B', ally);
 	assert.ok(room.start());
 	room.spawn = () => {};
-	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	disableEvents(room);
+	room.nextEliteT = room.nextInvasionT = Infinity;
 	room.peaks = [];
 	room.bossAt = [];
 	room.time = at;
@@ -702,4 +705,206 @@ test('#687 every build lives through a 20 second early and late crowd and its ro
 		}
 		for (const id of set) assert.ok(f.stat(id) > 0, id + ' in ' + set);
 	}
+});
+
+test('#867 Коромысло даёт два или четыре пути. На вершине концы проходят четверть оборота', () => {
+	for (const rank of [1,2,3]) {
+		const f = arena(); f.h.smithy.paths = { hammerYoke:rank };
+		f.foe(190); f.cast();
+		const arms = f.h.arsenalState.evo;
+		assert.equal(arms.length,rank === 1 ? 2 : 4);
+		assert.equal(new Set(arms.map(q=>Math.round(Math.atan2(q.end.y,q.end.x)*100))).size,arms.length);
+		f.advance(Math.ceil((arms[0].out + .19) / dt));
+		assert.equal(arms[0].head.y > 150,rank === 3);
+	}
+});
+
+test('#867 Тяжёлый молот расширяет удар до 80/110 и раскалывает дальнюю землю через четверть секунды', () => {
+	for (const rank of [1,2,3]) {
+		const f = arena(); f.h.smithy.paths = { heavyHammer:rank };
+		f.foe(140); f.cast();
+		const q = f.h.arsenalState.evo[0], far = f.foe(q.end.x,135);
+		f.advance(Math.ceil(q.out/dt));
+		assert.equal(f.r.fx.find(ev=>ev[0]==='forgefx' && ev[2]===4)[5],rank === 1 ? 80 : 110);
+		assert.equal(loss(far),0);
+		f.advance(Math.ceil(.26/dt));
+		assert.equal(loss(far)>0,rank === 3);
+	}
+});
+
+test('#867 Длинная цепь достаёт дальнего, возвращается в полную силу и расчищает дорогу на третьей ступени', () => {
+	for (const rank of [0,1,2,3]) {
+		const f = arena(); f.h.smithy.paths = { longChain:rank };
+		f.h.mods.critChance = 0;
+		const e = f.foe(340), elite = f.foe(310); elite.elite = true;
+		f.cast();
+		if (!rank) { assert(!row(f.h,f.r)); continue; }
+		const q = f.h.arsenalState.evo[0];
+		assert(q.end.x >= 340 && q.end.x <= 370);
+		f.advance(Math.ceil((q.out+.20)/dt)); const outgoing = loss(e);
+		f.advance(Math.ceil(.42/dt));
+		assert(outgoing>0 && loss(e)>outgoing);
+		if (rank === 3) f.r.moveEnemies(dt, [f.h]);
+		assert.equal(Math.abs(e.y) > e.r + 12, rank === 3);
+		assert(e.x >= 340);
+		assert(elite.x>280);
+		if (rank>=2) assert(loss(e)-outgoing > outgoing);
+	}
+});
+
+test('#867 Возврат очищает обе стороны всей полосы, сохраняет урон и чужое управление', () => {
+	for (const rank of [2, 3]) {
+		const { r, h, foe, cast, advance, power } = arena();
+		h.smithy.paths = { longChain: rank };
+		h.mods.critChance = 0;
+		foe(330);
+		cast();
+		const q = h.arsenalState.evo[0];
+		advance(Math.floor((q.out + .23) / dt));
+		const crowd = Array.from({length: 18}, (_, i) => {
+			const x = 35 + i * 16, y = [0, 8, -8][i % 3];
+			return { e: foe(x,y), x, y };
+		});
+		const boss = foe(250), elite = foe(220), horns = foe(160), immune = foe(280);
+		boss.boss = elite.elite = true;
+		horns.hornCarrier = 2;
+		immune.immuneT = r.time + 1;
+		advance(1);
+		assert(!boss.chain && !elite.chain && !immune.chain && !horns.chain);
+		if (rank === 3) {
+			// Рывок с якорем начинается в том же такте, пока тела летят от цепи.
+			const bait = Array.from({length:5}, (_, i) => foe(70, 70+i*12));
+			h.bossItems.ids.push('anchor');
+			bossDash(r,h);
+			assert(bait.every(e => e.chain && e.anchorUntil > r.time));
+		}
+		for (const {e} of crowd) {
+			close(loss(e), power);
+			assert.equal(!!e.chain, rank === 3);
+			assert.equal(e.anchorUntil, undefined);
+		}
+		assert.equal(horns.hornCarrier, 2);
+		assert(!horns.chain);
+		if (rank === 2) continue;
+		// Проверяем конечные позиции из штатного шага движения, включая тела на оси.
+		while (row(h,r)) {
+			advance(1);
+			r.moveEnemies(dt, [h]);
+		}
+		for (const {e,x,y} of crowd) {
+			assert(!e.chain && Math.hypot(e.x-h.x,e.y-h.y) >= Math.hypot(x,y));
+			assert(Math.abs(e.y) > e.r + 12 && e.x > x);
+			if (y) assert.equal(Math.sign(e.y), Math.sign(y));
+		}
+	}
+});
+
+test('#867 Последнее касание у руки освобождает полосу в такт возврата', () => {
+	const { r, h, foe, cast, advance } = arena();
+	h.smithy.paths = { longChain: 3 };
+	foe(320);
+	cast();
+	const q = h.arsenalState.evo[0];
+	while (r.time + dt < q.at + q.out + .23 + .34) advance(1);
+	const late = foe(8, -6);
+	advance(1);
+	assert.equal(row(h,r), null);
+	assert(loss(late) > 0 && !late.chain);
+	assert(late.y < -late.r - 12 && late.x > 8);
+});
+
+test('#867 Цепь не перехватывает начавшийся рывок с Теневым якорем', () => {
+	const { r, h, foe, cast, advance } = arena();
+	h.smithy.paths = { longChain: 3 };
+	foe(320);
+	cast();
+	const q = h.arsenalState.evo[0];
+	advance(Math.floor((q.out+.23)/dt));
+	const group = Array.from({length:5}, (_,i) => foe(80+i*18));
+	h.bossItems.ids.push('anchor');
+	bossDash(r,h);
+	const paths = group.map(e => e.chain);
+	advance(Math.ceil(.4/dt));
+	for (const [i,e] of group.entries()) {
+		assert(loss(e)>0);
+		assert.equal(e.chain,paths[i]);
+		assert.equal(e.chain.x1,h.x);
+	}
+});
+
+test('#867 Наковальни хранят свой жар, вытесняется старейшая, вершина выбивает раскалённый молот', () => {
+	for (const rank of [1,2,3]) {
+		const f=fight(['smithAnvil']); f.h.smithy.paths={smithAnvil:rank};
+		f.foe(35,0,1e6); f.go(.1);
+		for(let i=0;i<4;i++) {
+			f.h.dashReadyAt=0; assert(f.dash(1,0)); f.go(.32,1,0);
+		}
+		const s=f.h.arsenalState;
+		assert.equal(s.oldAnvils.length,Math.min(2,rank));
+		assert(s.oldAnvils.every(q=>q.born<s.smithAnvil.born));
+		f.foe(50,0,1e6); f.go(2);
+		assert.equal(f.stat('anvil')>0,rank===3);
+	}
+});
+
+test('#867 Раскрутка расширяет орбиту, удваивает бросок и выпускает родной молот из точки падения', () => {
+	const lengths = [];
+	for (const rank of [0,1,2,3]) {
+		const f = fight(['whirl']); f.h.smithy.paths = { whirl:rank };
+		for (const e of pack(f,150,60,12,1e5)) e.speed = 0;
+		const far = f.foe(380,150,1e6); far.speed = 0;
+		f.go(.4,0,-1);
+		let q, launch, released;
+		f.go(2.5,1,-1,() => {
+			const w=f.h.arsenalState.smithWhirl;
+			if (w && !q) q=w;
+			if (w?.out && !launch) launch={x:f.h.x,y:f.h.y};
+			released ||= f.h.arsenalState.evo?.find(arm => !arm.main && !arm.hand);
+		});
+		assert(q?.landed && launch);
+		assert.equal(q.wider,rank>0);
+		lengths.push(Math.hypot(q.out.to.x-launch.x,q.out.to.y-launch.y));
+		assert.equal(!!released,rank===3);
+		if (released) assert.deepEqual(released.start,q.out.to);
+	}
+	assert(Math.abs(lengths[2]-Math.min(600,2*lengths[1]))<1);
+});
+
+test('#867 Сплеча расширяет удар и повторяет его через 0,35 с. Вершина сразу бросает родной молот', () => {
+	for (const rank of [1,2,3]) {
+		const f=fight(['smithBlow']); f.h.smithy.paths={smithBlow:rank}; f.quiet();
+		const e=f.foe(60,0,1e6); e.speed=0;
+		const hits=[];
+		// Снимки опустошают очередь. Читаем события через тот же выход, что и клиент.
+		const original=f.room.snapshot.bind(f.room);
+		f.room.snapshot=()=>{const snap=original();hits.push(...snap.fx.filter(fx=>fx[0]==='forgefx' && fx[2]===20));return snap;};
+		f.go(.93);
+		assert.equal(hits.length,rank>=2 ? 2 : 1);
+		assert(hits.every(fx=>fx[5]===135));
+		assert.equal(f.stat('path'),rank===3 ? 1 : 0);
+	}
+});
+
+for (const move of ['smithBlow', 'whirl']) test('#867 Бросок из приёма сохраняет силу замаха · ' + move, () => {
+	const f = fight([move]);
+	f.h.smithy.paths = { [move]: 3 };
+	f.quiet();
+	for (const e of pack(f, 150, 60, 12, 1e5)) e.speed = 0;
+	f.foe(60, 0, 1e6).speed = 0;
+	f.foe(380, 150, 1e6).speed = 0;
+	Object.assign(f.h.bossItems, { ids: ['lamp'], flames: 2, nextFlame: Infinity });
+	if (move === 'whirl') f.go(.4, 0, -1);
+	let launchPower, child;
+	f.go(2.5, move === 'whirl' ? 1 : 0, move === 'whirl' ? -1 : 0, () => {
+		const s = f.h.arsenalState;
+		if (launchPower === undefined && (s.smithSlam || s.smithWhirl)) {
+			launchPower = f.h.arsenalPower;
+			f.h.bossItems.flames = 0;
+			f.h.mods.dmgMul *= 2;
+		}
+		child ??= s.evo?.find(q => !q.main && !q.hand);
+	});
+	assert.ok(child && launchPower > 0);
+	assert.equal(child.damage, launchPower);
+	assert.ok(child.src.lampBoost);
 });

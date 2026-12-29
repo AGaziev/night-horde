@@ -1,4 +1,23 @@
 {
+  "path_thunder": {"file": "path_thunder.png", "cell": [128, 128], "frames": 3, "fps": 0, "anchor": [64, 64], "bodyRadius": 0},
+  "path_chain": {"file": "path_chain.png", "cell": [224, 18], "frames": 1, "fps": 0, "anchor": [112, 9], "bodyRadius": 0},
+  "path_fracture": {"file": "path_fracture.png", "cell": [144, 144], "frames": 3, "fps": 0, "anchor": [72, 72], "bodyRadius": 0},
+  "path_peal": {"file": "path_peal.png", "cell": [384, 1152], "quarters": [48, 48, 72, 72, 96, 96, 192, 192], "frames": 8, "fps": 0, "anchor": [192, 192], "bodyRadius": 0, "load": "hero:herald"},
+  "path_peal_large": {"file": "path_peal_large.png", "cell": [640, 1920], "quarters": [320], "frames": 1, "fps": 0, "anchor": [320, 320], "bodyRadius": 0, "load": "hero:herald"},
+  "path_peal_far": {"file": "path_peal_far.png", "cell": [750, 2250], "frames": 3, "fps": 0, "anchor": [375, 375], "bodyRadius": 0, "load": "hero:herald"},
+  "path_peal_outer": {"file": "path_peal_outer.png", "cell": [1500, 4500], "frames": 2, "fps": 0, "anchor": [750, 750], "bodyRadius": 0, "load": "hero:herald"},
+  "path_peal_strike": {"file": "path_peal_strike.png", "cell": [88, 48], "frames": 2, "fps": 0, "anchor": [44, 24], "bodyRadius": 0, "load": "hero:herald"},
+  "path_cards_herald": {"file": "path_cards_herald.png", "cell": [378, 504], "frames": 1, "fps": 0, "anchor": [189, 252], "bodyRadius": 0, "load": "cards:herald"},
+  "path_cards_smith": {"file": "path_cards_smith.png", "cell": [378, 504], "frames": 1, "fps": 0, "anchor": [189, 252], "bodyRadius": 0, "load": "cards:smith"},
+  "path_cards_stormcaller": {"file": "path_cards_stormcaller.png", "cell": [378, 504], "frames": 1, "fps": 0, "anchor": [189, 252], "bodyRadius": 0, "load": "cards:stormcaller"},
+  "chain_storm": {"file": "chain_storm.png", "cell": [192, 48], "frames": 8, "fps": 0, "anchor": [0, 24], "bodyRadius": 0},
+  "bi_fx_fall": {
+    "load": "boss:fall",
+    "file": "bi_fx_fall.png",
+    "cell": [800, 800],
+    "frames": 4,
+    "anchor": [400, 400]
+  },
   "forge_firecracker": {
     "file": "forge_firecracker.png",
     "cell": [96, 96],
@@ -8,6 +27,7 @@
     "bodyRadius": 0
   },
   "knight": {
+    "tops": [4, 4, 4, 10, 46],
     "file": "knight.png",
     "cell": [
       96,
@@ -63,6 +83,7 @@
     ]
   },
   "witch": {
+    "tops": [4, 4, 4, 4, 40],
     "file": "witch.png",
     "cell": [
       96,
@@ -118,6 +139,7 @@
     ]
   },
   "ranger": {
+    "tops": [4, 4, 4, 4, 49],
     "file": "ranger.png",
     "cell": [
       96,
@@ -173,6 +195,7 @@
     ]
   },
   "herald": {
+    "tops": [4, 4, 4, 4, 38],
     "file": "herald.png",
     "cell": [
       96,
@@ -228,6 +251,7 @@
     ]
   },
   "smith": {
+    "tops": [4, 4, 4, 4, 32],
     "file": "smith.png",
     "cell": [
       96,
@@ -283,6 +307,7 @@
     ]
   },
   "stormcaller": {
+    "tops": [4, 4, 4, 4, 54],
     "file": "stormcaller.png",
     "cell": [
       96,
@@ -338,6 +363,7 @@
     ]
   },
   "alchemist": {
+    "tops": [4, 4, 4, 4, 49],
     "file": "alchemist.png",
     "cell": [
       96,
@@ -491,6 +517,7 @@
     "bodyRadius": 13
   },
   "boss": {
+    "load": "event:finale",
     "file": "boss.png",
     "cell": [
       192,
@@ -509,6 +536,7 @@
     ]
   },
   "brood": {
+    "load": "event:boss",
     "file": "brood.png",
     "cell": [
       192,
@@ -527,6 +555,7 @@
     ]
   },
   "ram": {
+    "load": "event:boss",
     "file": "ram.png",
     "cell": [
       192,
@@ -545,6 +574,7 @@
     ]
   },
   "gunner": {
+    "load": "event:boss",
     "file": "gunner.png",
     "cell": [
       192,
@@ -563,6 +593,7 @@
     ]
   },
   "twin": {
+    "load": "event:boss",
     "file": "twin.png",
     "cell": [
       192,
@@ -581,6 +612,7 @@
     ]
   },
   "twinhalf": {
+    "load": "event:boss",
     "file": "twinhalf.png",
     "cell": [
       128,
@@ -739,6 +771,7 @@
     "bodyRadius": 0
   },
   "ram_thrust": {
+    "load": "hero:spearmaiden",
     "file": "ram_thrust.png",
     "cell": [128, 88],
     "frames": 2,
@@ -748,18 +781,21 @@
     "hatHalo": [[90, 32], [87, 26]]
   },
   "ram_pike": {
+    "load": "hero:spearmaiden",
     "file": "ram_pike.png",
     "cell": [240, 32],
     "frames": 1,
     "anchor": [12, 16]
   },
   "ram_turf": {
+    "load": "hero:spearmaiden",
     "file": "ram_turf.png",
     "cell": [110, 13],
     "frames": 1,
     "anchor": [55, 6]
   },
   "spearmaiden": {
+    "tops": [4, 4, 4, 4, 46],
     "file": "spearmaiden.png",
     "cell": [
       96,
@@ -875,6 +911,7 @@
     "bodyRadius": 21
   },
   "caravan": {
+    "load": "event:caravan",
     "file": "caravan.png",
     "cell": [
       224,
@@ -1781,6 +1818,7 @@
     "bodyRadius": 14
   },
   "salt_ring": {
+    "load": "item:salt",
     "file": "salt_ring.png",
     "cell": [320, 320],
     "frames": 12,
@@ -1789,6 +1827,7 @@
     "bodyRadius": 130
   },
   "salt_spark": {
+    "load": "item:salt",
     "file": "salt_spark.png",
     "cell": [28, 28],
     "frames": 1,
@@ -1825,6 +1864,7 @@
     "bodyRadius": 12
   },
   "hat_crown": {
+    "tops": [47, 47, 46, 46, 46, 46, 47, 47],
     "file": "hat_crown.png",
     "cell": [
       64,
@@ -1838,6 +1878,7 @@
     ]
   },
   "hat_horns": {
+    "tops": [45, 45, 44, 44, 44, 44, 45, 45],
     "file": "hat_horns.png",
     "cell": [
       64,
@@ -1851,6 +1892,7 @@
     ]
   },
   "hat_feather": {
+    "tops": [45, 45, 46, 47, 47, 46, 46, 46],
     "file": "hat_feather.png",
     "cell": [
       64,
@@ -1864,6 +1906,7 @@
     ]
   },
   "hat_banner": {
+    "tops": [47, 47, 47, 47, 47, 47, 47, 47],
     "file": "hat_banner.png",
     "cell": [
       64,
@@ -1877,6 +1920,7 @@
     ]
   },
   "hat_halo": {
+    "tops": [46, 46, 46, 46],
     "file": "hat_halo.png",
     "cell": [
       64,
@@ -1890,6 +1934,7 @@
     ]
   },
   "hat_hood": {
+    "tops": [46, 45, 44, 44, 44, 45, 46, 46],
     "file": "hat_hood.png",
     "cell": [
       64,
@@ -1928,6 +1973,7 @@
     ]
   },
   "item_smoke": {
+    "load": "item:smoke",
     "file": "item_smoke.png",
     "cell": [
       564,
@@ -1942,6 +1988,7 @@
     "bodyRadius": 140
   },
   "item_horn": {
+    "load": "item:horn",
     "file": "item_horn.png",
     "cell": [
       1364,
@@ -2194,6 +2241,7 @@
     "bodyRadius": 14
   },
   "blade_steel": {
+    "load": "move:whip",
     "file": "blade_steel.png",
     "cell": [
       96,
@@ -2208,6 +2256,7 @@
     "bodyRadius": 288
   },
   "blade_thunder": {
+    "load": "move:thunderslash",
     "file": "blade_thunder.png",
     "cell": [
       96,
@@ -2222,6 +2271,7 @@
     "bodyRadius": 288
   },
   "blade_thunder_third": {
+    "load": "move:thunderslash",
     "file": "blade_thunder_third.png",
     "cell": [
       96,
@@ -2334,6 +2384,7 @@
     "bodyRadius": 0
   },
   "evo_herald_spark": {
+    "load": "hero:herald",
     "file": "evo_herald_spark.png",
     "cell": [
       32,
@@ -2404,6 +2455,7 @@
     "bodyRadius": 42
   },
   "evo_knight_spark": {
+    "load": "hero:knight",
     "file": "evo_knight_spark.png",
     "cell": [
       64,
@@ -2488,6 +2540,7 @@
     "bodyRadius": 0
   },
   "evo_herald_dust": {
+    "load": "hero:herald",
     "file": "evo_herald_dust.png",
     "cell": [
       136,
@@ -2572,6 +2625,7 @@
     "bodyRadius": 0
   },
   "evo_alchemist_glint": {
+    "load": "hero:alchemist",
     "file": "evo_alchemist_glint.png",
     "cell": [
       32,
@@ -2752,6 +2806,7 @@
     ]
   },
   "evo_spearmaiden_shade": {
+    "load": "hero:spearmaiden",
     "file": "evo_spearmaiden_shade.png",
     "cell": [
       40,
@@ -2778,6 +2833,7 @@
     ]
   },
   "evo_spearmaiden_puff": {
+    "load": "hero:spearmaiden",
     "file": "evo_spearmaiden_puff.png",
     "cell": [
       64,
@@ -2968,6 +3024,7 @@
     ]
   },
   "evo_witch_straw": {
+    "load": "hero:witch",
     "file": "evo_witch_straw.png",
     "cell": [
       48,
@@ -2982,6 +3039,7 @@
     "bodyRadius": 0
   },
   "evo_witch_dust": {
+    "load": "hero:witch",
     "file": "evo_witch_dust.png",
     "cell": [
       112,
@@ -3150,6 +3208,7 @@
     "bodyRadius": 0
   },
   "evo_knight_folk": {
+    "load": "hero:knight",
     "file": "evo_knight_folk.png",
     "cell": [
       80,
@@ -3164,6 +3223,7 @@
     "bodyRadius": 0
   },
   "evo_knight_low": {
+    "load": "hero:knight",
     "file": "evo_knight_low.png",
     "cell": [
       72,
@@ -3192,6 +3252,7 @@
     "bodyRadius": 0
   },
   "evo_knight_air": {
+    "load": "hero:knight",
     "file": "evo_knight_air.png",
     "cell": [
       80,
@@ -3206,6 +3267,7 @@
     "bodyRadius": 0
   },
   "evo_knight_dust": {
+    "load": "hero:knight",
     "file": "evo_knight_dust.png",
     "cell": [
       96,
@@ -3262,6 +3324,7 @@
     "bodyRadius": 0
   },
   "evo_ranger_bodies": {
+    "load": "hero:ranger",
     "file": "evo_ranger_bodies.png",
     "cell": [
       64,
@@ -3276,6 +3339,7 @@
     "bodyRadius": 0
   },
   "evo_ranger_brute": {
+    "load": "hero:ranger",
     "file": "evo_ranger_brute.png",
     "cell": [
       96,
@@ -3318,6 +3382,7 @@
     "bodyRadius": 0
   },
   "evo_ranger_dust": {
+    "load": "hero:ranger",
     "file": "evo_ranger_dust.png",
     "cell": [
       80,
@@ -3416,6 +3481,7 @@
     "bodyRadius": 0
   },
   "evo_smith_dust": {
+    "load": "hero:smith",
     "file": "evo_smith_dust.png",
     "cell": [
       56,
@@ -3430,6 +3496,7 @@
     "bodyRadius": 0
   },
   "evo_smith_ribbon": {
+    "load": "hero:smith",
     "file": "evo_smith_ribbon.png",
     "cell": [
       160,
@@ -3472,6 +3539,7 @@
     "bodyRadius": 0
   },
   "evo_stormcaller_dust": {
+    "load": "hero:stormcaller",
     "file": "evo_stormcaller_dust.png",
     "cell": [
       64,
@@ -3626,6 +3694,7 @@
     "bodyRadius": 0
   },
   "evo_smith_down": {
+    "load": "hero:smith",
     "file": "evo_smith_down.png",
     "cell": [
       70,
@@ -3654,6 +3723,7 @@
     "bodyRadius": 0
   },
   "evo_smith_ring_copper": {
+    "load": "move:smithHeat",
     "file": "evo_smith_ring_copper.png",
     "cell": [
       768,
@@ -3668,6 +3738,7 @@
     "bodyRadius": 0
   },
   "evo_smith_ring_orange": {
+    "load": "move:smithHeat",
     "file": "evo_smith_ring_orange.png",
     "cell": [
       768,
@@ -3682,6 +3753,7 @@
     "bodyRadius": 0
   },
   "evo_smith_ring_gold": {
+    "load": "move:smithHeat",
     "file": "evo_smith_ring_gold.png",
     "cell": [
       768,
@@ -3696,6 +3768,7 @@
     "bodyRadius": 0
   },
   "evo_smith_ring_hot": {
+    "load": "move:smithHeat",
     "file": "evo_smith_ring_hot.png",
     "cell": [
       768,
@@ -3710,6 +3783,7 @@
     "bodyRadius": 0
   },
   "evo_smith_scale": {
+    "load": "hero:smith",
     "file": "evo_smith_scale.png",
     "cell": [
       256,
@@ -3738,6 +3812,7 @@
     "bodyRadius": 0
   },
   "evo_smith_sparks": {
+    "load": "hero:smith",
     "file": "evo_smith_sparks.png",
     "cell": [
       124,
@@ -3838,6 +3913,7 @@
     ]
   },
   "evo_alchemist_sparkle": {
+    "load": "hero:alchemist",
     "file": "evo_alchemist_sparkle.png",
     "cell": [
       32,
@@ -3850,6 +3926,7 @@
     ]
   },
   "evo_alchemist_glass_bat": {
+    "load": "hero:alchemist",
     "file": "evo_alchemist_glass_bat.png",
     "cell": [
       64,
@@ -3863,6 +3940,7 @@
     "bodyRadius": 10
   },
   "evo_alchemist_glass_ghoul": {
+    "load": "hero:alchemist",
     "file": "evo_alchemist_glass_ghoul.png",
     "cell": [
       64,
@@ -3876,6 +3954,7 @@
     "bodyRadius": 14
   },
   "evo_alchemist_glass_wisp": {
+    "load": "hero:alchemist",
     "file": "evo_alchemist_glass_wisp.png",
     "cell": [
       64,
@@ -3889,6 +3968,7 @@
     "bodyRadius": 8
   },
   "evo_alchemist_glass_skel": {
+    "load": "hero:alchemist",
     "file": "evo_alchemist_glass_skel.png",
     "cell": [
       64,
@@ -3902,6 +3982,7 @@
     "bodyRadius": 13
   },
   "evo_alchemist_glass_brute": {
+    "load": "hero:alchemist",
     "file": "evo_alchemist_glass_brute.png",
     "cell": [
       96,
@@ -3915,6 +3996,7 @@
     "bodyRadius": 22
   },
   "evo_alchemist_glass_spitter": {
+    "load": "hero:alchemist",
     "file": "evo_alchemist_glass_spitter.png",
     "cell": [
       64,
@@ -3928,6 +4010,7 @@
     "bodyRadius": 12
   },
   "evo_alchemist_glass_bloater": {
+    "load": "hero:alchemist",
     "file": "evo_alchemist_glass_bloater.png",
     "cell": [
       64,
@@ -3980,6 +4063,7 @@
     ]
   },
   "evo_herald_swell": {
+    "load": "hero:herald",
     "file": "evo_herald_swell.png",
     "cell": [
       512,
@@ -4154,6 +4238,7 @@
     "bodyRadius": 0
   },
   "evo_witch_leaves": {
+    "load": "hero:witch",
     "file": "evo_witch_leaves.png",
     "cell": [
       35,
@@ -4168,6 +4253,7 @@
     "bodyRadius": 0
   },
   "evo_witch_ride_rim": {
+    "load": "hero:witch",
     "file": "evo_witch_ride_rim.png",
     "cell": [
       177,
@@ -4182,6 +4268,7 @@
     "bodyRadius": 0
   },
   "evo_witch_ride_bare_rim": {
+    "load": "hero:witch",
     "file": "evo_witch_ride_bare_rim.png",
     "cell": [
       177,
@@ -4306,5 +4393,83 @@
       60
     ],
     "bodyRadius": 13
-  }
+  },
+  "hunt_earth": {"file": "hunt_earth.png", "cell": [128, 48], "frames": 3, "anchor": [64, 24], "fps": 0},
+  "event_journey": {"file": "event_journey.png", "cell": [128, 128], "frames": 10, "anchor": [64, 64], "fps": 0},
+  "evolution_eyes": {
+    "file": "evolution_eyes.png",
+    "cell": [384, 64],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [2, 32],
+    "bodyRadius": 0
+  },
+  "evolution_lift": {
+    "file": "evolution_lift.png",
+    "cell": [
+      80,
+      148
+    ],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [
+      40,
+      74
+    ],
+    "bodyRadius": 0
+  },
+  "evolution_earth": {
+    "file": "evolution_earth.png",
+    "cell": [
+      320,
+      248
+    ],
+    "frames": 3,
+    "fps": 0,
+    "anchor": [
+      160,
+      124
+    ],
+    "bodyRadius": 0
+  },
+  "evolution_heroes": {
+    "file": "evolution_heroes.png",
+    "mask": "evolution_heroes_mask.png",
+    "cell": [144, 144],
+    "frames": 24,
+    "anchor": [72, 135],
+    "bodyRadius": 14,
+    "hatHalo": [
+      [72, 3], [72, 3], [72, 3], [72, 3], [72, 3], [72, 3],
+      [72, 11], [72, 11], [72, 11], [72, 11], [72, 11], [72, 11],
+      [72, 13], [72, 13], [72, 13], [72, 4], [72, 4], [72, 4],
+      [72, 8], [72, 8], [72, 8], [72, 8], [72, 8], [72, 8]
+    ]
+  },
+  "bi_lamp": {"file": "bi_lamp.png", "cell": [32, 48], "frames": 10, "fps": 8, "anchor": [16, 44], "bodyRadius": 0, "load": "event:boss"},
+  "bi_lamp_arc": {"file": "bi_lamp_arc.png", "cell": [168, 100], "frames": 3, "fps": 14, "anchor": [84, 50], "bodyRadius": 0, "load": "event:boss"},
+  "bi_pelt_trail": {"file": "bi_pelt_trail.png", "cell": [48, 30], "frames": 4, "fps": 0, "anchor": [24, 15], "bodyRadius": 0, "load": "event:boss"},
+  "bi_pelt": {"file": "bi_pelt.png", "cell": [60, 36], "frames": 5, "fps": 0, "anchor": [30, 18], "bodyRadius": 0, "load": "event:boss"},
+  "bi_nail": {"file": "bi_nail.png", "cell": [122, 100], "frames": 4, "fps": 0, "anchor": [61, 50], "bodyRadius": 0, "load": "event:boss"},
+  "bi_doll": {"file": "bi_doll.png", "cell": [32, 32], "frames": 2, "fps": 0, "anchor": [16, 28], "bodyRadius": 0, "load": "event:boss"},
+  "bi_thread": {"file": "bi_thread.png", "cell": [64, 9], "frames": 1, "fps": 0, "anchor": [32, 4], "bodyRadius": 0, "load": "event:boss"},
+  "bi_thread_knot": {"file": "bi_thread_knot.png", "cell": [48, 48], "frames": 4, "fps": 0, "anchor": [24, 24], "bodyRadius": 0, "load": "event:boss"},
+  "bi_glove": {"file": "bi_glove.png", "cell": [48, 48], "frames": 4, "fps": 16, "anchor": [24, 24], "bodyRadius": 0, "load": "event:boss"},
+  "bi_shot_back": {"file": "bi_shot_back.png", "cell": [32, 32], "frames": 4, "fps": 12, "anchor": [16, 16], "bodyRadius": 0, "load": "event:boss"},
+  "bi_link": {"file": "bi_link.png", "cell": [34, 32], "frames": 3, "fps": 12, "anchor": [2, 16], "bodyRadius": 0, "load": "event:boss", "repeat": {"x": 2, "width": 30, "end": "bi_cuff", "scale": 0.5}},
+  "bi_cuff": {"file": "bi_cuff.png", "cell": [18, 18], "frames": 1, "fps": 0, "anchor": [9, 9], "bodyRadius": 0, "load": "event:boss"},
+  "bi_crown": {"file": "bi_crown.png", "cell": [60, 48], "frames": 4, "fps": 6, "anchor": [30, 45], "bodyRadius": 0, "load": "event:boss"},
+  "bi_icons": {"file": "bi_icons.png", "cell": [32, 32], "frames": 22, "anchor": [16, 16], "load": "item:boss-loot"},
+  "bi_souls": {"file": "bi_souls.png", "cell": [64, 48], "frames": 6, "anchor": [32, 40], "load": "item:boss-loot"},
+  "bi_swarm": {"file": "bi_swarm.png", "cell": [32, 32], "frames": 4, "anchor": [16, 16], "load": "item:boss-loot"},
+  "bi_horns": {"file": "bi_horns.png", "cell": [64, 40], "frames": 2, "anchor": [32, 34], "load": "item:boss-loot"},
+  "bi_horns_dust": {"file": "bi_horns_dust.png", "cell": [48, 32], "frames": 4, "anchor": [24, 28], "load": "item:boss-loot"},
+  "bi_rope": {"file": "bi_rope.png", "cell": [128, 12], "frames": 1, "anchor": [64, 6], "load": "item:boss-loot"},
+  "bi_vigil": {"file": "bi_vigil.png", "cell": [32, 48], "frames": 6, "anchor": [16, 44], "load": "item:boss-loot"},
+  "bi_spirit_tail": {"file": "bi_spirit_tail.png", "cell": [48, 48], "frames": 4, "anchor": [24, 40], "load": "item:boss-loot"},
+  "bi_rope_hook": {"file": "bi_rope_hook.png", "cell": [32, 32], "frames": 2, "anchor": [16, 16], "load": "item:boss-loot"},
+  "bi_mask": {"file": "bi_mask.png", "cell": [32, 32], "frames": 2, "anchor": [16, 16], "load": "item:boss-loot"},
+  "bi_soul_lantern": {"file": "bi_soul_lantern.png", "cell": [32, 40], "frames": 4, "anchor": [16, 6], "load": "item:boss-loot"},
+  "bi_echoes": {"file": "bi_echoes.png", "cell": [96, 96], "frames": 3, "anchor": [48, 48], "load": "item:boss-loot"},
+  "bi_pipes": {"file": "bi_pipes.png", "cell": [64, 48], "frames": 7, "anchor": [32, 44], "load": "item:boss-loot"}
 }

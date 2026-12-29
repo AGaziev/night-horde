@@ -1,9 +1,10 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Room} from './game.js';
 const dt=1/30;
 for(const mode of['early','ordinary','blocked'])test(`native body contact forwards its actual clock, ${mode}`,()=>{
- const r=new Room('BODY-CLOCK',()=>{});r.addPlayer(1,'P','witch');r.start();r.time=100;r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;r.peaks=[];
+ const r=new Room('BODY-CLOCK',()=>{});r.addPlayer(1,'P','witch');r.start();r.time=100;r.spawn=()=>{};r.breakAround=()=>{};disableEvents(r);r.peaks=[];
  const h=r.heroes.get(1);Object.assign(h,{x:mode==='early'?0:mode==='blocked'?435:40,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.verb.off=true;
  const e=r.spawnEnemy('ghoul',[h],1);Object.assign(e,{x:mode==='blocked'?449:55,y:0,speed:0});
  if(mode==='blocked'){r.startFinale([h]);Object.assign(r.fin,{cx:0,cy:0,r:449});}

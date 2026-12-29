@@ -1,10 +1,11 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Room} from './game.js';
 import {ringShotScene} from './mobility-ring-fixture.js';
 for(const aPid of[1,2])for(const reverse of[false,true])for(const shortLife of[false,true])test(`zero outward dash retains ordinary native ring shot recipient/lifetime, pid${aPid}/reverse${reverse}/short${shortLife}`,()=>{
  const normal=ringShotScene(Room,{aPid,reverse,shortLife}),blocked=ringShotScene(Room,{aPid,reverse,shortLife,press:true});
- assert.deepEqual(blocked.positions,normal.positions);assert.ok(blocked.path.duration<1e-10);
+ assert.deepEqual(blocked.positions,normal.positions);assert.equal(blocked.path,null);
  assert.deepEqual(blocked.hp,normal.hp);assert.deepEqual(blocked.taken,normal.taken);assert.deepEqual(blocked.impact,normal.impact);
  assert.deepEqual(normal.taken,shortLife?[0,0]:[0,normal.damage]);assert.equal(normal.impact[5],shortLife?0:1);
 });
@@ -18,7 +19,7 @@ for(const aPid of[1,2])for(const reverse of[false,true])for(const shortLife of[f
  assert.deepEqual(result.taken,shortLife?[0,0]:[0,result.damage]);assert.equal(result.impact[5],shortLife?0:1);
 });
 for(const previous of[false,true])test(`invalid world start is projected without sweeping its discarded prefix, previous${previous}`,()=>{
- const r=new Room('WORLD-PROJECTION',()=>{});r.addPlayer(1,'P','witch');r.start();r.spawn=()=>{};r.breakAround=()=>{};r.events.next=Infinity;
+ const r=new Room('WORLD-PROJECTION',()=>{});r.addPlayer(1,'P','witch');r.start();r.spawn=()=>{};r.breakAround=()=>{};disableEvents(r);
  const h=r.heroes.get(1);Object.assign(h,{x:100010,y:0,hp:100,maxHp:100,iframes:0,ward:0});h.weapons.clear();h.verb.off=true;
  if(previous)h.hostilePos={x:100000,y:0};else delete h.hostilePos;
  r.hostile.push({id:r.nextId++,x:100030,y:0,vx:0,vy:0,life:1,dmg:8,from:'spitter:shot'});

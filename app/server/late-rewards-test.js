@@ -49,9 +49,10 @@ for (const rules of [current, { smithy: true, forgeItems: true }, { smithy: true
 		room.events.deal(first, ALTAR_DEALS[0]);
 		room.caravan = { status: 'open', expires: 495 };
 		const middle = join(room, 3);
-		assert.equal(middle.smithyPower, .24);
+		assert.equal(middle.smithyPower, rules.forgeLevels ? .12 : .24);
+		if (rules.forgeLevels) assert.equal(middle.bossItems.queue.length, 1);
 		assert.equal(middle.smithyPower, early.smithyPower);
-		assert.equal(first.smithyPower, .36);
+		assert.equal(first.smithyPower, rules.forgeLevels ? .24 : .36);
 		assert.equal(claimCaravan(room), true);
 		assert.equal(claimCaravan(room), false);
 
@@ -63,7 +64,7 @@ for (const rules of [current, { smithy: true, forgeItems: true }, { smithy: true
 		guardKilled(room, { outpost: post });
 		assert.equal(openOutpostChest(room, post), true);
 		const late = join(room, 4);
-		assert.equal(late.smithyPower, .72);
+		assert.equal(late.smithyPower, rules.forgeLevels ? .6 : .72);
 		assert.equal(late.smithyPower, middle.smithyPower);
 		assert.equal(late.victoryBanner, true);
 		assert.equal(late.mods.areaMul, middle.mods.areaMul);

@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room, Hub } from './game.js';
@@ -19,7 +20,8 @@ function party(heroes = ['spearmaiden'], mode = 'lunch') {
 	heroes.forEach((hero, i) => r.addPlayer(i + 1, hero, hero, null, String(i + 1)));
 	assert.equal(r.start(), true);
 	r.spawn = () => {};
-	r.events.next = r.nextEliteT = r.nextInvasionT = Infinity;
+	disableEvents(r);
+	r.nextEliteT = r.nextInvasionT = Infinity;
 	r.peaks = [];
 	r.bossAt = [];
 	const at = time => { r.time = time - dt; r.tick(dt); };

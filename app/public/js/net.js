@@ -27,6 +27,17 @@ function connectionQuery({ sid, tab }, stream) {
 	return stream === undefined ? query : `${query}&stream=${stream}`;
 }
 
+async function postMessages(net, attempt, batch, signal) {
+	const res = await fetch(`/api/send?${connectionQuery(net, attempt)}`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(batch.length === 1 ? batch[0] : batch),
+		signal,
+	});
+	if (!res.ok) throw new Error('HTTP ' + res.status);
+	await res.text();
+}
+
 export class Net {
 	constructor() {
 		this.sid = readSid();
@@ -103,7 +114,7 @@ export class Net {
 	}
 
 	transportQuery(stream) {
-		return `${connectionQuery(this, stream)}&v=${PROTO}&living=${LIVING_PROTOCOL}`;
+		return `${connectionQuery(this, stream)}&v=${PROTO}&living=${LIVING_PROTOCOL}&kit=1`;
 	}
 
 	connectWs(id) {
@@ -380,6 +391,12 @@ export class Net {
 		if (this.transport === 'WS' && this.ws && this.ws.readyState === 1) {
 			this.ws.send(JSON.stringify(msg));
 		} else if (this.transport === 'SSE') {
+			// Запрос удержания пришёл с сервера: исходный рывок уже доставлен.
+			// Подтверждение относится к одному рывку и не ждёт ответа на его POST.
+			if (msg.t === 'dash-hold') {
+				postMessages(this, this.attempt, [msg], AbortSignal.timeout(POST_TIMEOUT)).catch(() => {});
+				return;
+			}
 			this.outbox.push(msg);
 			if (!this.posting) queueMicrotask(() => this.flush());
 		}
@@ -423,14 +440,7 @@ export class Net {
 		this.posting = request;
 		const timeout = setTimeout(() => request.controller.abort(), POST_TIMEOUT);
 		try {
-			const res = await fetch(`/api/send?${connectionQuery(this, request.attempt)}`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(request.batch.length === 1 ? request.batch[0] : request.batch),
-				signal: request.controller.signal,
-			});
-			if (!res.ok) throw new Error('HTTP ' + res.status);
-			await res.text();
+			await postMessages(this, request.attempt, request.batch, request.controller.signal);
 		} catch {
 			if (this.posting === request && request.attempt === this.attempt) this.emit('send-error', { messages: request.batch });
 		} finally {

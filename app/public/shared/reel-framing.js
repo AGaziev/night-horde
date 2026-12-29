@@ -1,0 +1,28 @@
+// Окно боевого превью 16:9. Левый край, верх и ширина в процентах исходного фильма.
+// В широких сценах в кадре остаются оба конца приёма.
+export const REEL_FRAMES = {
+	sabbath: [10, 3, 80],
+	witchBroom: [17, 0, 83],
+	witchHat: [18, 17, 80],
+	focus: [15, 8, 74],
+	rangerHeads: [8, 5, 91],
+	rangerSheaf: [8, 3, 81],
+	alchemistGlass: [7, 0, 90],
+	fuel: [1, 3, 80],
+	quicksilver: [8, 2, 81],
+	ranks: [17, 7, 76],
+	spearmaidenFence: [3, 1, 82],
+	spearmaidenSweep: [14, 2, 80],
+	outpost: [15, 0, 82],
+	knightOle: [17, 8, 74],
+	knightSpringboard: [3, 1, 95],
+	whirl: [7, 2, 80],
+	smithBlow: [9, 5, 77],
+	smithAnvil: [15, 0, 85],
+	heraldCall: [4, 3, 79],
+	heraldAlarm: [5, 2, 80],
+	heraldStreet: [16, 0, 84],
+	stormcallerHold: [14, 3, 79],
+	stormcallerPet: [0, 2, 81],
+	stormcallerArrow: [10, 0, 82],
+};

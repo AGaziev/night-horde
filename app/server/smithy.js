@@ -1,8 +1,12 @@
 // #672. XP grants personal decisions. The shared clock still drives the v92/v94 fallback.
+import { PATH_LEVELS, trialPathHeroes } from '../public/shared/weapon-paths.js';
+import { answerPath, eventPath, initPaths, queuePath, syncPaths } from './path-draft.js';
+import { initBossItems } from './boss-items.js';
+import { enableMoments, land, nextMoment, stepMoment } from './evolution-moment.js';
 import { randomUUID } from 'node:crypto';
 import { BASE_MAGNET, MAX_LEVEL } from '../public/shared/content.js';
 import { allowed, dealt, gearOf, options, specs } from '../public/shared/arsenal.js';
-import { EVOLUTION_HANDS, evolutionChoices } from '../public/shared/evolutions.js';
+import { EVOLUTION_HANDS, evolutionCards, evolutionChoices } from '../public/shared/evolutions.js';
 import { VITALS, heartHp } from '../public/shared/forge-vitals.js';
 import { drawBandage, drawLine, moveLine, newVitals, noteVital, passVital, triggerBandage, useBandage } from './forge-vitals.js';
 import { ITEM_STEPS, ITEM_WINDOW, itemOptions } from '../public/shared/forge-items.js';
@@ -64,7 +68,7 @@ function advance(h, stage, until) {
 
 // Level one starts empty. Only draw the front of the queue, so the next hand
 // always reflects the player's last pick, even after gaining many levels at once.
-const pending = h => h.level - 1 - h.smithy.stage;
+const pending = h => h.pathDraft ? h.pathDraft.queue.length : h.level - 1 - h.smithy.stage;
 
 // #693. Levels count when they are earned: a due evolution jumps over the queue and waits for one open hand at most.
 // The first hand always teaches a move of the body. A turn with nothing to show yet is kept.
@@ -79,7 +83,7 @@ function offerLevel(room, h, displayed = null) {
 	if (pending(h) <= 0) return;
 	const bandage = drawBandage(h);
 	if (!displayed) { // T stays inside the same hand
-		h.evoTurn = bandage ? -1 : evolutionTurn(h);
+		h.evoTurn = bandage || h.momentIndex !== undefined ? -1 : evolutionTurn(h);
 		if (h.evoTurn >= 0) h.evoTurns++;
 	}
 	if (h.evoTurn >= 0) moveLine(h);
@@ -88,7 +92,8 @@ function offerLevel(room, h, displayed = null) {
 	// Only accepted choices advance the personal draw. Keep earlier rerolls
 	// private, including a displaced bandage. Resuming resends the same hand.
 	h.forgeShown = displayed ? [...(h.forgeShown ?? []), ...displayed] : [];
-	const cards = options(h.hero, h.smithy.picks, h.forgeSeed, h.forgeRejects, vital, displayed, h.evoTurn, h.forgeShown);
+	const ordinary = h.momentIndex === undefined ? h.smithy.picks : h.smithy.picks.filter(id => !evolutionCards[id]);
+	const cards = options(h.hero, ordinary, h.forgeSeed, h.forgeRejects, vital, displayed, h.evoTurn, h.forgeShown, h.arsenal);
 	h.smithyChoice = { id: randomUUID(), options: cards };
 }
 
@@ -97,14 +102,16 @@ export function initSmithy(room, h) {
 	h.smithy = createSmithy();
 	h.smithyRewards = [];
 	h.victoryBanner = room.outposts?.status === 'won';
-	h.smithyPower = (room.bossChests + clock.eliteChests) * REWARD_POWER.chest
+	h.smithyPower = ((clock.forgeLevels ? 0 : room.bossChests) + clock.eliteChests) * REWARD_POWER.chest
 		+ (room.caravan?.status === 'claimed' ? REWARD_POWER.caravan : 0)
 		+ (h.victoryBanner ? REWARD_POWER.outposts : 0);
 	h.smithyBurst = 0;
 	h.smithyKills = 0;
 	h.smithyChoice = null;
 	if (clock.forgeLevels) {
+		initBossItems(room, h);
 		h.smithy.levels = true;
+		h.momentEntry = room.time;
 		h.smithy.items = [];
 		h.smithy.picks = [];
 		h.evoTurns = 0;
@@ -114,6 +121,10 @@ export function initSmithy(room, h) {
 		h.forgeRejects = 0;
 		h.rerolls = 3;
 		h.vitals = newVitals();
+		if (clock.weaponPaths && trialPathHeroes.includes(h.hero)) {
+			h.smithyPower = clock.eliteChests * REWARD_POWER.chest;
+			return initPaths(room, h);
+		}
 		return offerLevel(room, h); // Late arrivals already have their own catch-up level.
 	}
 	if (clock.forgeItems) {
@@ -127,21 +138,63 @@ export function initSmithy(room, h) {
 	}
 }
 
-export function sendSmithy(room, h, reward = null, heal = 0) {
-	if (reward && (h.smithy.items || reward !== 'pick')) h.smithyRewards.push([Math.round(room.time * 10) / 10, reward]);
+export function sendSmithy(room, h, reward = null, heal = 0, picked = null) {
+	if (h.pathDraft) {
+		heal = Math.round(h.pathDraft.healed);
+		h.pathDraft.healed = 0;
+	}
+	if (reward && (reward !== 'pick' || h.smithy.items && !h.pathDraft)) h.smithyRewards.push([Math.round(room.time * 10) / 10, reward]);
 	const next = nextStep(room.smithyClock);
 	room.send(h.pid, {
-		t: 'smithy', ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
+		t: 'smithy', rev: room.smithyRev = (room.smithyRev ?? 0) + 1, ...smithyBuild(h.smithy), tm: roundTime(room.time), choice: h.smithyChoice,
 		// `aidSpent` only grows, so a late packet can't put a used bandage back into the HUD.
+		...(h.momentIndex !== undefined ? { flight: h.flight ? { ...h.flight } : null, flightRevision: h.flightRevision ?? 0, nextFlight: nextMoment(room, h) } : {}),
 		...(h.smithy.levels ? { pending: pending(h), rerolls: h.rerolls, aid: h.vitals.aid, aidSpent: h.vitals.spent }
 			: h.smithy.items ? { nextLevel: ITEM_STEPS[room.smithyClock.stage]?.level ?? null, speedBonus: h.forgeGrowth >= 1 } : {}),
+		...(h.pathDraft ? { pathRevision: h.pathDraft.revision, bonusGrowth: h.pathDraft.bonusGrowth } : {}),
+		...(picked ? { picked } : {}),
 		level: h.level, next: next === null ? null : Math.ceil(next), reward, burstUntil: h.smithyBurst, ...(heal ? { heal } : {}),
 	});
 }
 
 export function smithyAction(room, pid, msg) {
 	const h = room.heroes.get(pid), choice = h?.smithyChoice;
-	if (room.state !== 'play' || !choice || h.offline || msg.id !== choice.id || (choice.until != null && room.time >= choice.until)) return;
+	if (room.state === 'play' && h?.smithy?.levels && !h.offline) {
+		if (msg.t === 'evolution-ready') {
+			if (h.momentIndex !== undefined) return;
+			enableMoments(room, h);
+			if (h.pathDraft) {
+				h.pathDraft.evolution = null;
+				syncPaths(room, h);
+				room.updateFrozen();
+			} else if (h.evoTurn >= 0 && choice) offerLevel(room, h);
+			return sendSmithy(room, h);
+		}
+		// The answer to an accepted choice may be lost. A repeat with its old number takes nothing and brings the state.
+		const current = msg.t === 'evolution-pick' ? h.flight?.id : h.flight ? null : choice?.id;
+		if (msg.t !== 'evolution-focus' && msg.id !== current) return sendSmithy(room, h);
+		if (h.flight) {
+			const f = h.flight;
+			if (msg.id !== f.id || room.time >= f.until || !Number.isInteger(msg.i) || !f.options[msg.i]) return;
+			if (msg.t === 'evolution-focus') f.index = msg.i;
+			if (msg.t === 'evolution-pick') {
+				f.index = msg.i;
+				land(room, h);
+				sendSmithy(room, h);
+			}
+			return;
+		}
+	}
+	if (!['smithy', 'smithy-open'].includes(msg.t)) return;
+	if (room.state !== 'play' || !choice || (h.bossItems?.hand && !h.bossItems.suspended) || h.offline || msg.id !== choice.id || (choice.until != null && room.time >= choice.until)) return;
+	if (h.pathDraft) {
+		if (msg.t !== 'smithy' || !Number.isInteger(msg.i) || msg.i < 0 || msg.i >= choice.options.length) return;
+		if (syncPaths(room, h)) { sendSmithy(room, h); room.updateFrozen(); return; }
+		const heal = answerPath(room, h, msg.i);
+		if (heal !== null) sendSmithy(room, h, 'pick', heal, choice.options[msg.i]);
+		room.updateFrozen();
+		return;
+	}
 	if (msg.t === 'smithy-open') {
 		if (typeof msg.v !== 'boolean') return;
 		// If another hero joined in flight, release the sender's pending R key without pausing the party.
@@ -167,10 +220,11 @@ export function smithyAction(room, pid, msg) {
 		}
 		const id = choice.options[msg.i];
 		if (!allowed(h.arsenal, id, h.hero)) return;
+		if (h.evoTurn >= 0) h.bossItems.afterEvo = room.time + 1;
 		passVital(h, id);
-		h.smithy.items.push(...dealt(h.arsenal, id));
+		h.smithy.items.push(...(h.smithy.stage === 0 ? [id] : dealt(h.arsenal, id)));
 		h.smithy.picks.push(id);
-		h.smithy.stage = h.smithy.picks.length;
+		h.smithy.stage++;
 		h.arsenal = gearOf(h.smithy.items);
 		h.forgeRejects = 0;
 		updateGear(room, h); // «Крепкое сердце» fills its own increase, once
@@ -205,7 +259,15 @@ function updateGear(room, h) {
 
 export function smithyTick(room) {
 	const clock = room.smithyClock;
-	if (clock.forgeLevels) return;
+	if (clock.forgeLevels) {
+		for (const h of room.heroes.values()) {
+			const flightChanged = stepMoment(room, h);
+			const pathChanged = h.pathDraft && syncPaths(room, h);
+			if (flightChanged || pathChanged) sendSmithy(room, h);
+			if (pathChanged) room.updateFrozen();
+		}
+		return;
+	}
 	const now = roundTime(room.time);
 	for (const h of room.heroes.values()) {
 		if (h.smithyChoice && now >= h.smithyChoice.until) {
@@ -252,11 +314,23 @@ export function smithyTick(room) {
 	}
 }
 
+export function grantOwnCard(room, h) {
+	const heal = eventPath(room, h);
+	if (heal !== null) {
+		sendSmithy(room, h, 'event', heal);
+		room.updateFrozen();
+	}
+}
+
 export function smithyReward(room, h, source) {
 	let heal = 0;
 	if (source === 'level') {
 		if (h.smithy.levels) {
-			if (!h.smithyChoice) offerLevel(room, h);
+			if (h.pathDraft) {
+				updateGear(room, h);
+				if (PATH_LEVELS.includes(h.level)) queuePath(room, h, h.level);
+				room.updateFrozen();
+			} else if (!h.smithyChoice) offerLevel(room, h);
 			return sendSmithy(room, h, source);
 		}
 		room.smithyClock.level = Math.max(room.smithyClock.level, h.level);
@@ -285,6 +359,25 @@ export function smithyMods(h, m) {
 		const { speed, reach } = specs(h.hero, h.arsenal);
 		m.speedMul *= speed / h.speed;
 		m.magnetMul *= reach / BASE_MAGNET;
+		if (h.pathDraft) {
+			const steps = h.level - 1 + h.pathDraft.bonusGrowth;
+			if (h.hero === 'stormcaller') {
+				m.dmgMul += .09 * steps;
+				// Веер распределяет молнии по толпе. Добавка против одной крупной цели
+				// догоняет поздние повторы обычной Кузни, не ускоряя сбор опыта.
+				const late = Math.min(16, Math.max(0, steps - 16));
+				m.pathBossMul = 1 + .025 * Math.min(16, steps) + .008 * late ** 2;
+			} else if (h.hero === 'smith') {
+				m.dmgMul += .125 * steps + .075 * Math.max(0, steps - 18);
+			} else {
+				// Начальный звон уже перекрывает обычный. Основной рост — после босса I.
+				m.dmgMul += .004 * steps + .073 * Math.min(14, Math.max(0, steps - 6))
+					+ .048 * Math.max(0, steps - 20);
+			}
+			const vitality = h.hero === 'herald' ? .16 : .12;
+			m.maxHp += h.baseHp * vitality * steps / (steps + 12);
+			m.regen += h.baseHp * .000025 * Math.min(24, steps);
+		}
 		m.dmgMul += h.smithyPower; // Explicit chest, altar, caravan or outpost rewards only.
 		return;
 	}

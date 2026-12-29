@@ -67,8 +67,16 @@ function stage(cards, { me = 1, path = () => null, lag = () => 0 } = {}) {
 		e.spd = 0;
 		return e;
 	};
+	const serverCords = new Map();
 	s.send = key => {
 		const msg = JSON.parse(JSON.stringify(room.snapshot())), packed = encoder.encode(msg);
+		// Запоминаем состояние комнаты до доставки. Кадр выберет свой снимок из очереди.
+		const targets = new Map();
+		for (const q of h.arsenalState?.lines ?? []) {
+			const target = [Math.round(q.x), Math.round(q.y)];
+			targets.set(target.join(), target);
+		}
+		serverCords.set(msg.tm, targets);
 		s.fx.push(...msg.fx);
 		s.mail.push({ at: clock + lag(room.time), msg: JSON.parse(JSON.stringify(key || packed.isKey ? packed.key() : packed.delta)) });
 	};
@@ -84,7 +92,8 @@ function stage(cards, { me = 1, path = () => null, lag = () => 0 } = {}) {
 		const { ctx, ropes } = painter();
 		s.squad.update(game);
 		s.threads.draw(ctx, { squad: s.squad }, game);
-		s.frames.push({ clock, tm: game.view.tm, ropes, hero: game.playerPos(1, {}) });
+		const targets = serverCords.get(game.view.b?.tm);
+		s.frames.push({ clock, tm: game.view.tm, targets, ropes, hero: game.playerPos(1, {}) });
 		return ropes;
 	};
 	s.run = (seconds, act) => {
@@ -113,16 +122,47 @@ function stage(cards, { me = 1, path = () => null, lag = () => 0 } = {}) {
 }
 
 const key = r => r.from.map(Math.round).join();
-// Unbroken runs of frames for every settled anchor.
-function lives(frames, anchors) {
-	return anchors.map(a => {
-		const seen = frames.map(f => f.ropes.some(r => key(r) === a));
-		return seen.filter((v, i) => v && !seen[i - 1]).length;
-	});
+// В этой сцене часы вида идут вперёд. Положение конца при смене зацепа или втягивании
+// зависит от времени с начала перехода. Округлённый пиксель не определяет шнур.
+function cordEnd(from, to, elapsed) {
+	if (!from || elapsed >= .12) return to;
+	return to.map((v, i) => from[i] + (v - from[i]) * (elapsed / .12));
+}
+
+function checkCordLives(frames) {
+	let live = new Map(), retiring = [];
+	const seen = new Set();
+	for (const { tm, targets = new Map(), ropes, hero } of frames) {
+		// Снимок задаёт ключ зацепа. Если ключ позже вернётся, у него будет новое начало.
+		const ended = [];
+		for (const [id, life] of live) if (!targets.has(id)) {
+			ended.push(cordEnd(life.from, life.target, tm - life.start));
+		}
+		const next = new Map(), expected = [];
+		for (const [id, target] of targets) {
+			const life = live.get(id) ?? { target, from: ended.shift(), start: tm };
+			next.set(id, life);
+			expected.push(cordEnd(life.from, target, tm - life.start));
+			seen.add(id);
+		}
+		live = next;
+		retiring.push(...ended.map(from => ({ from, start: tm })));
+		retiring = retiring.filter(q => tm - q.start < .12);
+		for (const q of retiring) expected.push(cordEnd(q.from, [hero.x, hero.y], tm - q.start));
+
+		const drawn = ropes.map(r => r.from);
+		assert.equal(drawn.length, expected.length, 'число нарисованных шнуров в ' + tm);
+		for (const [x, y] of expected) {
+			const i = drawn.findIndex(([a, b]) => Math.hypot(a - x, b - y) < 1e-9);
+			assert.notEqual(i, -1, `нет шнура из (${x}, ${y}) в ${tm}`);
+			drawn.splice(i, 1);
+		}
+	}
+	return seen;
 }
 const circle = t => ({ x: 160 * Math.sin(t * 1.4), y: 160 - 160 * Math.cos(t * 1.4) });
 
-for (const me of [1, 2]) test(`#710 a cord is drawn in every frame of its life and ends at the hero, screen of player ${me}`, () => {
+function checkCircle(me) {
 	const s = stage(['cord', 'cord', 'cord'], { me, path: circle });
 	if (me === 2) Object.assign(s.ally, { x: 0, y: 300 });
 	for (let i = 0; i < 12; i++) s.foe(Math.cos(i) * 230, 160 + Math.sin(i) * 230);
@@ -147,11 +187,32 @@ for (const me of [1, 2]) test(`#710 a cord is drawn in every frame of its life a
 		assert.equal(new Set(f.ropes.map(r => r.from.join())).size, f.ropes.length, 'no double lines');
 	}
 	assert.ok(anchors.size >= 4);
-	const times = lives(s.frames, [...anchors]);
-	assert.ok(times.every(n => n <= 1), 'each cord comes and goes once');
-	assert.ok(times.filter(n => n === 1).length >= anchors.size - 1);
+	const seen = checkCordLives(s.frames);
+	assert.ok([...anchors].filter(id => seen.has(id)).length >= anchors.size - 1);
 	assert.equal(s.game.wireFx.length, 0, 'nothing flashes');
 	assert.ok(s.fx.some(f => f[0] === 'hit'), 'the victims show the hit');
+	return s.frames;
+}
+
+for (const me of [1, 2]) test(`#710 a cord is drawn in every frame of its life and ends at the hero, screen of player ${me}`, () => checkCircle(me));
+
+// Состояние генератора на входе в сцену напарника позволяет повторить её отдельно.
+for (const [seed, sceneSeed, anchor] of [
+	[81, 4032983002, '13,41'],
+	[135, 2875932776, '14,43'],
+	[1549107668, 3271717161, '13,41'],
+	[3837847961, 2323818562, '13,41'],
+]) test(`#891 движущийся шнур пересекает будущую точку зацепа, зерно ${seed}`, t => {
+	let state = sceneSeed;
+	t.mock.method(Math, 'random', () => {
+		state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+		return state / 2 ** 32;
+	});
+	const frames = checkCircle(2);
+	const crossing = frames.findIndex(f => !f.targets?.has(anchor) && f.ropes.some(r => key(r) === anchor && r.from.join() !== anchor));
+	const settled = frames.findIndex(f => f.targets?.has(anchor) && f.ropes.some(r => r.from.join() === anchor));
+	assert.ok(crossing >= 0 && settled > crossing + 1);
+	assert.ok(frames.slice(crossing + 1, settled).some(f => f.ropes.every(r => key(r) !== anchor)));
 });
 
 test('#710 a replaced cord hooks onto the new point without a gap, the finished one is pulled in once', () => {

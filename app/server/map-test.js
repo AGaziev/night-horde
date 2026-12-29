@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // Issue #34: run maps. Registry, deterministic «Гиблая топь» pools, host choice in the lobby, start/resync/rooms,
 // Daily and Horde limits, equal slowdown of enemies, the run log, and unchanged run length on every map.
 import assert from 'node:assert/strict';
@@ -136,7 +137,7 @@ import { MAPS, MAP_IDS, DEFAULT_MAP, mapOf, sanitizeMap, mapSpeedAt, mirePoolAt,
 		const room = hub.players.get(1).room;
 		hub.handle(2, { t: 'join', code: room.code, hero: 'witch' });
 		room.start();
-		room.enemies.length = 0; room.events.next = Infinity; room.spawn = () => {}; room.time = 300;
+		room.enemies.length = 0; disableEvents(room); room.spawn = () => {}; room.time = 300;
 		for (const h of room.heroes.values()) h.level = 6;
 		sent.length = 0;
 		hub.handle(3, { t: 'join', code: room.code, hero: 'ranger' });

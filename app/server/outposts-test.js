@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { MAX_ENEMIES, enemyHpScale, ENEMIES, xpForNext } from '../public/shared/content.js';
@@ -145,7 +146,7 @@ for(const [initialSeed,sx] of [[19,1],[101,-1]]) {
  Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  try {
   const {r,hs}=setup(8);
-  r.peaks=[];r.bossAt=[];r.nextEliteT=r.nextInvasionT=Infinity;r.events.next=Infinity;
+  r.peaks=[];r.bossAt=[];r.nextEliteT=r.nextInvasionT=Infinity;disableEvents(r);
   hs.forEach((h,i)=>{h.x=sx*(100000-i*20);h.y=-100000+i*30;h.verb.off=true;if(i===7){h.st=1;h.hp=0;}});
   r.time=r.runLength*2/3-.02;r.tick(.01);r.tick(.02);
   for(let i=0;i<8&&r.outposts.posts.length<9;i++)r.tick(1);

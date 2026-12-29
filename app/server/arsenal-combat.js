@@ -1,15 +1,17 @@
 // #672. A cast snapshots its gear and source. Only a native attack can leave an
 // anchor, start a return or copy itself. Secondary strikes can still light powder.
-import { ENEMIES, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
+import { ENEMIES, FORGE_BOSS_DAMAGE, HEROES, PLAYER_IFRAMES, TICK_HZ } from '../public/shared/content.js';
 import { GUARD, specs, HAMMER_REACH } from '../public/shared/arsenal.js';
 import { castCdMul, fullChase } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
-import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
+import { castLamp, count, effectSource, inheritOrigin, lampPower, later, tickBarbs, usable } from './arsenal-effects.js';
 
+import { recordBossAttack } from './boss-items.js';
 import { mountRow } from './evo-puppet.js';
 import * as ranger from './evo-ranger.js';
 import * as witch from './evo-witch.js';
 import * as spearmaiden from './evo-spearmaiden.js';
+import { chainStrike, shapedStorm, stormRoutes } from './chain-storm.js';
 import * as stormcaller from './evo-stormcaller.js';
 import * as alchemist from './evo-alchemist.js';
 import { loosen } from './evo-alchemist-glass.js';
@@ -20,10 +22,9 @@ import * as herald from './evo-herald.js';
 // Each native weapon can override its aim/cast and own a short-lived state.
 // Shared strikes retain the launch-time gear, including flag and spring copies.
 const weapons = { knight, alchemist, stormcaller, spearmaiden, witch, ranger, smith, herald };
-const api = { fire, missile, sourceFor, lineStrike, fromImpact, radial, nearLine, edge, targetFor, afterStorm };
+const api = { fire, whirlSides, missile, sourceFor, lineStrike, fromImpact, radial, nearLine, edge, targetFor, afterStorm };
 
 const lane = [1, 1.14, 1.45, 1.78, 2.1, 2.36, 2.63, 2.9];
-const boss = [1, 1, 1.09, 1.2, 1.26, 1.3, 1.35, 1.4];
 const lord = [2.13, 2.05, 2.6, 3.2, 3.4, 3.45, 3.4, 3.35];
 
 // Fixed protection against wave contacts and shots. The Lord, elite hazards
@@ -79,26 +80,41 @@ function build(room, h, source, scale = 1) {
 	}
 	const k = s.k,
 		n = room.heroes.size - 1;
-	const factor = h.mods.dmgMul * scale * lane[n];
+	const lamp = lampPower(h);
+	const factor = h.mods.dmgMul * scale * lane[n] * lamp;
 	const src = {
 		...source,
+		...(lamp > 1 ? { lampBoost: true } : {}),
 		smithy: {
 			// Four-player waves can bury ranged attacks under the mob count.
 			// Keep the extra clear off both boss budgets.
 			pack: (id === 'lightning' ? 1.35 : 1) * (n === 3 && packTaken[h.hero] ? 1.35 : 1),
-			boss: boss[n] / lane[n],
+			boss: FORGE_BOSS_DAMAGE[n] / lane[n],
 			lord: (lord[n] / lane[n]) * (n === 0 && id === 'aura' ? 1.25 : 1),
 		},
 	};
-	const area = k.area * h.mods.areaMul,
+	if (h.mods.pathBossMul) {
+		src.smithy.boss *= h.mods.pathBossMul;
+		src.smithy.lord *= h.mods.pathBossMul;
+	}
+	const area = k.area * h.mods.areaMul * lamp,
 		power = k.harm * factor;
+	if (h.smithy?.paths || h.bossItems?.ids?.includes('lamp')) {
+		src.emberPower = power;
+		src.emberArea = area;
+	}
 	if (!src.echo) {
+		h.arsenalLamp = lamp;
 		h.arsenalPower = power;
 		h.arsenalArea = area;
 	}
-	return { room, h, id, s, b, k, src, area, power, base: k.power * factor };
+	return { room, h, id, s, b, lamp, k: lamp === 1 ? k : { ...k, range:k.range * lamp }, src, area, power, base: k.power * factor };
 }
 const passive = (room, h) => build(room, h, room.srcOf(h.startWeapon));
+export function nativeItemStrike(room, h) {
+	const { power, src } = passive(room, h);
+	return { power, src: inheritOrigin({ raw: true, weapon: 'ward', tags: [], bossItem: true, smithy: src.smithy }, src) };
+}
 const side = (a, p, e) => (p.x - a.x) * (e.y - a.y) - (p.y - a.y) * (e.x - a.x);
 const along = (a, p, e) =>
 	((e.x - a.x) * (p.x - a.x) + (e.y - a.y) * (p.y - a.y)) / Math.max(0.0001, (p.x - a.x) ** 2 + (p.y - a.y) ** 2);
@@ -143,8 +159,8 @@ function lineStrike(c, from, to, r, dmg) {
 	count(c.h, 'special');
 }
 
-function strand(at, h, until = Infinity) {
-	return { ...position(at), from: position(h), old: position(h), until, hit: new Set(), armed: false };
+function strand(at, h, lamp, until = Infinity) {
+	return { ...position(at), from: position(h), old: position(h), lamp, until, hit: new Set(), armed: false };
 }
 
 function fromImpact(c, e) {
@@ -153,7 +169,7 @@ function fromImpact(c, e) {
 	weapons[h.hero]?.impact?.(c, e, api);
 	if (kind === 'main') {
 		if (b.cord && distance(at, h) >= 10) {
-			s.lines.push(strand(at, h, room.time + c.k.coil));
+			s.lines.push(strand(at, h, c.lamp, room.time + c.k.coil));
 			if (s.lines.length > b.cord) s.lines.shift();
 			twang(room, at.x, at.y, 0);
 		}
@@ -231,7 +247,7 @@ function missile(c, start, dir, mul, primary) {
 	if (id === 'knives' && b.special && c.kind === 'main') {
 		const lodge = q => {
 			if (s.needles.length >= 24) s.needles.shift();
-			s.needles.push({ ...position(q), from: start, a: dir, until: room.time + 3 });
+			s.needles.push({ ...position(q), from: start, lamp: c.lamp, a: dir, until: room.time + 3 });
 		};
 		shot.onEnd = lodge;
 		shot.onHit = lodge;
@@ -241,6 +257,11 @@ function missile(c, start, dir, mul, primary) {
 
 function storm(c, src) {
 	const { room, target, p, power, mul, area } = c;
+	if (shapedStorm(c.h.smithy?.paths) || c.kind === 'path') {
+		const end = chainStrike(c, src, stormRoutes(c));
+		if (end) afterStorm(c, end);
+		return;
+	}
 	const visited = [];
 	let next = target,
 		prev = p;
@@ -250,6 +271,7 @@ function storm(c, src) {
 		prev = position(next);
 		next = room.nearestFrom(prev, visited, 116 * area);
 	}
+	if (c.h.bossItems?.ids.includes('pipes')) c.chain = visited.map(e => e.id);
 	afterStorm(c, prev);
 }
 
@@ -291,10 +313,10 @@ function flask(c, spot, small) {
 }
 
 // Reach of the weapons that count the body of a target. 0 for those aiming at its centre.
-function bodyReach({ id, b, area }, range) {
+function bodyReach({ id, b, area, h }, range) {
 	if (id === 'whip') return range + (b.special ? 155 + 17 * area : 7 * (area - 1));
-	if (id === 'aura') return range + 24 * (area - 1) + (b.teeth ? 76 * area : 0);
-	if (id === 'orbit') return range + HAMMER_REACH;
+	if (id === 'aura') return range + [0, 78, 158, 158][h?.smithy?.paths?.greatBell ?? 0] + 24 * (area - 1) + (b.teeth ? 76 * area : 0);
+	if (id === 'orbit') return range + HAMMER_REACH + (h?.smithy?.paths?.longChain ? 119 : 0);
 	return 0;
 }
 
@@ -342,6 +364,20 @@ function targetFor(c, p, range) {
 
 function aim(c, p, kind, range) {
 	const target = weapons[c.h.hero]?.aim?.(c, p, kind, range, api);
+	// Занятое оружие, установленный колокол и копии атак завершают свой приём.
+	if (kind === 'main' && target !== null && c.id !== 'aura' && !target?.boss) {
+		const reach = bodyReach(c, range);
+		let nearest = null, best = Infinity;
+		for (const boss of c.room.bosses) {
+			if (boss.dead || !boss.focusTarget) continue;
+			const d = distance(p, boss);
+			if (d < best && (reach ? d <= reach + boss.r : d < range)) {
+				nearest = boss;
+				best = d;
+			}
+		}
+		if (nearest) return nearest;
+	}
 	return target === undefined ? targetFor(c, p, range) : target;
 }
 
@@ -363,7 +399,10 @@ function fire(model, from, kind, mul = 1) {
 			later(c, 0.09, () => fire(c, at, 'flag', 0.45 + (b.flag - 1) * 0.18));
 		}
 	}
-	if (weapons[h.hero]?.fire?.(c, src, api)) return true;
+	if (weapons[h.hero]?.fire?.(c, src, api)) {
+		if (kind === 'main') recordBossAttack(c);
+		return true;
+	}
 	switch (id) {
 		case 'spear':
 			if (b.teeth) {
@@ -390,7 +429,22 @@ function fire(model, from, kind, mul = 1) {
 			break;
 		}
 	}
+	if (kind === 'main') recordBossAttack(c);
 	return true;
+}
+
+// Отделившиеся плечи коромысла идут по направлению уже начатого броска.
+function whirlSides(c, target) {
+	const cast = { ...c, p: position(c.h), target, a: angle(c.h, target), kind: 'whirlSides', range: c.k.range, mul: 1 };
+	smith.fire(cast, sourceFor(cast), api);
+}
+
+// Тень воспроизводит обычное движение оружия из сохранённой точки.
+// Урон помечен источником предмета, у такого удара нет обратного вызова попадания.
+export function replayMelee(room, h, attack, src) {
+	const model = passive(room,h);
+	const c = { ...model, ...attack, room, h, b:{ teeth:attack.teeth }, kind:'face', mul:.35, src };
+	return weapons[h.hero].fire(c,src,{ ...api, sourceFor:() => src });
 }
 
 function activeFlag(c) {
@@ -427,6 +481,7 @@ export function castArsenal(room, h, id, w, dt, scale, source) {
 }
 
 function cut(c, line, flag) {
+	c = castLamp(c, line.lamp);
 	const { room, h, b, area, power, s } = c;
 	const before = line.old;
 	const armedNow = !line.armed && (flag || Math.abs(side(line, line.from, h)) / Math.max(1, distance(line, line.from)) >= 22);
@@ -479,7 +534,7 @@ function release(c) {
 }
 
 function plant(c) {
-	c.s.flag = strand(c.h, c.h);
+	c.s.flag = strand(c.h, c.h, c.lamp);
 	c.s.placed = true;
 	ring(c, c.h, 32, 1);
 	if (c.b.two) twang(c.room, c.h.x, c.h.y, 0);
@@ -545,10 +600,11 @@ export function tickArsenal(room, dt) {
 				if (q.until <= room.time) return false;
 				const lateral = Math.abs((h.x - q.from.x) * Math.sin(q.a) - (h.y - q.from.y) * Math.cos(q.a));
 				if (lateral < 46) return true;
-				const target = room.nearestFrom(q, [], c.k.range);
+				const cast = castLamp(c, q.lamp);
+				const target = room.nearestFrom(q, [], cast.k.range);
 				if (!target) return true;
 				const dir = angle(q, target);
-				missile({ ...c, p: q, a: dir, range: c.k.range, kind: 'needle', target }, q, dir, 0.64, false);
+				missile({ ...cast, p: q, a: dir, range: cast.k.range, kind: 'needle', target }, q, dir, 0.64, false);
 				count(h, 'needle');
 				return false;
 			});
@@ -578,18 +634,19 @@ export function shotImpacts(room, shot, radius, start, step, ox, oy, events) {
 	}
 }
 
-export function afterVerbDash(room, h) {
-	weapons[h.hero]?.dash?.(room, h);
+export function afterVerbDash(room, h, cast) {
+	weapons[h.hero]?.dash?.(room, h, h.smithy?.paths ? cast : undefined);
 }
 
 export function arsenalDash(room, h) {
 	const c = passive(room, h),
 		b = c.b;
-	if (b.spur) fire(c, h, 'spur', 0.65 + 0.25 * b.spur);
+	if (b.spur) fire(c, h, 'spur', 0.20 + 0.15 * b.spur);
 	if (b.buckle) {
 		plant(c);
-		fire(c, h, 'buckle', 0.69);
+		fire(c, h, 'buckle', 0.35);
 	}
+	return c;
 }
 
 export function arsenalGem(room, h, g) {
@@ -627,7 +684,7 @@ export function blockWithLine(room, h) {
 function readyBits(room, h, s) {
 	let bits = h.verb && fullChase(h) ? 2 : 0;
 	if (s?.gear.spring && s.stored) {
-		const c = { room, id: h.startWeapon, b: s.gear, area: s.k.area * h.mods.areaMul };
+		const c = { room, h, id: h.startWeapon, b: s.gear, area: s.k.area * h.mods.areaMul };
 		if (hasTarget(c, h, s.k.range)) bits |= 1;
 	}
 	return bits;

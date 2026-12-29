@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 // #759. «Перекличка», «Набат», «Улица» and their developments, one by one and together.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +20,8 @@ function scene(items, { size = 1, still = true, mode = 'lunch' } = {}) {
 	room.spawn = () => {};
 	room.peaks = [];
 	room.bossAt = [];
-	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	disableEvents(room);
+	room.nextEliteT = room.nextInvasionT = Infinity;
 	const h = room.heroes.get(1), ally = room.heroes.get(2);
 	h.x = h.y = 0;
 	h.maxHp = h.hp = 1e6;
@@ -421,4 +423,103 @@ test('#759 звук различает источники выстрела пр�
 	for (const q of room.hostile) q.from = 'одна метка';
 	hush(room, h, () => true);
 	assert.deepEqual(room.hostile.filter(q => q.life <= 0), [regular]);
+});
+
+test('#867 Перекличка расширяет фронт, проходит через второй большой колокол, вершина звенит у поворота', () => {
+	for (const rank of [1,2,3]) {
+		const s=between(['heraldCall']); s.h.smithy.paths={heraldCall:rank};
+		const e=s.enemy(150,120);
+		let bend, half, native=false;
+		s.go(1.5,0,0,()=>{
+			const q=extraRow(s.h,s.room)?.[0];
+			if (!q) return;
+			half=q[3];
+			if(q.length===7) bend=q.slice(4,6);
+			native ||= row(s.h,s.room)[1].some(w=>w[4]===1 && w[6]);
+		});
+		assert.equal(half,130); assert(loss(e)>0);
+		assert.equal(!!bend,rank>=2); assert.equal(native,rank===3);
+	}
+});
+
+test('#867 Набат полностью раскачан за 240 шагов, усиливает охват, на вершине колокол даёт три родных волны', () => {
+	for (const rank of [1,2,3]) {
+		const s=scene(['heraldAlarm']); s.h.smithy.paths={heraldAlarm:rank}; quiet(s);
+		s.go(250/s.h.speed,1,0);
+		assert.equal(extraRow(s.h,s.room)[1],3);
+		s.enemy(s.h.x+80);
+		const waves=new Set(), stops=[];
+		s.go(4,0,0,()=>{
+			for (const q of s.v()?.waves ?? []) {
+				if (q.kind===1) waves.add(q);
+				if (q.kind===5) stops.push(q.radius);
+			}
+		});
+		assert(stops.length);
+		assert.equal(stops[0],rank===1 ? 240 : 336);
+		assert.equal(waves.size,rank===3 ? 3 : 0);
+	}
+});
+
+test('#867 Улица держит ширину 240, продлевается до восьми секунд, на вершине звонят обе стороны', () => {
+	for (const rank of [1,2,3]) {
+		const s=scene(['heraldStreet']); s.h.smithy.paths={heraldStreet:rank}; quiet(s);
+		s.go(.1); s.dash(1,0);
+		const street=s.v().street, data=extraRow(s.h,s.room)[2];
+		assert.equal(data[7],120); assert.equal(street.until-street.start,rank===1 ? 5 : 8);
+		const origins=new Set(), beats=new Set();
+		s.go(2.3,0,0,()=>{
+			for(const q of s.v().waves) if(q.kind===1) { origins.add(q.x+','+q.y); beats.add(q.start); }
+		});
+		assert.equal(origins.size,rank===3 ? 2 : 0);
+		assert.equal(beats.size,rank===3 ? 3 : 0);
+	}
+});
+
+test('#867 Набат III оставляет три волны с силой и огнём удара при остановке', () => {
+	const s = scene(['heraldAlarm', 'heraldStrikes']);
+	s.h.smithy.paths = { heraldAlarm: 3 };
+	quiet(s);
+	s.go(250 / s.h.speed, 1);
+	s.enemy(s.h.x + 80);
+	Object.assign(s.h.bossItems, { ids: ['lamp'], flames: 2, nextFlame: Infinity });
+	for (let i = 0; i < 30 && !s.v()?.alarmBell; i++) s.go(dt);
+	assert.ok(s.v().alarmBell);
+	const expected = s.h.arsenalPower * 1.2;
+	s.room.hurtPlayer(s.h, 10, 'ghoul');
+	const waves = new Set(), answers = new Set();
+	s.go(4, 0, 0, () => {
+		for (const w of s.v().waves) {
+			if (w.kind === 1) waves.add(w);
+			if (w.kind > 5) answers.add(w);
+		}
+	});
+	assert.equal(answers.size, 2);
+	for (const w of answers) assert.ok(w.src.lampBoost);
+	assert.equal(waves.size, 3);
+	for (const w of waves) {
+		assert.equal(w.damage, expected);
+		assert.ok(w.src.lampBoost);
+	}
+});
+
+test('#867 Обе стороны Улицы III сохраняют силу рывка до последующих звонов', () => {
+	const s = scene(['heraldStreet']);
+	s.h.smithy.paths = { heraldStreet: 3 };
+	quiet(s);
+	s.go(dt);
+	Object.assign(s.h.bossItems, { ids: ['lamp'], flames: 2, nextFlame: Infinity });
+	s.dash(1);
+	const expected = s.h.arsenalPower * 1.2;
+	s.h.bossItems.flames = 0;
+	s.h.mods.dmgMul *= 2;
+	const waves = new Set();
+	s.go(2.3, 0, 0, () => {
+		for (const w of s.v().waves) if (w.kind === 1) waves.add(w);
+	});
+	assert.equal(waves.size, 6);
+	for (const w of waves) {
+		assert.ok(w.src.lampBoost);
+		assert.equal(w.damage, expected);
+	}
 });

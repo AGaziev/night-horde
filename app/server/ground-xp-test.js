@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { Room } from './game.js';
+import { tickBossHands } from './boss-items.js';
 import { icefortressTick } from './duo-wave1.js';
-import { DUOS, orbitAngle, MAX_GEMS, PLAYER_RADIUS } from '../public/shared/content.js';
+import { BREAK_DROPS, DUOS, ITEM_TYPES, orbitAngle, MAX_GEMS, PLAYER_RADIUS } from '../public/shared/content.js';
 import { SnapshotDecoder } from '../public/js/snapshot-codec.js';
 
 const hooks = registerHooks({ resolve(id, context, next) {
@@ -42,26 +43,26 @@ test('Остывший опыт лежит на месте. Магнит рас�
 	assert.equal(ally.xp, h.xp);
 });
 
-test('Двое в сети собирают с края полосы, за Магнитом остаётся ещё 22 единицы', () => {
+test('Радиус шага и прибавка Магнита одинаковы с напарником в сети и без него', () => {
 	const { room, heroes } = battle();
 	const [guard, witch] = heroes;
 	guard.x = -500;
 	guard.offline = true;
-	room.dropGem(96, 0, 1);
-	room.dropGem(97, 0, 1);
-	room.dropGem(118, 0, 1);
-	room.dropGem(119, 0, 1);
+	room.dropGem(60, 0, 1);
+	room.dropGem(61, 0, 1);
+	room.dropGem(82, 0, 1);
+	room.dropGem(83, 0, 1);
 	const step = () => room.updateGems(1 / 30, heroes);
 	step();
-	assert.equal(room.gems.length, 4);
+	assert.deepEqual(room.gems.map(g => g.x), [61, 82, 83]);
 	guard.offline = false;
 	step();
-	assert.deepEqual(room.gems.map(g => g.x), [97, 118, 119]);
+	assert.deepEqual(room.gems.map(g => g.x), [61, 82, 83]);
 	assert.equal(room.fx.find(e => e[0] === 'footgem')[1], witch.pid);
 	witch.arsenal.reach = 1;
 	room.recalcMods(witch);
 	step();
-	assert.deepEqual(room.gems.map(g => g.x), [119]);
+	assert.deepEqual(room.gems.map(g => g.x), [83]);
 	assert.equal(witch.xp, 3 * room.xpMul);
 	assert.equal(guard.xp, witch.xp);
 });
@@ -326,4 +327,89 @@ test('Без живых героев в сети зов не появляетс�
 	for (const h of heroes) { h.x = it.x; h.y = it.y; }
 	room.updateItems(1, heroes);
 	assert.deepEqual(room.items, [it]);
+});
+
+test('Зов ждёт освобождения поля после события, каравана, аванпостов и пика', () => {
+	const { room, heroes } = battle();
+	stock(room, heroes);
+	for (const [owner, key, busy] of [
+		[room.events, 'cur', { id: 'star' }],
+		[room.eventSlots, 'route', { id: 'seals' }],
+		[room.eventSlots, 'hunt', { id: 'hunt' }],
+		[room, 'caravan', { status: 'guarded' }],
+		[room, 'caravan', { status: 'open' }],
+		[room, 'outposts', { status: 'active' }],
+		[room, 'peak', { id: 'rush' }],
+	]) {
+		owner[key] = busy;
+		room.placeGroundCall(heroes);
+		assert.deepEqual(room.items, []);
+		owner[key] = null;
+	}
+	room.placeGroundCall(heroes);
+	assert.equal(room.items.length, 1);
+});
+
+test('Зов обходит обе наковальни, находку и сундук. Карта босса остаётся доступной после подбора', () => {
+	const { room, heroes } = battle();
+	stock(room, heroes);
+	const [h] = heroes;
+	const placed = () => {
+		room.placeGroundCall(heroes);
+		return room.items.find(it => it.groundCall);
+	};
+	const anvil = placed();
+	h.arsenalState = { smithAnvil: anvil };
+	const old = placed();
+	h.arsenalState.oldAnvils = [old];
+	const stake = placed();
+	room.mapFinds.add(stake.x, stake.y);
+	const next = placed();
+	const chest = room.dropItem('chest', next.x, next.y);
+	const call = placed();
+	for (const p of [anvil, old, stake, chest]) assert.ok(Math.hypot(p.x-call.x, p.y-call.y) > 64);
+	const boss = room.spawnBoss('ram', heroes, 1);
+	room.killEnemy(boss, h);
+	tickBossHands(room, 1/30);
+	const hand = h.bossItems.hand;
+	assert.ok(hand);
+	h.x = call.x; h.y = call.y;
+	room.updateItems(1/30, heroes);
+	assert.equal(room.gems.length, 0);
+	assert.ok(room.items.includes(chest));
+	assert.equal(h.bossItems.hand.id, hand.id);
+	room.handle(h.pid, { t: 'boss-pick', id: hand.id, i: hand.index });
+	assert.ok(h.bossItems.ids.includes(hand.options[hand.index]));
+});
+
+test('Разбитая бочка даёт горсть опыта в Кузне и прежний магнит в классике', t => {
+	const { room, heroes } = battle(1);
+	const index = BREAK_DROPS.findIndex(([id]) => id === 'magnet');
+	const weight = rows => rows.reduce((sum, [, w]) => sum+w, 0);
+	t.mock.method(Math, 'random', () => (weight(BREAK_DROPS.slice(0,index))+.5) / weight(BREAK_DROPS));
+	room.events.cur = { id: 'star' };
+	const prop = { x: 700, y: 0, tx: 1, ty: 0 };
+	room.breakProp(prop, heroes[0]);
+	assert.equal(room.gems.length, 5);
+	assert.equal(room.gems.reduce((n,g) => n+g.xp, 0), 15);
+	assert.deepEqual(room.items, []);
+	const classic = new Room('CLASSIC', () => {});
+	classic.addPlayer(1, 'Герой', 'knight');
+	assert.ok(classic.start());
+	classic.breakProp(prop, classic.heroes.get(1));
+	assert.deepEqual(classic.items.map(it => ITEM_TYPES[it.type]), ['magnet']);
+});
+
+test('На заполненном поле зов освобождает место для награды события', () => {
+	for (const type of ['chest', 'star']) {
+		const { room, heroes } = battle(1);
+		stock(room, heroes);
+		room.placeGroundCall(heroes);
+		assert.ok(room.items[0].groundCall);
+		for (let i=0; i<79; i++) room.dropItem('chest', 1000, 0);
+		const reward = room.dropItem(type, 900, 0);
+		assert.ok(reward && room.items.includes(reward));
+		assert.equal(room.items.length, 80);
+		assert.ok(room.items.every(it => !it.groundCall));
+	}
 });

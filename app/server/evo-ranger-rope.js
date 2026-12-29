@@ -1,9 +1,9 @@
 // #687 «Сноп» and «Волоком». The hero trails a rope. Closed around a pack, it ties everyone
 // into one bundle that hops after him, or is dragged behind as a flail.
 import { distance, position, round } from './smithy-native.js';
-import { count, effectSource } from './arsenal-effects.js';
+import { castLamp, count, effectSource } from './arsenal-effects.js';
 import { ordinary } from './evo-common.js';
-import { clearOfHeroes, hold, heldBy, loose, owe, owedTo, pass, release } from './evo-puppet.js';
+import { clearOfHeroes, hold, heldBy, loose, owe, pass, release } from './evo-puppet.js';
 import { movingCircleImpact } from '../public/shared/combat-geometry.js';
 import { FALL, HEADS, fall } from './evo-ranger-heads.js';
 
@@ -78,7 +78,7 @@ function tie(c, { small, big, from }) {
 	const mid = small.length ? { x: small.reduce((a, e) => a + e.x, 0) / small.length, y: small.reduce((a, e) => a + e.y, 0) / small.length } : position(big[0]);
 	const at = clearOfHeroes(room, mid, 90);
 	small.sort((p, q) => distance(p, mid) - distance(q, mid));
-	const q = { at: now, x: at.x, y: at.y, vx: 0, vy: 0, mode: 0, since: now, hops: 0, jolt: 0, bodies: [], seen: new Map(), hit: new Map(), line: 0,
+	const q = { lamp: c.lamp, at: now, x: at.x, y: at.y, vx: 0, vy: 0, mode: 0, since: now, hops: 0, jolt: 0, bodies: [], seen: new Map(), hit: new Map(), line: 0,
 		tow: !!b.rangerTow, boss: b.rangerTow ? null : big.find(e => e.boss) ?? null, until: now + PULL + (b.rangerTow ? TOW : LIFE) };
 	// One body beside a boss is no bundle, it only falls.
 	const n = big.length && small.length < 2 ? 0 : Math.min(MOST, small.length), wide = (small.length > FEW ? 40 : 30) * Math.min(1, Math.sqrt(n / 9));
@@ -136,12 +136,34 @@ function burst(c, q) {
 // One knock is felt by all: the strongest blow of the tick reaches everyone tied by half.
 // Only one, or a blade that pierces the whole bundle would multiply itself by its size.
 function share(c, q) {
-	const { room, h } = c, src = effectSource(c.src, SHEAF);
-	const got = new Map(q.bodies.map(e => [e, owedTo(e) - (q.seen.get(e) ?? 0)])), most = Math.max(0, ...got.values()) * .5;
+	const { room, h } = c, got = new Map();
+	let strongest = 0, origins;
+	for (const e of q.bodies) {
+		const hits = [];
+		let total = 0;
+		for (const hit of e.hold.owed ?? []) {
+			const damage = hit.dmg - (q.seen.get(hit) ?? 0);
+			if (damage > 0) hits.push([hit.src, damage]);
+			total += damage;
+		}
+		got.set(e,total);
+		if (total > strongest) { strongest = total; origins = hits; }
+	}
+	const most = strongest * .5;
 	if (most < .01) return;
-	for (const [e, d] of got) if (d < most) owe(e, most - Math.max(0, d), h, src);
-	for (const e of q.bodies) q.seen.set(e, owedTo(e));
-	if (q.boss && !q.boss.dead) room.hurtEnemy(q.boss, most, h, src);
+	// В один такт могли попасть разные герои. Передаём доли каждого источника.
+	const shares = new Map();
+	for (const [origin, damage] of origins) {
+		const flags = (origin?.lampBoost ? 1 : 0) | (origin?.bossItem ? 2 : 0);
+		shares.set(flags, (shares.get(flags) ?? 0) + damage);
+	}
+	for (const [flags, damage] of shares) {
+		const src = effectSource({...c.src, lampBoost: !!(flags & 1), bossItem: !!(flags & 2)}, SHEAF);
+		const fraction = damage / strongest;
+		for (const [e, d] of got) if (d < most) owe(e, (most - d) * fraction, h, src);
+		if (q.boss && !q.boss.dead) room.hurtEnemy(q.boss, most * fraction, h, src);
+	}
+	for (const e of q.bodies) for (const hit of e.hold?.owed ?? []) q.seen.set(hit, hit.dmg);
 	if (room.time - q.jolt > .2) q.jolt = room.time;
 }
 
@@ -207,6 +229,7 @@ function drag(c, q, dt) {
 function mow(c, q, v) {
 	const { room, h, b } = c, now = room.time;
 	if (v < 95) return;
+	c = castLamp(c, q.lamp);
 	const own = c.power * (b.teeth ? .78 : 1), src = effectSource(c.src, 'rangerTow'), ux = q.vx / v, uy = q.vy / v;
 	for (const e of room.grid.query(q.x, q.y, WIDE + room.maxEnemyR, [])) {
 		if (e.dead || e.hold || distance(e, q) > WIDE + e.r || q.hit.get(e.id) > now) continue;

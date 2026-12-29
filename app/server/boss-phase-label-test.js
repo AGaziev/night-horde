@@ -13,7 +13,7 @@ assert.match(phones, /\.hud-boss-name \{ display: flex; justify-content: center;
 assert.doesNotMatch(phones, /\.hud-boss-name \{[^}]*text-overflow/, 'the line itself cuts nothing');
 assert.match(phones, /\.hud-boss-title \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/, 'the name gives way');
 assert.match(phones, /\.hud-boss-phase \{ flex: none; \}/, 'the phase never does');
-assert.match(ui, /const phase = duel && fin\.duel \? `\\u00a0· фаза \$\{fin\.duel\}` : '';\s*this\.set\('hud-boss-title', 'text', [^\n]*\);\s*this\.set\('hud-boss-phase', 'text', phase\);\s*this\.set\('hud-boss-phase', 'hidden', !phase\);/, 'the phase is set apart');
+assert.match(ui, /const phase = boss\[3\] \? '[^']*' : duel && fin\.duel \? `\\u00a0· фаза \$\{fin\.duel\}` : '';\s*this\.set\('hud-boss-title', 'text', [^\n]*\);\s*this\.set\('hud-boss-phase', 'text', phase\);\s*this\.set\('hud-boss-phase', 'hidden', !phase\);/, 'the phase is set apart');
 assert.match(ui, /setBossName\(name\) \{\s*this\.set\('hud-boss-title', 'text', name \|\| 'Босс'\);\s*this\.set\('hud-boss-phase', 'text', ''\);\s*this\.set\('hud-boss-phase', 'hidden', true\);/, 'a new boss drops the phase');
 assert.doesNotMatch(ui, /'hud-boss-name', 'text'|\$\('hud-boss-name'\)\.textContent =/, 'nothing writes the whole line over its parts');
 console.log('Boss phase label: the name gives way, the Lord\'s phase stays whole beside a narrow bar: OK');

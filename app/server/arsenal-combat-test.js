@@ -4,6 +4,7 @@ import { Room } from './game.js';
 import { HEROES, TICK_HZ } from '../public/shared/content.js';
 import { GUARD, gearOf, specs, options } from '../public/shared/arsenal.js';
 import { arsenalIncoming, arsenalRow, tickArsenal } from './arsenal-combat.js';
+import { smithyAction } from './smithy.js';
 import { colourLabs, heroVerbTick } from './hero-verbs.js';
 
 const dt = 1 / TICK_HZ;
@@ -115,6 +116,56 @@ test('#672 close-range weapons aim at the part of a large target inside their re
 	cast();
 	advance(7);
 	assert.ok(target.hp < target.maxHp);
+});
+
+test('#866 родное оружие достаёт второго босса, когда толпа стоит с другой стороны', () => {
+	for (const hero of Object.keys(HEROES)) {
+		const { room, h, foe, cast, advance } = arena(hero);
+		const boss = room.spawnBoss('brood', [h], 1);
+		boss.x = 135;
+		boss.y = 0;
+		for (let i = 0; i < 8; i++) foe(-25 - 4 * i, 5 * i);
+		cast();
+		advance(60);
+		assert.ok(boss.hp < boss.maxHp, hero);
+	}
+});
+
+test('#866 заточка сразу усиливает удар клинка по живому боссу', () => {
+	const { room, h, cast, advance } = arena('knight');
+	const boss = room.spawnBoss('ram', [h], 1);
+	boss.x = 90;
+	boss.y = 0;
+	const maxHp = boss.maxHp;
+	room.rebuildGrid();
+	function strike() {
+		const hp = boss.hp;
+		cast();
+		advance(9);
+		return hp - boss.hp;
+	}
+	const blade = specs(h.hero, h.arsenal).harm * 1.07;
+	for (let i = 0; i < 3; i++) assert.ok(Math.abs(strike() - blade) < 1e-8);
+	h.level++;
+	h.smithyChoice = { id: 'card', options: ['edge'] };
+	smithyAction(room, h.pid, { t: 'smithy', id: 'card', i: 0 });
+	assert.equal(h.arsenal.edge, 1);
+	for (let i = 0; i < 3; i++) assert.ok(Math.abs(strike() - blade * 1.12) < 1e-8);
+	assert.equal(boss.maxHp, maxHp);
+});
+
+test('#866 болт попадает в заслон, а далёкий босс не отвлекает от ближней цели', () => {
+	for (const x of [300, 900]) {
+		const { room, h, foe, cast, advance } = arena('witch');
+		const boss = room.spawnBoss('ram', [h], 2);
+		boss.x = x;
+		boss.y = 0;
+		const blocker = foe(x === 300 ? 80 : -80);
+		cast();
+		advance(60);
+		assert.ok(blocker.hp < blocker.maxHp);
+		assert.equal(boss.hp, boss.maxHp);
+	}
 });
 
 test('#672 fractional cooldowns survive 30 Hz ticks and the double casts on the same tick', () => {

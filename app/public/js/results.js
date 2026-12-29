@@ -1,9 +1,11 @@
+import { bossItemFrame } from '/shared/boss-items.js';
 import { dailyLabel } from '/shared/daily.js';
 import { runClock } from '/shared/run-clock.js';
 import { parseGameVersion } from '/shared/game-version.js';
 // v23 results screen: group numbers, awards, the finale, a tab per player with small canvas charts, events,
 // plus the shareable text and PNG card. Data: `over.card` from the server (server/runlog.js, card()).
 import { modeOf, PLAYER_COLORS, EVENTS, EVENT_INDEX, RELICS, HEROES, WEAPONS } from '/shared/content.js';
+import { pathCard } from '/shared/weapon-paths.js';
 import { SMITHY_NAMES, SMITHY_GEAR } from '/shared/smithy.js';
 import { ITEM_DEFS, ITEM_STEPS, itemNeed } from '/shared/forge-items.js';
 import { smithyEffect } from '/shared/smithy-weapons.js';
@@ -154,7 +156,7 @@ function groupBlock(c) {
 		if (all > 0) {
 			const pc = (v) => Math.round((v / all) * 100);
 			const note = el('p', 'res-note res-xp', `Опыт: горячим ${pc(hot)}% · остывшим ${pc(cool)}% · остался в ночи ${pc(left)}%`);
-			note.title = 'Кристалл, который 8 секунд никто не подобрал, остывает и сам ползёт к ближайшему герою. «Остался в ночи» — опыт, который лежал на земле в конце забега.';
+			note.title = 'Кристалл остывает через 8 секунд на земле. «Остался в ночи» — опыт, который лежал на земле в конце забега.';
 			const wrap = el('div', 'res-group-wrap');
 			wrap.append(box, note);
 			return wrap;
@@ -269,12 +271,16 @@ function itemLine(items) {
 // today's server switch do not describe an earlier run.
 function arsenalItems(p) {
 	const ranks = gearOf(p.smithy.items);
-	return Object.entries(ranks).map(([id, n]) => {
+	const steps = Object.entries(p.smithy.paths ?? {}).map(([id, n]) => {
+		const card = pathCard(id + ':' + n);
+		return { name: card?.title ?? id, desc: card?.line, icon: HEROES[p.hero]?.weapon };
+	});
+	return steps.concat(Object.entries(ranks).map(([id, n]) => {
 		if (!HEROES[p.hero] || !Object.hasOwn(common, id)) return { name: id };
 		const { title, body, icon } = ownedInfo(p.hero, ranks, id, p.smithy.picks);
 		const past = p.smithy.moves ? null : pastMove(id);
 		return { name: n > 1 && !(id === 'bandage' && p.smithy.picks) ? title + ' ×' + n : title, desc: past?.body ?? body, icon, evo: past?.evo ?? common[id][8] };
-	});
+	}));
 }
 
 function smithyLines(p) {
@@ -376,6 +382,17 @@ function renderPlayer(box, p, color, opts = {}) {
 	if (p.lord) num(fmtNum(p.lord), 'по Владыке');
 	if (p.drops) num(String(p.drops), 'обрыв связи');
 	box.appendChild(nums);
+	if (p.bossItems?.length) {
+		const belt = el('div', 'res-finds');
+		for (const [cell, name] of p.bossItems) {
+			const badge = el('span', 'boss-item-icon');
+			badge.style.setProperty('--cell', bossItemFrame[cell]);
+			const item = el('span', 'px-inline');
+			item.append(badge, name);
+			belt.append(item);
+		}
+		box.append(belt);
+	}
 	if (p.smithy) box.appendChild(smithyBlock(p));
 	else {
 		// #234: the evolutions of this hero this run, or how one is made.

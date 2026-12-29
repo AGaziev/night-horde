@@ -83,10 +83,12 @@ export const deferred = (e, h, src) => { const d = e.hold?.debt; return typeof d
 
 // Room.hurtEnemy asks deferred() first. One entry per hero and weapon, so a long hold stays cheap.
 export function owe(e, dmg, h, src) {
-	const list = e.hold.owed ??= [], old = list.find(d => d.h === h && d.src?.weapon === src?.weapon && d.src?.arsenalHit === src?.arsenalHit);
+	const list = e.hold.owed ??= [];
+	const sameOrigin = d => !!d.src?.lampBoost === !!src?.lampBoost && !!d.src?.bossItem === !!src?.bossItem;
+	const old = list.find(d => d.h === h && d.src?.weapon === src?.weapon && d.src?.arsenalHit === src?.arsenalHit && sameOrigin(d))
+		?? (list.length >= 8 && list.find(d => sameOrigin(d) && (d.h === h || !src?.lampBoost && !src?.bossItem)));
 	if (old) old.dmg += dmg;
-	else if (list.length < 8) list.push({ h, src, dmg });
-	else list[0].dmg += dmg;
+	else list.push({ h, src, dmg });
 	return dmg;
 }
 

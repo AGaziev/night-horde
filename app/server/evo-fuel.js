@@ -2,7 +2,7 @@
 // strikes what lay behind. Fire runs along every bend, jumps on oily paws and the horde
 // flees with burning pants. The salamander then lives on the loop that was drawn.
 import { distance, position, round } from './smithy-native.js';
-import { effectSource, count } from './arsenal-effects.js';
+import { castLamp, effectSource, count } from './arsenal-effects.js';
 import { heavy, ordinary } from './evo-common.js';
 import { hold, heldBy, releaseAll } from './evo-puppet.js';
 
@@ -242,7 +242,7 @@ function hatch(c, path, dashed) {
 	const from = awake ? place(old, now) : null, start = now + (from ? LEAP_TIME : .1);
 	const end = dashed ? start + (at.at(-1) + BODY) / LIZARD : start + LIZARD_LIFE;
 	m.lizard = {
-		points, at, loop: !dashed, start, end, hits: new Map(), src: effectSource(c.src, 'alchemistSalamander'),
+		points, at, loop: !dashed, start, end, lamp:c.lamp, hits: new Map(), src: effectSource(c.src, 'alchemistSalamander'),
 		row: [round(start * 100), round(end * 100), Number(!dashed), from ? round(from.x) : 0, from ? round(from.y) : 0, Number(!!from), ...points.flatMap(p => [p.x, p.y])],
 	};
 	count(h, 'alchemistSalamander');
@@ -259,7 +259,7 @@ function crawl(c) {
 	for (const e of around(room, body, BITE)) {
 		if (e.dead || q.hits.get(e.id) > now || !body.some(p => distance(p, e) <= BITE + .5 * e.r) || heldBy(e, h, TORCH)) continue;
 		q.hits.set(e.id, now + .7);
-		if (torch(c, e, c.power * .5, q.src, new Set([e.id]), false)) count(h, 'lizardTorch');
+		if (torch(c, e, castLamp(c,q.lamp).power * .5, q.src, new Set([e.id]), false)) count(h, 'lizardTorch');
 	}
 }
 

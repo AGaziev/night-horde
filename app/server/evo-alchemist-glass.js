@@ -2,7 +2,7 @@
 // into the thickest part of the chase: ordinary bodies turn into glass, and any blow breaks one into shards.
 // Glass is a state of the enemy, like the gold, so nobody takes a place of those who are led (evoHeld).
 import { distance, position, round } from './smithy-native.js';
-import { count, effectSource, usable } from './arsenal-effects.js';
+import { castLamp, count, effectSource, usable } from './arsenal-effects.js';
 import { loose } from './evo-puppet.js';
 
 const STAGES = [.5, 1.1, 1.8], WIDE = [72, 100, 132]; // seconds on the spot and the radius they give
@@ -78,7 +78,7 @@ function target({ room, h }, r) {
 
 function smash(c, m, q) {
 	const { room, h } = c, now = room.time, r = WIDE[q.level - 1] * c.area, src = effectSource(c.src, 'alchemistGlass');
-	const chain = { extra: 0 };
+	const chain = { lamp:c.lamp, extra: 0 };
 	room.fx.push(['forgefx', h.pid, 40, round(q.to.x), round(q.to.y), round(r), q.level]);
 	count(h, 'alchemistGlass');
 	let n = 0;
@@ -96,6 +96,7 @@ function smash(c, m, q) {
 }
 
 function burst(c, m, e) {
+	c = castLamp(c, e.glass.chain.lamp);
 	const { room, h } = c, now = room.time, { gen } = e.glass, src = effectSource(c.src, 'alchemistGlass'), at = position(e);
 	const { owed, chain } = e.glass;
 	clear(room, e);
@@ -127,11 +128,11 @@ export function stepGlass(c, m) {
 	if (m.ready && !stands) {
 		const e = target(c, WIDE[m.ready.level - 1] * c.area);
 		if (e) {
-			m.flight = { from: position(h), to: position(e), start: now, at: now + FLY, level: m.ready.level };
+			m.flight = { lamp:c.lamp, from: position(h), to: position(e), start: now, at: now + FLY, level: m.ready.level };
 			m.ready = null;
 		} else if (now >= m.ready.until) m.ready = null;
 	}
-	if (m.flight && now >= m.flight.at) { const q = m.flight; m.flight = null; smash(c, m, q); }
+	if (m.flight && now >= m.flight.at) { const q = m.flight; m.flight = null; smash(castLamp(c,q.lamp), m, q); }
 	for (const e of [...m.bodies]) {
 		if (e.dead || e.glass.ring && now >= e.glass.ring) burst(c, m, e);
 		else if (now >= e.glassUntil) clear(room, e);

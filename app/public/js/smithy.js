@@ -1,5 +1,6 @@
 // #670. A pending item is only a recommendation. Under the older #662 rules
 // the server has already equipped the checked option and allows a replacement.
+import { PATH_LEVELS, pathCard, trialPathHeroes, weaponPaths } from '/shared/weapon-paths.js';
 import { HEROES, PASSIVES, WEAPONS } from '/shared/content.js';
 import { ITEM_DEFS, ITEM_IDS, ITEM_STEPS, ITEM_WINDOW, itemHint, itemNeed } from '/shared/forge-items.js';
 import { SMITHY_GEAR, SMITHY_NAMES, SMITHY_PROPERTIES, SMITHY_WINDOW } from '/shared/smithy.js';
@@ -8,6 +9,7 @@ import { common, GUARD, caption, cardInfo, getName, origins, ownedInfo, tactical
 import { MOVES, cardBrief, cardParent, evolutionBriefs } from '/shared/card-brief.js';
 import { LINES, PARTY_LINES, VITALS, healingLine, innateLines, vitalSummary, vitalTag } from '/shared/forge-vitals.js';
 import { P } from './game.js';
+import { sprites } from './sprites.js';
 import { canFire, dashHint } from './arsenal-signs.js';
 import { atlasIcon, fmtTime } from './ui.js';
 import { weaponStatus } from './evo-weapons.js';
@@ -31,6 +33,7 @@ const BONUSES = {
 // #692. A hand with an evolution opens closed: keys meant for the previous card land on the cover. Milliseconds.
 // A live burst of picks lasts up to 3.2 s with under 0.5 s between the keys, so silence opens the hand, not a limit.
 export const COVER = { open: 900, quiet: 600, step: 50 };
+const PATIENCE = 3000; // ms without an answer before the hand opens again
 const LEARN = 6; // seconds the line about a new evolution stays above the hand
 const evolves = choice => choice.options.some(id => common[id]?.[1] >= 6);
 const healing = (build, hp) => (build.items ? ' · +' : ' · Кольчуга +') + hp + ' ОЗ';
@@ -200,7 +203,7 @@ const ranked = (name, n) => n > 1 ? name + ' ×' + n : name;
 function vitalRules() {
 	const B = VITALS.bandage;
 	return [
-		el('p', '', 'В каждой пятой тройке может появиться одна карта «Стойкости». Если там эволюция, «Стойкость» придёт следом. Возьмёте её, и оружие на этом уровне не усилится.'),
+		el('p', '', 'В каждой пятой тройке может появиться одна карта «Стойкости». Возьмёте её, и оружие на этом уровне не усилится.'),
 		el('p', '', 'Карта открывает линию целиком, оба ранга сразу. За забег можно взять ' + VITALS.lines + ' линии, вторая закроет остальные. Если отказаться от карты или сменить тройку, эта линия пропустит следующий показ.'),
 		el('p', '', '«Перевязка» не занимает линию. Она может прийти с ' + B.from + '-й тройки, если здоровья меньше половины. Лечит дважды, взять её можно один раз. Клавиша T её не вызывает. Если отказаться, она пропустит ' + B.pause + ' тройки.'),
 	];
@@ -225,7 +228,7 @@ function levelBook(hero) {
 		el('span', '', 'Одно оружие на весь забег. Каждый новый уровень даёт личный выбор.'));
 	const lines = [header,
 		...(styles[hero] ? [el('p', '', styles[hero].attack)] : []),
-		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3, даже лёжа. Тройка с эволюцией открывается через секунду, чтобы её не взяли случайно. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
+		el('p', '', 'Собирайте кристаллы для всего отряда. Выбирайте клавишами 1–3, даже лёжа. В Обеде эволюции приходят в 1:00, 3:00, 5:00 и 7:00. Ночью — в 1:30, 4:30, 7:30 и 10:30. В воздухе у вас десять секунд на выбор приёма. Можно подождать, следующие уровни встанут в очередь. Трижды за забег клавиша T меняет тройку без потери уровня.'),
 		el('p', '', 'В одиночку R ставит бой на паузу для чтения. В отряде бой продолжается. Нажмите «Сборка» под здоровьем, чтобы посмотреть предметы.'),
 		el('p', '', 'Можно взять два приёма из трёх и две находки из тройки «Петарда, Иней, Репей». Повтор улучшает уже взятый предмет.'),
 		el('p', '', 'Многие карты приносят напарника: ещё одно свойство, которого у вас нет. Оно написано на карте после плюса. Если напарник уже есть, карта даёт сразу два своих ранга. Связка с одним рангом усиливает свою основу, личная переделка приносит «Заточку». Самая первая карта и эволюции приходят одни. Ниже описан первый ранг каждой карты.'),
@@ -286,7 +289,7 @@ function moveBadges(hero, ranks, badges) {
 	return line;
 }
 
-function levelHead(hero, { ranks }, picked, aid, badges, picks) {
+function levelHead(hero, { ranks }, picked, aid, badges, picks, paths) {
 	const weapon = HEROES[hero].weapon;
 	const row = el('div', 'smithy-weapon');
 	row.append(icon(weapon), el('strong', 'smithy-name', weaponName(hero)));
@@ -295,6 +298,13 @@ function levelHead(hero, { ranks }, picked, aid, badges, picks) {
 	const summary = el('summary', 'arsenal-summary', 'Сборка · ' + picked);
 	summary.title = 'Взятые улучшения';
 	const itemsBox = el('div', 'arsenal-bag');
+	for (const [id, n] of Object.entries(paths ?? {})) {
+		const step = pathCard(id + ':' + n);
+		const found = el('span', 'arsenal-found');
+		found.title = step.line;
+		found.append(weaponIcon(step.path, weapon), step.title);
+		itemsBox.append(found);
+	}
 	for (const [id, n] of Object.entries(ranks)) {
 		const found = el('span', 'arsenal-found');
 		const card = ownedInfo(hero, ranks, id, picks);
@@ -402,7 +412,8 @@ export class SmithyUI {
 		});
 	}
 
-	lobby(smithy, hero, forgeItems = false, forgeLevels = false) {
+	lobby(smithy, hero, forgeItems = false, forgeLevels = false, paths = false) {
+		paths = paths && trialPathHeroes.includes(hero);
 		const book = $('smithy-book'), classic = $('classic-book');
 		if (smithy && classic.contains(document.activeElement)) {
 			$('camp-book-dialog').querySelector('form[method="dialog"] button').focus({ preventScroll: true });
@@ -410,15 +421,26 @@ export class SmithyUI {
 		classic.hidden = $('duo-book-count').hidden = smithy;
 		book.hidden = !smithy;
 		$('camp-open-book').textContent = $('camp-book-title').textContent = smithy ? 'Кузня' : 'Книга связок';
-		if (!smithy || !HEROES[hero] || (this.bookHero === hero && this.bookItems === forgeItems && this.bookLevels === forgeLevels)) return;
+		if (!smithy || !HEROES[hero] || (this.bookHero === hero && this.bookItems === forgeItems && this.bookLevels === forgeLevels && this.bookPaths === paths)) return;
 		this.bookHero = hero;
 		this.bookItems = forgeItems;
 		this.bookLevels = forgeLevels;
+		this.bookPaths = paths;
+		if (paths) {
+			sprites.warm('cards:' + hero);
+			book.replaceChildren(el('h3', '', 'Пути оружия'),
+				el('p', '', 'На уровнях ' + PATH_LEVELS.join(', ') + ' выберите ступень клавишами 1–3. Каждая ступень лечит.'),
+				el('p', '', 'Три пути меняют удар вашего оружия. До третьей ступени доходит один путь. Эволюция открывает карты своего приёма.'));
+			return;
+		}
 		book.replaceChildren(...(forgeLevels ? levelBook(hero) : forgeItems ? itemBook(hero) : smithyBook(hero)));
 	}
 
 	start() {
 		this.stop();
+		if (this.game.ruleset === 'horde') {
+			$('hud-dash').title = '180 ед. за 0,15 с. Базовая перезарядка ' + this.game.dashCooldown() + ' с. Во время рывка можно получить урон.';
+		}
 		if (this.game.smithy) {
 			const levels = this.game.forgeLevels;
 			$('hud-smithy').hidden = false;
@@ -431,11 +453,15 @@ export class SmithyUI {
 			this.skip.title = levels ? 'Заменить все три улучшения без потери уровня (T)' : this.skipTitle;
 			this.skip.hidden = !this.game.forgeItems;
 			this.hero = this.game.meta(this.game.me).hero;
+			if (this.game.smithy.paths) sprites.warm('cards:' + this.hero);
 		}
 	}
 
 	stop() {
+		this.evolution?.reset();
 		this.pending = this.optionId = this.vital = null;
+		clearTimeout(this.flashTimer);
+		this.flashTimer = null;
 		this.uncover();
 		this.updatePauseButton(false);
 		this.shown = null;
@@ -467,16 +493,20 @@ export class SmithyUI {
 		const prev = this.game.smithy;
 		if (!prev || Array.isArray(msg.items) !== !!this.game.forgeItems) return;
 		if (!!msg.levels !== !!this.game.forgeLevels) return;
+		if ((msg.flightRevision ?? 0) < (prev.flightRevision ?? 0)) return;
 		if (!Number.isFinite(msg.tm) || msg.tm < prev.tm || msg.stage < prev.stage) return;
-		// During a reading pause several hands can have identical timestamps.
-		if (msg.levels && (msg.level < prev.level || msg.rerolls > prev.rerolls || (msg.aidSpent ?? 0) < (prev.aidSpent ?? 0))) return;
+		// During a reading pause several hands can have identical timestamps. Rerolls say nothing about the order:
+		// a reward may add one.
+		if (msg.rev <= prev.rev) return;
+		if (msg.levels && (msg.level < prev.level || (msg.aidSpent ?? 0) < (prev.aidSpent ?? 0))) return;
 		// Item stages advance on settlement, legacy stages advance on offer.
 		// The initial item hand and the previous idle status both have stage zero.
 		if (!msg.items && msg.stage === prev.stage && !prev.choice && msg.choice) return;
-		if (msg.items && msg.stage === prev.stage && prev.choice && !msg.choice) return;
+		if (msg.paths && msg.pathRevision < prev.pathRevision) return;
+		if (!msg.paths && msg.items && msg.stage === prev.stage && prev.choice && !msg.choice) return;
 		this.game.smithy = msg;
 		if (this.pending?.id !== msg.choice?.id) this.pending = null;
-		const headKey = msg.levels ? msg.stage + '/' + (msg.aid ?? 0) : msg.items
+		const headKey = msg.paths ? 'paths/' + msg.picks.join('/') : msg.levels ? msg.stage + '/' + msg.items.length + '/' + (msg.aid ?? 0) : msg.items
 			? [msg.stage, ...msg.items, msg.level, msg.next, msg.nextLevel, !!msg.choice].join('/')
 			: [msg.stage, ...msg.pair, msg.technique, msg.temper, msg.mastery, ...msg.gear, Math.ceil(msg.next)].join('/');
 		if (headKey !== this.headKey) {
@@ -485,9 +515,11 @@ export class SmithyUI {
 			if (msg.levels) {
 				this.meters = el('div', 'arsenal-meters');
 				this.badges = [];
-				head.replaceChildren(levelHead(this.hero, this.game.arsenalBuild(), msg.stage, msg.aid, this.badges, msg.picks), this.meters);
+				const build = this.game.arsenalBuild();
+				const row = levelHead(this.hero, build, msg.paths ? msg.picks.length : msg.stage, msg.aid, this.badges, msg.picks, msg.paths);
+				head.replaceChildren(row, this.meters);
 				const seconds = String(+this.game.dashCooldown().toFixed(2)).replace('.', ',');
-				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.' + dashHint(this.hero);
+				$('hud-dash').title = '180 ед. за 0,15 с. Перезарядка ' + seconds + ' с. Во время рывка можно получить урон.' + dashHint(this.hero, build.ranks);
 			} else if (msg.items) head.replaceChildren(...itemHead(this.hero, msg));
 			else {
 				head.replaceChildren(weaponHead(this.hero, msg));
@@ -495,9 +527,15 @@ export class SmithyUI {
 				head.append(nextStep(msg));
 			}
 		}
+		if (msg.paths && msg.heal) {
+			$('hud-hp-fill').animate?.([{ boxShadow: 'inset 0 0 0 16px #68e994' }, { boxShadow: 'inset 0 0 0 0 transparent' }], 450);
+		}
+		if (msg.paths && ((msg.reward === 'level' && msg.level !== prev.level) || (prev.paths && msg.bonusGrowth > (prev.bonusGrowth ?? 0)))) {
+			$('smithy-head').querySelector?.('.smithy-icon')?.animate?.([{ filter: 'brightness(2)' }, { filter: 'brightness(1)' }], 200);
+		}
 		if (msg.levels && msg.reward === 'level') {
-			if (msg.level !== prev.level) this.sound.smithy('level');
-		} else if (msg.reward && !(msg.levels && msg.reward === 'pick' && msg.stage === prev.stage)) this.reward(msg);
+			if (!msg.paths && msg.level !== prev.level) this.sound.smithy('level');
+		} else if (msg.reward && !(msg.levels && msg.reward === 'pick' && (msg.paths ? msg.picks.length === prev.picks?.length : msg.stage === prev.stage))) this.reward(msg);
 		else if (msg.levels && msg.rerolls < prev.rerolls) this.sound.card?.('reroll');
 		this.sync();
 	}
@@ -516,7 +554,12 @@ export class SmithyUI {
 			return;
 		}
 		if (msg.items && kind === 'skip') text = 'Пропуск · Базовый урон +12%';
-		if (msg.levels && kind === 'pick') {
+		if (msg.paths && (kind === 'pick' || kind === 'event')) {
+			const key = msg.picked ?? msg.picks.at(-1), step = pathCard(key);
+			text = kind === 'event' ? '' : step?.title ?? getName(key, this.hero);
+			if (msg.heal) text += ' +' + msg.heal + ' ОЗ';
+			if (kind === 'pick' && !step) this.teach(key, msg.tm);
+		} else if (msg.levels && kind === 'pick') {
 			const id = (msg.picks ?? msg.items).at(-1);
 			const group = common[id][1];
 			text = (group >= 6 ? caption[group] : 'Взято') + ' · '
@@ -641,6 +684,13 @@ export class SmithyUI {
 			if (burst) meter.textContent = BONUSES.burst + ' · ' + burst + ' с' + (this.heal ? healing(build, this.heal) : '');
 			else this.heal = 0;
 		}
+		this.evolution?.sync(build, now);
+		if (build.flight || (build.paths && this.game.bossHand)) {
+			this.panel.hidden = true;
+			this.pending = null;
+			return;
+		}
+		if (!c && this.flashTimer) return;
 		if (!c || (!build.levels && now >= c.until)) {
 			if (!this.panel.hidden) {
 				if (build.items && c) $('smithy-live').textContent = 'Время истекло. Ждём ответ…';
@@ -660,7 +710,7 @@ export class SmithyUI {
 			this.optionId = c.id;
 			if (build.levels && evolves(c) && this.openedId !== c.id) this.cover(COVER.open);
 			else this.uncover();
-			this.panel.dataset.stage = build.levels ? 'levels' : build.items ? 'items' : String(build.stage);
+			this.panel.dataset.stage = build.paths && c.kind === 'path' ? 'paths' : build.levels ? 'levels' : build.items ? 'items' : String(build.stage);
 			$('smithy-options').replaceChildren(...c.options.map((id, i) => this.option(build, id, i)));
 			if (!build.levels) {
 				$('smithy-phase').textContent = build.items ? 'Выбор ' + (build.stage + 1) + '/' + ITEM_STEPS.length : STEPS[build.stage];
@@ -676,7 +726,8 @@ export class SmithyUI {
 		const state = [c.id, !!open, !!menu, solo, left, build.pending, build.rerolls, !!this.pending, this.net.connected].join('/');
 		if (this.shown === state) return;
 		this.shown = state;
-		this.read.hidden = menu || !solo;
+		this.read.hidden = !!build.paths || menu || !solo;
+		this.skip.hidden = !!build.paths || !this.game.forgeItems;
 		this.read.textContent = build.items ? (open ? 'R В бой' : 'R Пауза') : (open ? 'R · Продолжить' : 'R · Пауза');
 		this.read.title = open ? 'Продолжить бой (R)' : 'Поставить бой на паузу (R)';
 		this.read.setAttribute('aria-expanded', String(open));
@@ -686,12 +737,15 @@ export class SmithyUI {
 		if (build.levels) {
 			// pending includes the visible hand. A new level updates only this line,
 			// without replacing the button under the pointer or keyboard focus.
-			const waiting = build.pending - 1;
-			const phase = 'Уровень ' + (build.level - waiting) + (waiting ? ' · Ещё ' + waiting + ' в очереди' : '');
+			const waiting = Math.max(0, build.pending - 1);
+			const label = c.kind === 'evolution' ? 'Эволюция' : c.level === 0 ? 'Награда события' : 'Уровень ' + (c.level ?? build.level - waiting);
+			const phase = (c.kind === 'path' ? 'Улучшение · ' : '') + label + (waiting ? ' · Ещё ' + waiting + ' в очереди' : '');
 			$('smithy-phase').textContent = phase;
 			this.skip.disabled = build.rerolls <= 0;
 			this.skip.textContent = 'T Сменить тройку · ' + build.rerolls;
 			const labels = c.options.map((id, i) => {
+				const step = pathCard(id);
+				if (step) return (i + 1) + ' ' + step.title;
 				const group = common[id][1];
 				const move = MOVES[evolutionBriefs[id]?.[0]];
 				return (i + 1) + ' ' + (group >= 6 ? caption[group] + ' ' : '') + getName(id, this.hero) + (move ? ' (' + move.toLowerCase() + ')' : '');
@@ -706,6 +760,32 @@ export class SmithyUI {
 
 	option(build, id, i) {
 		const c = build.choice, active = i === c.index;
+		const step = pathCard(id);
+		if (step) {
+			const button = el('button', 'smithy-action smithy-option');
+			button.type = 'button';
+			button.setAttribute('aria-keyshortcuts', String(i + 1));
+			const illustrated = trialPathHeroes.includes(this.hero);
+			const art = illustrated ? el('span', 'path-card-art') : weaponIcon(step.path, HEROES[this.hero].weapon);
+			if (illustrated) {
+				const row = weaponPaths[this.hero].findIndex(p => p.id === step.path);
+				const sheet = '--path_cards_' + this.hero;
+				const fallback = weaponIcon(step.path, HEROES[this.hero].weapon);
+				fallback.style.visibility = 'var(' + sheet + '-icon, visible)';
+				art.append(fallback);
+				art.style.backgroundImage = 'var(' + sheet + ', none)';
+				art.style.backgroundPosition = (step.rank - 1) * 50 + '% ' + row * 20 + '%';
+				art.setAttribute('aria-hidden', 'true');
+			}
+			const dots = el('span', 'path-rank');
+			dots.setAttribute('aria-hidden', 'true');
+			for (let n = 1; n <= 3; n++) dots.append(el('i', n < step.rank ? 'owned' : n === step.rank ? 'next' : ''));
+			button.setAttribute('aria-label', step.title + '. ' + step.line);
+			button.append(el('kbd', '', i + 1), art, el('b', '', step.name), dots, el('span', 'card-brief', step.line));
+			button.title = step.line;
+			button.addEventListener('click', () => this.act(i, c.id));
+			return button;
+		}
 		if (build.levels) {
 			const view = levelOption(this.hero, this.game.arsenalBuild().ranks, id, i, () => this.act(i, c.id), this.vitalState());
 			if (common[id]?.[1] === 5) this.vital = { choice: c.id, id, ...view };
@@ -731,17 +811,35 @@ export class SmithyUI {
 
 	act(action, id = this.optionId) {
 		const build = this.game.smithy, c = build?.choice;
-		if (!this.net.connected || !c || id !== c.id || this.pending || this.panel.hidden) return false;
-		if (build.levels ? action === -1 && build.rerolls <= 0 : this.now() >= c.until) return false;
+		if (!this.net.connected || (build?.paths && this.game.bossHand) || !c || id !== c.id || this.pending || this.panel.hidden) return false;
+		if (build.levels ? action === -1 && (build.paths || build.rerolls <= 0) : this.now() >= c.until) return false;
 		if (action === 'read') {
-			if (!this.game.solo() || this.game.menuPause) return false;
+			if (build.paths || !this.game.solo() || this.game.menuPause) return false;
 			this.pending = { t: 'smithy-open', id, v: !this.game.smithyOpen };
 		} else {
 			if (!Number.isInteger(action) || action < (this.game.forgeItems ? -1 : 0) || action >= c.options.length) return false;
 			if (this.covered()) return true;
 			this.pending = { t: 'smithy', id, i: action };
+			if (c.kind === 'path') {
+				const card = $('smithy-options').children[action];
+				card.dataset.chosen = 'true';
+				this.flashTimer = setTimeout(() => {
+					delete card.dataset.chosen;
+					this.flashTimer = null;
+					this.sync();
+				}, 180);
+			}
 		}
-		this.net.send(this.pending);
+		// A frozen solo run sends no snapshots, so the wait has its own timer. Asking again is safe:
+		// to a hand it has already changed the server only answers with the current state.
+		const asked = this.pending;
+		clearTimeout(this.patience);
+		this.patience = setTimeout(() => {
+			if (this.pending !== asked) return;
+			this.pending = null;
+			this.sync();
+		}, PATIENCE);
+		this.net.send(asked);
 		this.sync();
 		return true;
 	}
@@ -797,6 +895,11 @@ export class SmithyUI {
 
 	failed(messages) {
 		if (!this.pending || !messages.includes(this.pending)) return;
+		if (this.flashTimer) {
+			clearTimeout(this.flashTimer);
+			this.flashTimer = null;
+			for (const card of $('smithy-options').children) delete card.dataset.chosen;
+		}
 		this.pending = null;
 		this.sync();
 		if (!this.panel.hidden) {

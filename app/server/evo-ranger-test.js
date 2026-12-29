@@ -1,3 +1,4 @@
+import { disableEvents } from './test-support/events.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
@@ -121,7 +122,8 @@ function fight(ids, { ally = false, waves = false, at = 10, hp = 5e4 } = {}) {
 	if (ally) room.addPlayer(2, 'B', 'witch');
 	assert(room.start());
 	room.time = at;
-	room.events.next = room.nextEliteT = room.nextInvasionT = Infinity;
+	disableEvents(room);
+	room.nextEliteT = room.nextInvasionT = Infinity;
 	room.bossAt = [];
 	if (!waves) { room.spawn = () => {}; room.peaks = []; }
 	room.enemies.length = 0;
@@ -303,6 +305,26 @@ test('#687 «Сноп»: a closed loop ties everybody inside, one knock is felt 
 		assert(lost.every(v => v < 320), 'a blow through everyone is not multiplied by their number ' + lost);
 		assert.equal(held(f.h).length, 0);
 	}
+});
+
+test('Сноп переносит на соседей долю каждого источника после угасания Лампады', () => {
+	const f = fight(['rangerSheaf']);
+	f.quiet();
+	for (let i = 0; i < 9; i++) f.foe(130 + 25*(i%3), -25 + 25*Math.floor(i/3)).rootT = 99;
+	f.circle();
+	f.run(.3,-1);
+	const [first, other] = held(f.h,'rangerSheaf');
+	assert.ok(first && other);
+	const totals = () => (other.hold.owed ?? []).reduce((s,hit) => {
+		if (hit.src.arsenalEffect === 'rangerSheaf') s[Number(!!hit.src.lampBoost)] += hit.dmg;
+		return s;
+	},[0,0]);
+	const before = totals();
+	const src = f.room.weaponSource(f.h,{weapon:'knives',tags:[]});
+	f.room.hurtEnemy(first,80,f.h,{...src,lampBoost:true});
+	f.room.hurtEnemy(first,20,f.h,src);
+	f.run(.1);
+	assert.deepEqual(totals().map((damage,i) => damage - before[i]),[10,40]);
 });
 
 test('#687 «Волоком»: the bundle follows on the line, swings, mows the pursuit and takes a shot', () => {

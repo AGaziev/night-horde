@@ -1,7 +1,8 @@
 // #687, #760. Dash: a row of spears stands up behind her, points to the chase. Nobody hangs on it: they run into it,
 // get pricked and stay outside. Big ones break a gap. With the hedge the row grows along her way for three more seconds.
+import { takeDashMove } from './mobility.js';
 import { distance, round } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count, lampPower } from './arsenal-effects.js';
 import { loose } from './evo-puppet.js';
 import { big, dot, near, note, spin, strike, unit, walker } from './evo-spearmaiden-bodies.js';
 
@@ -9,12 +10,12 @@ const HALF = 125, BEND = 30, STEP = 26, LIFE = 4.5, GROW = 3, BEHIND = 34, SKIN 
 
 export function dash(room, h) {
 	const s = h.arsenalState;
-	s.spearFenceAt = h.arsenal?.spearmaidenFence && h.dash ? { x: h.x, y: h.y, a: Math.atan2(-h.dash.y, -h.dash.x), epoch: h.moveEpoch } : null;
+	s.spearFenceAt = h.arsenal?.spearmaidenFence && h.dash ? { x: h.x, y: h.y, lamp: lampPower(h), a: Math.atan2(-h.dash.y, -h.dash.x), epoch: h.moveEpoch } : null;
 }
 
 function build(c, from) {
 	const { room, h, s } = c;
-	if (distance(from, h) < 64) return;
+	if (distance(from, h) < 64 || !takeDashMove(room, h)) return;
 	// Across the actual chase: turned by up to 60 degrees to the middle of those who follow.
 	let x = 0, y = 0;
 	const pack = [], back = unit(from.a);
@@ -34,7 +35,7 @@ function build(c, from) {
 		if (d > 70 && Math.abs(Y * n.x - X * n.y) < HALF) front = Math.min(front, d);
 	}
 	const gap = Math.max(78, Math.min(200, front === Infinity ? 100 : front - 20));
-	const f = s.spearFence = { list: [], a, born: room.time, epoch: h.moveEpoch, fin: !!room.fin, hits: new Map(), sides: new Map(),
+	const f = s.spearFence = { list: [], lamp: from.lamp, a, born: room.time, epoch: h.moveEpoch, fin: !!room.fin, hits: new Map(), sides: new Map(),
 		grow: c.b.spearmaidenHedge ? { until: room.time + GROW, from: { x: h.x, y: h.y }, on: false } : null };
 	for (let v = -HALF; v <= HALF; v += STEP) {
 		const out = gap + BEND * (v / HALF) ** 2;
@@ -140,7 +141,7 @@ export function step(c, dt, old) {
 	if (!f) return;
 	f.list = f.list.filter(p => p.end > room.time);
 	grow(c, f, old);
-	if (f.list.length) hold(c, f);
+	if (f.list.length) hold(castLamp(c, f.lamp), f);
 	if (!f.list.length) s.spearFence = null;
 }
 

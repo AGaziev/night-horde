@@ -5,6 +5,7 @@
 //   effects  in a squad the moves of the others are quieter than the own ones
 // Nothing is hidden. A solo run has the look of the bodies and of enemy shots and the layer of the own hero, not the rest.
 import { ST } from '/shared/content.js';
+import { flightAt } from './evo-sprites.js';
 import { P } from './game.js';
 
 export const RIM_RANGE = 150; // world px around the own hero: those about to bite, not everybody on the way (#705)
@@ -122,9 +123,21 @@ export function warm(sheets, led = [], idle = globalThis.requestIdleCallback ?? 
 	idle(step);
 }
 
+// Возвращаем состояние на часах показа, пока второй снимок ещё в будущем.
+export function hornStateAt(view, id, st) {
+	const changes = view.b.hornContacts?.get(id);
+	if (!changes || view.t >= 1) return st;
+	for (let i = changes.length - 1; i >= 0; i--) {
+		const [at, carried] = changes[i];
+		if (at <= view.tm) break;
+		st = carried ? st & ~ST.hornCarried : st | ST.hornCarried;
+	}
+	return st;
+}
+
 // Only these cannot hurt by touch (evo-puppet.harmless and the frozen check of the room). A stunned or
 // trapped enemy stands still and still bites, so it must not look safe.
-export const harmless = (st, skin) => !!(skin?.calm || st & (ST.frozen | ST.statue | ST.gold | ST.glass));
+export const harmless = (st, skin) => !!(skin?.calm || st & (ST.frozen | ST.statue | ST.gold | ST.glass | ST.hornCarried));
 
 // A body carried on a spear is harmless too, but it is the whole point of the move: `vivid` keeps its colours (#760).
 export const toneOf = (st, skin) => skin?.calm ? (skin.vivid ? null : 'muted') : st & (ST.gold | ST.glass) ? null : st & (ST.frozen | ST.statue) ? 'frozen' : st & ST.chill ? 'chill' : null;
@@ -149,6 +162,7 @@ export class Squad {
 		const own = this.on && rows.find(r => r[P.pid] === game.me);
 		const pos = own && !own[P.st] && game.playerPos(game.me, { x: 0, y: 0 });
 		this.me = pos || null;
+		this.airborne = !!(pos && flightAt(game.view, game.me));
 		if (!this.on) {
 			this.landed.length = 0;
 			this.zones.clear();
@@ -219,6 +233,6 @@ export class Squad {
 	}
 
 	rim(x, y) {
-		return !!this.me && (this.me.x - x) ** 2 + (this.me.y - y) ** 2 < RIM_RANGE * RIM_RANGE;
+		return !!this.me && !this.airborne && (this.me.x - x) ** 2 + (this.me.y - y) ** 2 < RIM_RANGE * RIM_RANGE;
 	}
 }

@@ -1,9 +1,16 @@
+import { BossItemDecoder } from './boss-item-decoder.js';
 // Snapshot wire format (protocol PROTO): row channels as deltas against the previous snapshot,
 // fx packed into a token string. Shared by the client decoder and server/snapshot-codec.js.
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 65; // Старая вкладка сбрасывает доску с неизвестным будником.
+export const PROTO = 73; // Личная тройка путей содержит новые ключи карт.
+// 72 — Семь новых предметов и их состояние в бою.
+// 70 — Личный выбор предмета после босса.
+// 69 — Находки поля: вешки в старте и ключе, движения и подборы в бою.
+// 68 — Слоты событий, короткие маршруты и охота в обычном забеге.
+// 67 — flights: полёт героя на время выбора эволюции и приземление.
+// 66 — #499: mob[5] carries the ready time of a separate dash verb.
 // 63 — #751: p[16][9] of the storm caller is her cloud, chain and arrows, her events are forgefx 26 and 70-78.
 // 62 — #760: the rows of the spearmaiden carry seats, a dragged point and a row of spears, an older page would misread them.
 // 61 — #759: the arc, the heavy stroke and the street of the ringer stand where his hat, sled and train were, an older page would read them as those.
@@ -195,6 +202,7 @@ export class SnapshotDecoder {
 
 	reset() {
 		this.sq = -1;
+		this.items = null;
 		this.ch = {}; // key -> {w, n, flat, out}
 	}
 
@@ -236,6 +244,9 @@ export class SnapshotDecoder {
 			next[k] = ns;
 			out[k] = ns.out;
 		}
+		if (key) this.items = null;
+		if (msg.kit || msg.actions || msg.pins || msg.pinHits) this.items ??= new BossItemDecoder();
+		this.items?.apply(out);
 		this.ch = next;
 		this.sq = msg.sq;
 		return out;

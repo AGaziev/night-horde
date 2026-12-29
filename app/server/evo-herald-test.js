@@ -235,3 +235,70 @@ test('#685 herald: a queued spring cannot follow a revived owner into a new figh
 	assert.equal(loss(e), 0);
 	assert.equal(row(h, room), null);
 });
+
+test('#867 Большой колокол даёт волны 230 и 310, на третьем ударе вершины — 620', () => {
+	for (const rank of [1,2,3]) {
+		const f=scene(); f.h.smithy.paths={greatBell:rank};
+		f.enemy(215); const far=f.enemy(460);
+		const radii=[];
+		for (let i=0;i<3;i++) { f.cast(); radii.push(row(f.h,f.room)[1].at(-1)[3]); f.ticks(44); }
+		assert.deepEqual(radii,rank===1 ? [230,230,230] : rank===2 ? [310,310,310] : [310,310,620]);
+		assert.equal(loss(far)>0,rank===3);
+	}
+});
+
+test('#867 Эхо от одного и трёх тел, на вершине до девяти волн до второго поколения', () => {
+	for (const rank of [1,2,3]) {
+		const f=scene(); f.h.smithy.paths={bellEcho:rank};
+		for (let i=0;i<12;i++) f.enemy(40+i*4,i%3*7);
+		f.cast(); const volley=f.h.arsenalState.evo.waves[0].volley;
+		f.ticks(45);
+		assert.equal(volley.echoes,[0,1,3,9][rank]);
+	}
+});
+
+test('#867 Звонница даёт 2/3 отдельных источника. Три полных волны задевают одно тело максимум дважды', () => {
+	for (const rank of [1,2,3]) {
+		const f=scene(); f.h.smithy.paths={belfry:rank};
+		const e=f.enemy(0,40); f.cast();
+		const waves=f.h.arsenalState.evo.waves;
+		assert.equal(waves.length,rank===1 ? 2 : 3);
+		assert.equal(new Set(waves.map(q=>q.x+','+q.y)).size,waves.length);
+		assert.equal(waves[1].damage/waves[0].damage,rank===3 ? 1 : .6);
+		assert.equal(new Set(waves.map(q=>q.start)).size,rank===3 ? 1 : waves.length);
+		const volley=waves[0].volley;
+		f.ticks(16);
+		if (rank===3) assert.equal(volley.hits.get(e.id),2);
+	}
+});
+
+test('Возврат эха не ранит свиту, сменившуюся цель и босса под защитой', () => {
+	for (const change of ['свита', 'смена', 'защита', 'гибель', 'уход']) {
+		const f = scene();
+		f.h.smithy.paths = { bellEcho: 3 };
+		const boss = f.room.spawnEnemy('ram', [f.h], 1, [50, 0]);
+		f.room.rebuildGrid();
+		f.cast();
+		let reply;
+		for (let i = 0; i < 30 && !reply; i++) {
+			f.ticks(1);
+			reply = f.h.arsenalState.evo.waves.find(q => q.soloBoss);
+		}
+		assert.equal(reply?.soloBoss, boss);
+		const hits = [], hurt = f.room.hurtEnemy.bind(f.room);
+		f.room.hurtEnemy = (e, amount, owner, src, ...rest) => {
+			const dealt = hurt(e, amount, owner, src, ...rest);
+			if (src === reply.src && dealt > 0) hits.push(e.id);
+			return dealt;
+		};
+		if (change === 'свита') f.enemy(60);
+		if (change === 'смена') boss.boss = false;
+		if (change === 'защита') boss.immuneT = f.room.time + 5;
+		if (change === 'гибель') boss.dead = true;
+		if (change === 'уход') boss.x += 300;
+		f.ticks(24);
+		assert.deepEqual(hits, [], change);
+		assert.ok(!row(f.h, f.room)?.[1].some(w => w[2] === Math.round(reply.start * 100) && w[4] === 4));
+		assert.equal(reply.hits, undefined);
+	}
+});
