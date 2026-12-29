@@ -8698,7 +8698,7 @@ export class Room {
 						if (z.charged) {
 							z.charged = false;
 							this.fx.push(['zap', Math.round(e.x), Math.round(e.y - 180), Math.round(e.x), Math.round(e.y)]);
-							this.hurtEnemy(e, z.dmg * 2.4, z.owner, SRC_CHARGED, 0, 1); // wakes no perks (DESIGN: perks only from weapon hits)
+							this.hurtEnemy(e, z.dmg * 2.4, z.owner, inheritOrigin(SRC_CHARGED, z.src), 0, 1); // wakes no perks (DESIGN: perks only from weapon hits)
 						}
 						let src = z.src ?? (z.heal ? SRC.censer : SRC.flask);
 						if (z.firstTick && !z.firstTick.seen.has(e.id)) {

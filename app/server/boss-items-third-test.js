@@ -291,6 +291,54 @@ for (const flames of [0, 4]) test('Второй тик лужи и взрыв з
 	assert.deepEqual(hits, [poolHit, poolHit, [outside.id,h.pid,'blast',30,false,!!flames]]);
 });
 
+for (const [flames, stormBoost] of [[0,false],[4,false],[0,true]])
+	test('Разряд лужи от молнии напарницы, языков у Алхимика ' + flames + ', усилена молния: ' + stormBoost, () => {
+		const room = new Room('BOLT', () => {}, {smithy:true, forgeItems:true, forgeLevels:true});
+		room.addPlayer(1, '1', 'alchemist');
+		room.addPlayer(2, '2', 'stormcaller');
+		room.start();
+		room.spawn = () => {};
+		room.moveEnemies = () => {};
+		const h = room.heroes.get(1), ally = room.heroes.get(2);
+		for (const hero of [h, ally]) {
+			Object.assign(hero, {x:0, y:0, hp:40, iframes:100});
+			hero.mods.regen = 0;
+			for (const w of hero.weapons.values()) w.t = Infinity;
+		}
+		Object.assign(h.bossItems, {ids:flames ? ['lamp','lantern','debt'] : ['lantern','debt'],
+			flames, nextFlame:100, souls:0, debts:[{paid:6,kills:8,end:4}]});
+		const step = n => { for (let i = 0; i < n; i++) room.step(1/30); };
+		const brute = room.spawnEnemy('brute', [h], 1, [140,0]);
+		brute.hp = brute.maxHp = 1e6;
+		room.rebuildGrid();
+		castArsenal(room, h, h.startWeapon, {t:0}, 1/30, 1, room.srcOf(h.startWeapon));
+		step(9);
+		const z = room.puddles.find(p => p.tag === 'mixture');
+		assert.equal(z.lab, true);
+		brute.x = 1000;
+		const bloater = room.spawnEnemy('bloater', [h], 1, [z.x, z.y+z.r-1]);
+		const outside = room.spawnEnemy('ghoul', [h], 1, [z.x, z.y+z.r+29]);
+		bloater.hp = bloater.maxHp = 1000;
+		outside.hp = outside.maxHp = 1;
+		room.hurtEnemy(bloater, 1, ally, {...room.srcOf(ally.startWeapon), tags:['shock'], lampBoost:stormBoost});
+		assert.equal(z.charged, true);
+		const bolt = z.dmg * 2.4;
+		bloater.hp = bolt * .95;
+		h.bossItems.flames = 0;
+		const hits = [], hurt = room.hurtEnemy;
+		room.hurtEnemy = function(e, amount, owner, src, ...args) {
+			const damage = hurt.call(this, e, amount, owner, src, ...args);
+			if ((e === bloater || e === outside) && damage > 0)
+				hits.push([e.id, owner.pid, src.weapon, +damage.toFixed(4), !!src.lampBoost, !!src.bossItem]);
+			return damage;
+		};
+		step(45);
+		assert.equal(bloater.dead && outside.dead, true);
+		assert.deepEqual(hits, [[bloater.id,h.pid,'flask',+bolt.toFixed(4),!!flames,false],
+			[outside.id,h.pid,'blast',30,false,!!flames]]);
+		assert.deepEqual([h.bossItems.souls, h.hp, h.bossItems.debts.length], flames ? [1,40,1] : [2,46,0]);
+	});
+
 for (const hero of Object.keys(HEROES)) test(hero + ' — каждый контакт выпущенного оружия помнит огонь', () => {
 	for (const flames of [0,4]) {
 		const r = new Room('CAST', () => {}, {smithy:true,forgeItems:true,forgeLevels:true});
