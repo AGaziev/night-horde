@@ -79,7 +79,7 @@ function force(r, lord, beats) {
 	r.startCombo(lord, beats);
 }
 
-assert.equal(GAME_VERSION, 'v112');
+assert.equal(GAME_VERSION, 'v113');
 assert.equal(PROTO, 74); // Пеший сбор опыта в Кузне.
 
 // --- 1. schedule ---
