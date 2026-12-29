@@ -6,6 +6,7 @@ import { castCdMul, fullChase } from './hero-verbs.js';
 import { angle, position, point, round, distance, shotKind, ring, hitCircle, spearKick, zap } from './smithy-native.js';
 import { count, effectSource, later, tickBarbs, usable } from './arsenal-effects.js';
 
+import { recordBossAttack } from './boss-items.js';
 import { mountRow } from './evo-puppet.js';
 import * as ranger from './evo-ranger.js';
 import * as witch from './evo-witch.js';
@@ -253,6 +254,7 @@ function storm(c, src) {
 		prev = position(next);
 		next = room.nearestFrom(prev, visited, 116 * area);
 	}
+	if (c.h.bossItems?.ids.includes('pipes')) c.chain = visited.map(e => e.id);
 	afterStorm(c, prev);
 }
 
@@ -380,7 +382,10 @@ function fire(model, from, kind, mul = 1) {
 			later(c, 0.09, () => fire(c, at, 'flag', 0.45 + (b.flag - 1) * 0.18));
 		}
 	}
-	if (weapons[h.hero]?.fire?.(c, src, api)) return true;
+	if (weapons[h.hero]?.fire?.(c, src, api)) {
+		if (kind === 'main') recordBossAttack(c);
+		return true;
+	}
 	switch (id) {
 		case 'spear':
 			if (b.teeth) {
@@ -407,7 +412,16 @@ function fire(model, from, kind, mul = 1) {
 			break;
 		}
 	}
+	if (kind === 'main') recordBossAttack(c);
 	return true;
+}
+
+// Тень воспроизводит обычное движение оружия из сохранённой точки.
+// Урон помечен источником предмета, у такого удара нет обратного вызова попадания.
+export function replayMelee(room, h, attack, src) {
+	const model = passive(room,h);
+	const c = { ...model, ...attack, room, h, b:{ teeth:attack.teeth }, kind:'face', mul:.35, src };
+	return weapons[h.hero].fire(c,src,{ ...api, sourceFor:() => src });
 }
 
 function activeFlag(c) {

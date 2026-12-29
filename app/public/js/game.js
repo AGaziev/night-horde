@@ -1062,13 +1062,14 @@ export class Game {
 		}
 		if (snap.fx.some(ev => ev[0] === 'hit' && Number.isFinite(ev[6]))) {
 			snap.bossHits = snap.fx.filter(ev => ev[0] === 'hit' && Number.isFinite(ev[6]));
+			snap.bossTouches = snap.bossHits.filter(hit => ['lantern','horns','pipes','face'].includes(hit[7]));
 			snap.fx = snap.fx.filter(ev => !(ev[0] === 'hit' && Number.isFinite(ev[6])));
 		}
 		// Привязываем подтверждённые удары к самому взрыву до того, как очередь чисел их погасит.
 		if (snap.bossFields?.some(f => f.id === 'ward')) snap.bossFields = snap.bossFields.map(field => {
 			if (field.id !== 'ward') return field;
 			const contacts = last?.bossFields?.find(f => f.key === field.key && f.start === field.start)?.contacts
-				?? snap.bossHits?.filter(hit => hit[5] === field.pid && hit[6] === field.start);
+				?? snap.bossHits?.filter(hit => hit[5] === field.pid && hit[6] === field.start && (hit[7] ?? 'ward') === 'ward');
 			return contacts?.length ? { ...field, contacts } : field;
 		});
 		// Ключ чинит и знакомый выстрел: пакет с остановкой мог потеряться. После остановки
@@ -1470,7 +1471,7 @@ export class Game {
 	// The point the camera follows: the watched ally, otherwise the own hero.
 	cameraAnchor(out) {
 		if (this.spectate !== null && this.running && this.playerPos(this.spectate, out)) return out;
-		return this.local;
+		return this.latest()?.bossItems?.[this.me]?.spirit ?? this.local;
 	}
 
 	// #151: the active item and its cooldown left (s), from the message `rel` and the snapshot clock.
@@ -1510,8 +1511,15 @@ export class Game {
 		const x = len ? v.x / len : this.local.fx, y = len ? v.y / len : this.local.fy;
 		this.dashWaiting = performance.now() + 1500;
 		this.pendingDash = ++this.dashRequest;
-		this.net.send({ t: 'dash', x, y, run: this.mobilityRun, request: this.pendingDash, expiresAt: Date.now() + this.serverOffset + 1500 });
+		const held = input.dashSource != null && this.forgeLevels;
+		if (held) this.heldDash = { run: this.mobilityRun, request: this.pendingDash };
+		this.net.send({ t: 'dash', ...(held ? { held: true } : {}), x, y, run: this.mobilityRun, request: this.pendingDash, expiresAt: Date.now() + this.serverOffset + 1500 });
 		return true;
+	}
+
+	releaseDash() {
+		if (this.heldDash) this.net.send({ t: 'dash-release', ...this.heldDash });
+		this.heldDash = null;
 	}
 
 	cancelDash() {
@@ -1659,6 +1667,12 @@ export class Game {
 				this.local.y = Math.max(-100000, Math.min(100000, this.local.y));
 				this.clampLocal();
 			} else if (row) {
+				const spirit = this.latest()?.bossItems?.[this.me]?.spirit;
+				if (spirit && (this.posTimer -= dt) <= 0) {
+					const { x, y } = input.vector();
+					this.net.send({ t:'spirit', run:this.mobilityRun, start:spirit.start, x, y });
+					this.posTimer = 1 / POS_HZ;
+				}
 				this.local.x = +row[P.x];
 				this.local.y = +row[P.y];
 			}

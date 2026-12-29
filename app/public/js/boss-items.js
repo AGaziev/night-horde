@@ -59,7 +59,7 @@ export function bossPicker(net, game) {
 }
 
 export const bossSheets = Object.fromEntries(Object.entries({
-	bi_icons: [32, 32, 8], bi_wave: [96, 96, 4],
+	bi_icons: [32, 32, 15], bi_wave: [96, 96, 4],
 	bi_sand: [48, 48, 4], bi_anchor: [64, 64, 4], bi_blood_step: [48, 24, 4],
 	bi_aegis: [48, 48, 4], bi_sand_grain: [8, 8, 1], bi_ward: [48, 48, 5],
 	bi_fx_ward: [60, 60, 4], bi_fx_aegis: [72, 76, 4], bi_fx_sand: [40, 42, 4],
@@ -77,6 +77,9 @@ function stamp(ctx, sprites, key, frame, x, y, w, h) {
 	return true;
 }
 
+const gear = { horns:['bi_horns',0,-26,35,22], lantern:['bi_soul_lantern',-14,1,17],
+	candle:['bi_vigil',12,4,14], pipes:['bi_pipes',-10,-11,23], rope:['bi_rope_hook',15,-7,16], face:['bi_mask',-12,-15,12] };
+
 export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm) {
 	if (!kit?.ids.length) return;
 	ctx.save();
@@ -88,7 +91,12 @@ export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm)
 		const size = picked ? 24 : own ? 13 : 11;
 		const px = picked ? x : own ? x + (i - (kit.ids.length - 1)/2) * 13 : nameRight + 8 + i * 11;
 		const py = picked ? nameY - 16 : own ? y + 12 : nameY - 5;
-		if (id === 'ward' && own && !picked) stamp(ctx, sprites, 'bi_ward', kit.runes, x - 16, y - 9, 22);
+		if (own && !picked && gear[id]) {
+			const [sheet, ox, oy, w, height] = gear[id];
+			const frame = id === 'lantern' ? Math.min(3,Math.floor((kit.souls || 0)/10)) :
+				id === 'pipes' ? (kit.pipes || 0) : id === 'rope' ? Number(!!kit.aim) : 0;
+			if (!stamp(ctx,sprites,sheet,frame,x+ox,y+oy,w,height) && !stamp(ctx,sprites,'bi_icons',bossItemFrame[cell],x+ox,y+oy,16)) haze(ctx,x+ox,y+oy,9,'223,201,158');
+		} else if (id === 'ward' && own && !picked) stamp(ctx, sprites, 'bi_ward', kit.runes, x - 16, y - 9, 22);
 		else if (id === 'aegis' && own && !picked) stamp(ctx, sprites, 'bi_aegis', kit.spent ? 3 : Math.floor(tm*6)%3, x + 16, y - 10, 23);
 		else if (id === 'aegis' && kit.spent) stamp(ctx, sprites, 'bi_aegis', 3, px, py, size);
 		else stamp(ctx, sprites, 'bi_icons', bossItemFrame[cell], px, py, size);
@@ -167,6 +175,50 @@ function shatter(ctx, sprites, field, age) {
 function drawAction(ctx, sprites, game, field, tm) {
 	const { id, x, y, start, end } = field, age = tm - start, left = end - tm;
 	switch (id) {
+		case 'soul': {
+			const t = Math.min(1,age/.35);
+			const px=x+(field.toX-x)*t, py=y+(field.toY-y)*t-12*Math.sin(Math.PI*t);
+			stamp(ctx,sprites,'bi_souls',Math.floor(age*12)%6,px,py,14) || haze(ctx,px,py,8,'195,169,221');
+			break;
+		}
+		case 'lantern': {
+			const phase = Math.min(1,age), width=90+90*phase;
+			const groups = 3+Math.floor(((field.souls ?? 10)-10)/4);
+			for (let i=0;i<groups;i++) {
+				const along=phase*420-(i%2)*13, side=(i/(groups-1)-.5)*(width-20);
+				ctx.save();
+				ctx.translate(x+along*field.dx-side*field.dy,y+along*field.dy+side*field.dx);
+				if (field.dx<0) ctx.scale(-1,1);
+				stamp(ctx,sprites,'bi_souls',(Math.floor(age*12)+i)%6,0,0,54,32) || haze(ctx,0,0,18,'207,181,233');
+				ctx.restore();
+			}
+			break;
+		}
+		case 'rope': {
+			const t=Math.max(0,age/(end-start));
+			drawRope(ctx,sprites,x+(field.toX-x)*t,y+(field.toY-y)*t,field.toX,field.toY);
+			break;
+		}
+		case 'horns': {
+			const hero = game.playerPos?.(field.pid,{});
+			const px=hero?.x ?? x, py=hero?.y ?? y;
+			stamp(ctx,sprites,'bi_horns_dust',Math.floor(age*14)%4,px+field.dx*18,py+field.dy*18,50,28) || haze(ctx,px,py,22,'209,179,135');
+			stamp(ctx,sprites,'bi_horns',1,px,py-21,35,23);
+			break;
+		}
+		case 'pipes':
+		case 'face': {
+			const melee=id==='pipes' && ['orbit','whip','aura'].includes(field.weapon);
+			const radial = melee && (id==='pipes' || field.weapon==='aura');
+			const frame=radial ? 2 : field.weapon==='orbit' ? 1 : 0;
+			const size=radial ? 2*field.range*(id==='face'?1:field.weapon==='aura'?1.5:1.3) : field.range;
+			if (melee) {
+				ctx.translate(x,y); ctx.rotate(radial ? 0 : field.a);
+				const px=radial ? 0 : size*.5;
+				stamp(ctx,sprites,'bi_echoes',frame,px,0,size,radial?size:size*.55) || haze(ctx,px,0,size/2,'204,185,220');
+			} else stamp(ctx,sprites,id==='pipes'?'bi_pipes':'bi_mask',id==='pipes'?6:1,x,y-20,26) || haze(ctx,x,y-20,14,'234,209,162');
+			break;
+		}
 		case 'fall': {
 			const frame = Math.min(3, Math.floor(age * 8));
 			if (!stamp(ctx, sprites, 'bi_wave', frame, x, y, 800)) fieldFallback(ctx, sprites, 'item_horn', frame, x, y, 400, tints.fall);
@@ -218,8 +270,78 @@ function drawAction(ctx, sprites, game, field, tm) {
 	}
 }
 
+function drawRope(ctx,sprites,x,y,tx,ty) {
+	const length=Math.hypot(tx-x,ty-y);
+	if (length < 1) return;
+	ctx.save(); ctx.translate(x,y-8); ctx.rotate(Math.atan2(ty-y,tx-x));
+	// Один рисунок целого каната: петля на конце остаётся у цели.
+	if (!stamp(ctx,sprites,'bi_rope',0,length/2,0,length,8)) {
+		ctx.strokeStyle='#d5bc91'; ctx.lineWidth=3;
+		ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(length,0); ctx.stroke();
+	}
+	ctx.restore();
+}
+
+function drawCompanions(ctx,sprites,game) {
+	const {a,b,tm,t}=game.view;
+	const kits=(tm < b?.tm ? a : b)?.bossItems;
+	if (!kits) return;
+	for (const [key,kit] of Object.entries(kits)) {
+		const pid=Number(key), right=b?.bossItems?.[pid], pos={};
+		if (!(kit.bats || kit.aim || kit.spirit || kit.shade || kit.shieldUntil > tm || right?.spirit?.start <= tm || right?.batChanges?.length)) continue;
+		if (!game.playerPos(pid,pos)) continue;
+		ctx.save(); ctx.globalAlpha *= pid===game.me ? 1 : .5;
+		const {x,y}=pos;
+		if (kit.shieldUntil > tm) stamp(ctx,sprites,'bi_rope_hook',1,x+17,y-17,19) || haze(ctx,x+17,y-17,10,'223,201,158');
+		if (kit.aim && pid===game.me && (kit.ready.rope ?? 0)<=tm) {
+			const target=game.playerPos(kit.aim,{});
+			if (target) {
+				ctx.save(); ctx.globalAlpha *= .45;
+				const dest=kits[kit.aim]?.spirit ?? target;
+				drawRope(ctx,sprites,x,y,dest.x,dest.y); ctx.restore();
+			}
+		}
+		const bats=tm < b.tm ? right?.batChanges?.findLast(change=>change[0]<=tm && change[0]>(a?.tm ?? -Infinity))?.[1] ?? kit.bats : kit.bats;
+		for (let i=5-(bats ?? 0);i<5;i++) {
+			const rad=tm*3+i*Math.PI*2/5, px=x+Math.cos(rad)*38, py=y-8+Math.sin(rad)*38;
+			stamp(ctx,sprites,'bi_swarm',(Math.floor(tm*12)+i)%4,px,py,23,18) || haze(ctx,px,py,9,'227,216,185');
+		}
+		for (const kind of ['spirit','shade']) {
+			const q=kit[kind] ?? (kind==='spirit' && right?.spirit?.start <= tm ? right.spirit : null);
+			if (!q) continue;
+			const next=b?.bossItems?.[pid]?.[kind], u=next && kit!==b.bossItems[pid] && (kind==='shade' || next.start===q.start) ? t : 0;
+			const px=q.x+((next?.x ?? q.x)-q.x)*u, py=q.y+((next?.y ?? q.y)-q.y)*u;
+			const spirit=kind==='spirit';
+			if (spirit) {
+				stamp(ctx,sprites,'bi_vigil',Math.min(5,Math.floor(Math.max(0,tm-q.start)/2)),x+18,y-3,24,34) || haze(ctx,x+18,y-3,13,'251,220,163');
+				stamp(ctx,sprites,'bi_spirit_tail',Math.floor((tm-q.start)*8)%4,px,py+4,31,22);
+			}
+			const hero=game.meta(pid).hero, body=sprites.get(hero);
+			ctx.save();
+			ctx.filter=spirit ? 'grayscale(1) brightness(1.8)' : 'grayscale(.85) brightness(.58)';
+			ctx.globalAlpha *= spirit ? .78 : .84;
+			if (body) stamp(ctx,sprites,hero,Math.floor(tm*8)%Math.max(1,body.walk || 1),px,py-9,body.cw*.5,body.ch*.5);
+			else haze(ctx,px,py-10,15,'217,199,233');
+			ctx.restore();
+			if (!spirit) stamp(ctx,sprites,'bi_mask',0,px+4,py-14,13);
+		}
+		ctx.restore();
+	}
+}
+
 export function drawBossFields(ctx, renderer, game) {
 	const { a, b, tm } = game.view;
+	drawCompanions(ctx,renderer.sprites,game);
+	// Точка касается ровно того места, где сервер уже снял здоровье. Уход тела из кадра её не переносит.
+	for (const snap of (a === b ? [b] : [a,b])) for (const hit of snap?.bossTouches ?? []) {
+		const age=tm-hit[6];
+		if (age < 0 || age >= .14) continue;
+		ctx.save();
+		ctx.globalAlpha *= hit[5] === game.me ? 1 : .5;
+		const sheet=hit[7] === 'horns' ? 'bi_horns_dust' : 'bi_spirit_tail';
+		stamp(ctx,renderer.sprites,sheet,0,hit[1],hit[2],19,14) || haze(ctx,hit[1],hit[2],9,'210,184,202');
+		ctx.restore();
+	}
 	// Снимок справа уже знает о начале внутри интервала, левый помнит конец.
 	const fields = new Map();
 	for (const list of [a?.bossFields, b?.bossFields]) for (const ev of list || []) {
@@ -229,9 +351,9 @@ export function drawBossFields(ctx, renderer, game) {
 	const ordered = [...fields.values()].sort((x,y) => Number(y.pid === game.me) - Number(x.pid === game.me));
 	for (const v of ordered) {
 		const { id, x, y } = v;
-		if (x + 400 < renderer.vx0 || x - 400 > renderer.vx1 || y + 400 < renderer.vy0 || y - 400 > renderer.vy1) continue;
+		if (x + 650 < renderer.vx0 || x - 650 > renderer.vx1 || y + 650 < renderer.vy0 || y - 650 > renderer.vy1) continue;
 		ctx.save();
-		ctx.globalAlpha *= !v.pid || v.pid === game.me ? 1 : .72;
+		ctx.globalAlpha *= !v.pid || v.pid === game.me ? 1 : .5;
 		count[id] = (count[id] ?? 0) + 1;
 		if (count[id] > 3 && BOSS_ITEMS[id]) stamp(ctx, renderer.sprites, 'bi_icons', bossItemFrame[BOSS_ITEMS[id].cell], x, y, 18);
 		else drawAction(ctx, renderer.sprites, game, v, tm);

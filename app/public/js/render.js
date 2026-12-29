@@ -433,7 +433,7 @@ export class Renderer {
 			this.drawPuddles(ctx, view.b, now, game);
 			if (game.enemyFalls?.length || (!view.b.applied && view.b.fallBodies?.size)) this.drawEnemyFalls(ctx, game, now);
 			this.drawItemZones(ctx, game, now);
-			if (view.a?.bossFields?.length || view.b?.bossFields?.length) this.bossFields?.(ctx, this, game);
+			if (view.a?.bossFields?.length || view.b?.bossFields?.length || view.a?.bossItems || view.b?.bossItems) this.bossFields?.(ctx, this, game);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
 			this.lightningLift?.clear();

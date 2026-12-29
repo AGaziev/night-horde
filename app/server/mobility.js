@@ -1,4 +1,4 @@
-import { bossDash, canBorrow, payDash } from './boss-items.js';
+import { carryHorns, finishItemDash, bossDash, canBorrow, payDash } from './boss-items.js';
 import { DASH, DASH_MOVES, clipDash, dashBounds, freeRingDashTime, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_ARENA } from '../public/shared/horde-content.js';
@@ -64,7 +64,10 @@ export function requestDash(room, pid, msg) {
 	if (borrowed) payDash(room, h);
 	else h.dashReadyAt = room.time + h.dashCooldown;
 	// Items run on their own clocks and see every dash.
-	if (freeTime === null && h.bossItems) bossDash(room, h);
+	if (freeTime === null && h.bossItems) {
+		Object.assign(h.dash, { startX: h.x, startY: h.y, at:room.time, held: msg.held === true });
+		bossDash(room, h);
+	}
 	if (technique) {
 		room.onDashStart?.(h);
 		h.findProcAt = boots ? room.time + ordinary : 0;
@@ -89,7 +92,10 @@ export function stepMobility(room, dt) {
 	for (const h of room.heroes.values()) {
 		h.dashPath = null;
 		if (!h.dash) continue;
-		if (h.st !== 0 || h.offline) { h.dash = null; continue; }
+		if (h.st !== 0 || h.offline) {
+			for (const {e} of h.dash.horns ?? []) delete e.hornCarrier;
+			h.dash = null; continue;
+		}
 		const d = h.dash, time = Math.min(dt, d.left);
 		const ring = finaleRing(room);
 		const travel = clipDash(h.x, h.y, d.x, d.y, time, ring, dashBounds(room.isHorde ? HORDE_ARENA : null, PLAYER_RADIUS));
@@ -101,8 +107,19 @@ export function stepMobility(room, dt) {
 		h.x = travel.x; h.y = travel.y;
 		h.movedT = h.lastPosT = room.time;
 		if (room.isHorde) { h.hordeMoveAt = room.time; h.hordeMoveCredit = 0; }
+		carryHorns(room,h,d,h.dashPath);
 		d.left -= time;
-		if (d.left < 1e-8) h.dash = null;
+		if (d.horns?.length && travel.duration < time-1e-9) d.left = 0;
+		if (d.ferry) h.dashPath.ferry = true;
+		if (d.left < 1e-8) {
+			if (d.ferry && travel.duration === time && Math.hypot(h.x-d.endX,h.y-d.endY) < 1e-8) {
+				h.x = d.endX; h.y = d.endY;
+				h.dashPath.moveX = h.x-travel.startX;
+				h.dashPath.moveY = h.y-travel.startY;
+			}
+			h.dash = null;
+			if (h.bossItems) finishItemDash(room, h, d);
+		}
 	}
 }
 

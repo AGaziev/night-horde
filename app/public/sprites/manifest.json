@@ -4405,5 +4405,18 @@
       [72, 13], [72, 13], [72, 13], [72, 4], [72, 4], [72, 4],
       [72, 8], [72, 8], [72, 8], [72, 8], [72, 8], [72, 8]
     ]
-  }
+  },
+  "bi_icons": {"file": "bi_icons.png", "cell": [32, 32], "frames": 15, "anchor": [16, 16], "load": "item:boss-loot"},
+  "bi_souls": {"file": "bi_souls.png", "cell": [64, 48], "frames": 6, "anchor": [32, 40], "load": "item:boss-loot"},
+  "bi_swarm": {"file": "bi_swarm.png", "cell": [32, 32], "frames": 4, "anchor": [16, 16], "load": "item:boss-loot"},
+  "bi_horns": {"file": "bi_horns.png", "cell": [64, 40], "frames": 2, "anchor": [32, 34], "load": "item:boss-loot"},
+  "bi_horns_dust": {"file": "bi_horns_dust.png", "cell": [48, 32], "frames": 4, "anchor": [24, 28], "load": "item:boss-loot"},
+  "bi_rope": {"file": "bi_rope.png", "cell": [128, 12], "frames": 1, "anchor": [64, 6], "load": "item:boss-loot"},
+  "bi_vigil": {"file": "bi_vigil.png", "cell": [32, 48], "frames": 6, "anchor": [16, 44], "load": "item:boss-loot"},
+  "bi_spirit_tail": {"file": "bi_spirit_tail.png", "cell": [48, 48], "frames": 4, "anchor": [24, 40], "load": "item:boss-loot"},
+  "bi_rope_hook": {"file": "bi_rope_hook.png", "cell": [32, 32], "frames": 2, "anchor": [16, 16], "load": "item:boss-loot"},
+  "bi_mask": {"file": "bi_mask.png", "cell": [32, 32], "frames": 2, "anchor": [16, 16], "load": "item:boss-loot"},
+  "bi_soul_lantern": {"file": "bi_soul_lantern.png", "cell": [32, 40], "frames": 4, "anchor": [16, 6], "load": "item:boss-loot"},
+  "bi_echoes": {"file": "bi_echoes.png", "cell": [96, 96], "frames": 3, "anchor": [48, 48], "load": "item:boss-loot"},
+  "bi_pipes": {"file": "bi_pipes.png", "cell": [64, 48], "frames": 7, "anchor": [32, 44], "load": "item:boss-loot"}
 }

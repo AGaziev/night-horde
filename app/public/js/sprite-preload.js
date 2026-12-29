@@ -38,8 +38,10 @@ export function followSpriteGroups(net, atlas) {
 		for (const id of msg.items ?? []) warm('move', id);
 		for (const id of msg.choice?.options ?? []) warm('move', id);
 	});
+	net.on('boss-hand', msg => { if (msg.hand) warm('item', 'boss-loot'); });
 	net.on('rel', msg => msg.ids?.forEach(id => warm('item', id)));
 	net.on('s', msg => {
+		if (msg.bossItems) warm('item', 'boss-loot');
 		if (msg.boss) warm('event', ENEMY_TYPES[msg.boss[2]] === 'boss' ? 'finale' : 'boss');
 		if (msg.tm >= bossAt - LEAD) warm('event', 'boss');
 		if (msg.tm >= finaleAt - LEAD) warm('event', 'finale');

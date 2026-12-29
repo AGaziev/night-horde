@@ -40,7 +40,7 @@ export class Input {
 			const onSmithy = this.onSmithy && e.target?.classList?.contains('smithy-action');
 			if (e.code === 'Space' && this.enabled && (e.target?.tagName !== 'BUTTON' || onCard || onSmithy || e.target?.matches?.('#live-build, .live-trophy'))) {
 				e.preventDefault();
-				if (!e.repeat) this.onDash?.();
+				if (!e.repeat) this.pressDash('key');
 				return;
 			}
 			// #151 / #176: F applies the active item of a living hero; otherwise (downed, nothing to use) it falls through to
@@ -79,6 +79,7 @@ export class Input {
 			}
 		});
 		addEventListener('keyup', (e) => {
+			if (e.code === 'Space') this.releaseDash('key');
 			if (KEYS.has(e.code)) this.held[e.code] = 0;
 		});
 		addEventListener('blur', () => this.reset());
@@ -125,7 +126,20 @@ export class Input {
 		if (!on) this.reset();
 	}
 
+	pressDash(source) {
+		if (this.dashSource != null) return;
+		this.dashSource = source;
+		this.onDash?.();
+	}
+
+	releaseDash(source) {
+		if (this.dashSource == null || this.dashSource !== source) return;
+		this.dashSource = null;
+		this.onDashRelease?.();
+	}
+
 	reset() {
+		this.releaseDash(this.dashSource);
 		for (const k in this.held) this.held[k] = 0;
 		this.pressOrder = 0;
 		this.joy.active = false;
