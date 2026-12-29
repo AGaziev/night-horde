@@ -52,7 +52,7 @@ function makeStore(backend, t0 = Date.UTC(2026, 10, 10, 12)) {
 	return { st, clock };
 }
 
-assert.equal(GAME_VERSION, 'v112');
+assert.equal(GAME_VERSION, 'v113');
 assert.equal(PROTO, 74); // Пеший сбор опыта в Кузне.
 
 // --- ids: only plain numbers are portal users ---
