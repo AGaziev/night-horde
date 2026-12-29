@@ -22,7 +22,7 @@ function strike(c, at, radius, damage, src, seen, bossDamage = damage) {
 		const hp = e.hp, dx = e.x - at.x, dy = e.y - at.y;
 		const power = e.boss ? bossDamage : damage;
 		const free = canShoveOrdinary(e, room.time);
-		const dealt = room.hurtEnemy(e, power, h, src, -dx, -dy, time, true);
+		const dealt = room.hurtEnemy(e, power, h, src, -dx, -dy, time);
 		if (!(dealt > 0) || (!e.dead && e.hp >= hp)) continue;
 		if (e.boss) seen?.add(e.id);
 		const k = d ? Math.min(1, radius / d) : 0;

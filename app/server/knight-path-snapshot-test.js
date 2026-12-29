@@ -23,6 +23,8 @@ function onPaintedEdge(wave, [id, x, y, , at]) {
 	}
 	assert.fail('Цель ' + id + ' вне кромки в момент урона ' + JSON.stringify({x,y,at,u,v}));
 }
+import { enemyFrame } from './test-enemy-frame.js';
+import { tickBossFields } from './boss-items.js';
 import { Room } from './game.js';
 import { tickArsenal } from './arsenal-combat.js';
 
@@ -30,10 +32,21 @@ const hooks = registerHooks({ resolve(id, context, next) {
 	return next(id.startsWith('/shared/') ? new URL('../public' + id, import.meta.url).href : id, context);
 } });
 const { Game, E_STRIDE } = await import('../public/js/game.js');
+const { Renderer } = await import('../public/js/render.js');
 const { Net } = await import('../public/js/net.js');
 const { SnapshotDecoder } = await import('../public/js/snapshot-codec.js');
 const { draw } = await import('../public/js/evo-knight.js');
 hooks.deregister();
+
+function connect(room, camera) {
+	const net = Object.assign(Object.create(Net.prototype), {outbox:[], handlers:new Map(), snapDec:new SnapshotDecoder()});
+	net.resetSnapshots();
+	const game = new Game(net);
+	game.me = camera;
+	game.begin(room.startMsg());
+	net.on('s', m => game.onSnapshot(m));
+	return { net, game };
+}
 
 function paint(events, tm, blocked) {
 	const origins = [], images = [];
@@ -64,12 +77,7 @@ for (const camera of [1, 2]) for (const key of [false, true]) {
 		Object.assign(h, {x:99998,y:0});
 		Object.assign(ally, {x:99960,y:0});
 		h.smithy.paths = {cleave:2};
-		const net = Object.assign(Object.create(Net.prototype), {outbox:[], handlers:new Map(), snapDec:new SnapshotDecoder()});
-		net.resetSnapshots();
-		const game = new Game(net);
-		game.me = camera;
-		game.begin(room.startMsg());
-		net.on('s', m => game.onSnapshot(m));
+		const { net, game } = connect(room, camera);
 		const spawn = (dx, y = 0) => {
 			const e = room.spawnEnemy('ghoul', [h], 1, [h.x-dx, y]);
 			e.hp = e.maxHp = 1e5;
@@ -97,6 +105,7 @@ for (const camera of [1, 2]) for (const key of [false, true]) {
 		advance(10.17);
 		advance(10.20);
 		room.snapshot(); net.receive(packet);
+		const beforeHit = game.latest();
 		game.view.tm = 10.2; game.applyEffects();
 		fallen.hp = 1;
 		advance(10.23);
@@ -131,12 +140,17 @@ for (const camera of [1, 2]) for (const key of [false, true]) {
 		const contacts = () => (game.forgeFx.get(1) ?? []).filter(fx => fx.data[0] === 2 && fx.data[3]?.some(([id]) => id===fallen.id));
 		const hit = hits.find(([id]) => id === fallen.id);
 		const at = hit[4];
-		game.view.tm = at - .00001; game.applyEffects();
+		const before = enemyFrame(Renderer, game, beforeHit, snap, at - .00001);
+		assert.ok(before.standing.has(fallen.id) && before.standing.has(changed.id));
+		assert.ok(!before.images.includes('fall_ghoul'));
 		const flashes = () => paint(contacts(), game.view.tm, false)
 			.filter(([id, pos]) => id === 'path_knight_crest' && pos[0] === hit[1] && pos[1] === hit[2]);
 		assert.equal(flashes().length,0);
 		const numbers = game.numbers.length;
-		game.view.tm = at; game.applyEffects();
+		const frame = enemyFrame(Renderer, game, beforeHit, snap, at);
+		assert.ok(!frame.standing.has(fallen.id) && frame.standing.has(changed.id));
+		assert.ok(frame.images.includes('fall_ghoul') && !frame.images.includes('ghoul'));
+		assert.deepEqual(game.enemyFalls.map(f => [f.id, f.born]), [[fallen.id, at]]);
 		assert.ok(game.numbers.length > numbers);
 		assert.equal(flashes().length,1);
 		game.view.tm = snap.tm; game.applyEffects();
@@ -149,6 +163,7 @@ for (const camera of [1, 2]) for (const key of [false, true]) {
 		assert.ok(paint(contacts(),snap.tm,true).some(([id]) => id==='evo_knight_spark'));
 		net.receive(packet); game.applyEffects();
 		assert.equal(contacts().length,1);
+		assert.deepEqual(game.enemyFalls.map(f => f.id), [fallen.id]);
 		assert.ok(front.hp < front.maxHp);
 	});
 }
@@ -212,4 +227,127 @@ test('Кромка PNG, запасной лист и ширина единого
 		const images = paint([events[1]],10.3,blocked);
 		assert.deepEqual(images.map(([id])=>id),[blocked ? 'blade_steel' : 'path_knight_crest']);
 	}
+});
+
+for (const face of [false, true]) for (const camera of [1, 2]) for (const key of [false, true]) {
+	test('Длинный клинок · ' + (face ? 'Личина' : 'взмах') + ' · камера ' + camera + (key ? ' · ключ' : ' · дельта'), () => {
+		let packet;
+		const room = new Room('BLADE', (pid, m, wire) => {
+			if (pid === camera && m.t === 's') packet = wire;
+		}, {smithy:true, forgeItems:true, forgeLevels:true});
+		room.addPlayer(1, 'Герой', 'knight');
+		room.addPlayer(2, 'Напарник', 'witch');
+		room.handle(1, {t:'weapon-paths', enabled:true});
+		assert.ok(room.start());
+		const h = room.heroes.get(1);
+		h.x = h.y = 0;
+		h.smithy.paths = {longBlade:3};
+		h.mods.critChance = 0;
+		const { net, game } = connect(room, camera);
+		const foe = hp => Object.assign(room.spawnEnemy('ghoul', [h], 1, [190,0]), {hp, maxHp:hp});
+		// В одной точке стоят тела с разными ID. У копии после 40 смертей
+		// заканчивается обычная очередь, ещё три тела падают одновременно.
+		const victims = Array.from({length:face ? 43 : 1}, () => foe(1));
+		const neighbour = !face && foe(10000);
+		room.rebuildGrid();
+		room.time = 10;
+		if (face) {
+			h.bossItems.ids = ['face'];
+			for (const e of victims) e.immuneT = 11;
+		}
+		room.updateWeapon(h, 'whip', Object.assign(h.weapons.get('whip'), {t:0}), 1/30);
+		if (face) {
+			room.time = 10.21;
+			tickArsenal(room, 1/30);
+			assert.ok(victims.every(e => !e.dead));
+			room.time = 11.5;
+			tickBossFields(room, 1/30);
+		}
+		const start = room.time;
+		room.snapshot(); net.receive(packet);
+		const previous = game.latest();
+		room.time = start + .1;
+		tickArsenal(room, 1/30);
+		assert.ok(victims.every(e => e.dead));
+		const hits = room.fx.filter(e => e[0] === 'hit');
+		assert.ok(hits.length && hits.every(e => e[7] === (face ? 'face' : 'whip')));
+		const at = hits[0][6];
+		assert.equal(at, start + .1);
+		assert.equal(room.fx.filter(e => e[0] === 'die').length, Math.min(40, victims.length));
+		if (key) room.needKey.add(camera);
+		room.time = start + .15;
+		room.snapshot(); net.receive(packet);
+		const snap = game.latest();
+		assert.equal(JSON.parse(packet).K === 1, key);
+		if (face) assert.equal(snap.e.length, 0);
+		const before = enemyFrame(Renderer, game, previous, snap, at - .001);
+		assert.ok(victims.every(e => before.standing.has(e.id)));
+		assert.equal(game.enemyFalls.length, 0);
+		const numbers = game.numbers.length;
+		const frame = enemyFrame(Renderer, game, previous, snap, at);
+		assert.ok(victims.every(e => !frame.standing.has(e.id)));
+		assert.equal(frame.images.filter(img => img === 'fall_ghoul').length, Math.min(victims.length, game.enemyFallLimit));
+		if (neighbour) assert.ok(frame.standing.has(neighbour.id) && neighbour.hp < neighbour.maxHp);
+		assert.ok(game.numbers.length > numbers);
+		const sparks = () => game.forgeFx.get(1).filter(f => f.data[0] === 2);
+		assert.equal(sparks().length, 1);
+		assert.equal(sparks()[0].start, at);
+		assert.ok(paint(sparks(), at, false).some(([id]) => id === 'evo_knight_spark'));
+		net.receive(packet);
+		game.view.tm = snap.tm; game.applyEffects();
+		assert.equal(sparks().length, 1);
+		assert.deepEqual(game.enemyFalls.map(f => f.id).sort((a,b) => a-b), victims.map(e => e.id));
+	});
+}
+
+test('Очередь уже полна · гребень добивает всю видимую стаю в разные моменты одного пакета', () => {
+	let wire;
+	const room = new Room('PACK', (pid, m, json) => {
+		if (pid === 2 && m.t === 's') wire = json;
+	}, {smithy:true, forgeItems:true, forgeLevels:true});
+	room.addPlayer(1, 'Герой', 'knight');
+	room.addPlayer(2, 'Напарник', 'witch');
+	room.handle(1, {t:'weapon-paths', enabled:true});
+	assert.ok(room.start());
+	const { net, game } = connect(room, 2);
+	const h = room.heroes.get(1);
+	h.x = h.y = 0;
+	h.smithy.paths = {cleave:2};
+	h.mods.critChance = 0;
+	const spawn = x => Object.assign(room.spawnEnemy('ghoul', [h], 1, [x,0]), {hp:1});
+	const victims = [225,235,245].map(spawn);
+	const distant = Array.from({length:40}, (_,i) => spawn(3000+i));
+	room.rebuildGrid();
+	room.time = 10;
+	room.updateWeapon(h, 'whip', Object.assign(h.weapons.get('whip'), {t:0}), 1/30);
+	const step = time => { room.time = time; room.tickNo++; tickArsenal(room, 1/30); };
+	for (const time of [10.04,10.1,10.14,10.17,10.20]) step(time);
+	room.snapshot(); net.receive(wire);
+	const previous = game.latest();
+	for (const e of distant) room.killEnemy(e, h);
+	for (const time of [10.23,10.26,10.29,10.32]) step(time);
+	assert.ok(victims.every(e => e.dead));
+	const hits = room.fx.filter(e => e[0] === 'hit');
+	assert.equal(hits.length, victims.length);
+	const deaths = room.fx.filter(e => e[0] === 'pathFalls').flatMap(group => group.slice(1));
+	assert.equal(deaths.length, victims.length);
+	assert.equal(room.fx.filter(e => e[0] === 'die').length, 40);
+	room.time = 10.35;
+	room.snapshot(); net.receive(wire);
+	const snap = game.latest();
+	assert.equal(snap.e.length, 0);
+	const times = deaths.map(ev => ev[6]).sort((a,b) => a-b);
+	assert.equal(new Set(times).size, victims.length);
+	for (const at of times) {
+		const before = enemyFrame(Renderer, game, previous, snap, at - .00001);
+		const numbers = game.numbers.length;
+		const frame = enemyFrame(Renderer, game, previous, snap, at);
+		const dead = deaths.find(ev => ev[6] === at)[7];
+		assert.ok(before.standing.has(dead) && !frame.standing.has(dead));
+		assert.deepEqual([...frame.standing].sort(), deaths.filter(ev => ev[6] > at).map(ev => ev[7]).sort());
+		assert.ok(game.enemyFalls.some(f => f.id === dead && f.born === at));
+		assert.equal(game.numbers.length, numbers + 1);
+	}
+	net.receive(wire); game.applyEffects();
+	assert.equal(game.enemyFalls.length, victims.length);
 });

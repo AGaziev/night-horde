@@ -5527,7 +5527,7 @@ export class Room {
 	}
 
 	// The single damage entry point: mark → crit → reactions → armor → hp → burn.
-	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt, timedFall = false) {
+	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt) {
 		this.lastCrit = false;
 		if (e.dead || dmg <= 0) return 0;
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
@@ -5665,6 +5665,7 @@ export class Room {
 		if (e.boss) this.runLog?.bossHit(this, e, dealt, h);
 		if (e.finLord && h) e.by.set(h.pid, (e.by.get(h.pid) ?? 0) + dealt);
 		this.lastCrit = crit;
+		let fallAt = contactAt;
 		if (src.living) {
 			const batch = h.liveHits ??= new Map();
 			const hit = batch.get(e);
@@ -5683,9 +5684,14 @@ export class Room {
 			if (src.dot) this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 2]);
 			else {
 				const hit = ['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg))];
-				if (contactAt !== undefined || src.bossItem) hit.push(0, h.pid, contactAt ?? this.time, src.weapon);
-				else if (h?.bossItems?.arc?.start === this.time || e.nail?.field.start === this.time && e.nail.field.pid === h?.pid)
-					hit.push(0,h.pid,this.time,src.weapon);
+				if (contactAt !== undefined || src.bossItem || h?.bossItems?.arc?.start === this.time ||
+					(e.nail?.field.start === this.time && e.nail.field.pid === h?.pid)) {
+					const at = contactAt ?? this.time;
+					hit.push(0, h.pid, at, src.weapon);
+					// Число родного удара или его копии мог датировать предмет босса.
+					if (e.hp <= 0 && (src.weapon === h.startWeapon || src.weapon === 'face') &&
+						h.smithy?.paths && Object.keys(h.smithy.paths).length) fallAt = at;
+				}
 				this.fx.push(hit);
 			}
 		}
@@ -5695,7 +5701,7 @@ export class Room {
 				fallX = e.x - h.x;
 				fallY = e.y - h.y;
 			}
-			this.killEnemy(e, h, src, fallX, fallY, timedFall ? contactAt : undefined);
+			this.killEnemy(e, h, src, fallX, fallY, fallAt);
 			if (burning && !src.bossItem) this.spreadAsh(e, ashHeat);
 			if (!src.bossItem && e.heat > 0) this.jumpHeat(e);
 			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage, src)) this.spreadAsh(e);
@@ -5994,7 +6000,7 @@ export class Room {
 			else if (((h.smithy?.picks ?? h.smithy?.items)?.length ?? h.smithy?.stage) >= 2 && src.weapon === h.startWeapon) h.smithyKills++;
 			this.countStreak(h);
 		}
-		if (this.dieFx < MAX_DIE_FX || (fallAt !== undefined && src.weapon === 'knives')) {
+		if (this.dieFx < MAX_DIE_FX || fallAt !== undefined) {
 			const ev = ['die', Math.round(e.x), Math.round(e.y), e.type];
 			if ((fallX || fallY) && !e.boss && !e.def.special && !e.elite) {
 				const scale = 127 / Math.hypot(fallX, fallY);
@@ -6008,8 +6014,11 @@ export class Room {
 				this.dieFx++;
 				this.fx.push(ev);
 			} else {
-				// Последний нож передаст ту же позу в своём подтверждении.
-				e.knifeFall = ev;
+				// После сорока отдельных die сохраняем обязательные контакты пачкой.
+				// Граница пачки сохраняет порядок раскола статуи и соседних смертей.
+				const last = this.fx.at(-1);
+				if (last?.[0] === 'pathFalls') last.push(ev);
+				else this.fx.push(['pathFalls', ev]);
 			}
 		}
 		const luck = h ? h.mods.luck : 0;
@@ -8867,7 +8876,7 @@ export class Room {
 						const glassDebt = first ? (e.glass?.owed.length ?? 0) : 0;
 						const hp = e.hp;
 						const dealt = this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src,
-							z.brew ? z.x - e.x : undefined, z.brew ? z.y - e.y : undefined, z.brew ? round3(this.time) : undefined, !!z.brew);
+							z.brew ? z.x - e.x : undefined, z.brew ? z.y - e.y : undefined, z.brew ? round3(this.time) : undefined);
 						// Невредимый босс может выйти из защиты до тика соседней лужи.
 						if (z.brew && e.boss && e.immuneT > this.time) e.mixtureTicks.delete(z.owner.pid);
 						// Захват возвращает принятый урон, свежее Стекло записывает его в долг.

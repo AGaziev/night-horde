@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { decodePng } from './test-png.js';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { Room } from './game.js';
@@ -472,7 +474,7 @@ test('Одно лезвие в кадре поворота и возврата, 
 	}
 });
 
-test('Возврат идёт ручкой вперёд, а сноп меньше ножа и гаснет к 120 мс', () => {
+test('Возврат идёт ручкой вперёд, а сноп меньше ножа и гаснет к 140 мс', () => {
 	for (const [dx, dy] of [[40, 0], [-40, 0], [15, 30], [-15, -30]]) {
 		const draws = [];
 		let angle;
@@ -485,15 +487,57 @@ test('Возврат идёт ручкой вперёд, а сноп меньш�
 		const hit = ['pathContact', 1, 'ricochet', 110, [4], [dx, dy], 5, 7];
 		drawRicochet(ctx, atlas, [travel(0)], .15);
 		drawRicochet(ctx, atlas, [travel(5), hit], .15);
-		const [thrown, back, spark] = draws;
-		assert.deepEqual(draws.map(d => d.cell), [0, 3, 1]);
-		assert.ok(back.width / thrown.width >= 1.2 && back.width / thrown.width <= 1.3);
+		const [thrown, spark, back] = draws;
+		assert.deepEqual(draws.map(d => d.cell), [0, 1, 3]);
+		assert.deepEqual([thrown.width, back.width], [39, 58]);
 		assert.ok(Math.cos(back.angle) * dx + Math.sin(back.angle) * dy < -.99 * Math.hypot(dx, dy));
 		assert.ok(spark.width < back.width);
-		drawRicochet(ctx, atlas, [hit], .229);
-		drawRicochet(ctx, atlas, [hit], .230);
-		assert.equal(draws.length, 4);
+		drawRicochet(ctx, atlas, [hit], .110);
+		drawRicochet(ctx, atlas, [[...hit.slice(0, 6), 0, 7]], .110);
+		assert.deepEqual(draws.slice(-2).map(d => d.width), [34, 44]);
+		drawRicochet(ctx, atlas, [hit], .249);
+		drawRicochet(ctx, atlas, [hit], .250);
+		assert.equal(draws.length, 6);
 	}
+});
+
+test('Размер видимых пикселей ножа и искр на ПК 1280×720', () => {
+	const file = readFileSync(new URL('../public/sprites/path_ranger.png', import.meta.url));
+	const { width, px } = decodePng(file);
+	const { cell: [cw, ch] } = manifest.path_ranger;
+	const atlas = { get: () => ({ img: { width }, cw, ch }) };
+	function extent(cell, size, alpha) {
+		let first = size, last = -1;
+		for (let x = 0; x < size; x++) {
+			const sx = cell * cw + Math.floor((x + .5) * cw / size);
+			for (let y = 0; y < ch; y++) {
+				if (px[(y * width + sx) * 4 + 3] < alpha) continue;
+				first = Math.min(first, x);
+				last = x;
+				break;
+			}
+		}
+		return last - first + 1;
+	}
+	const widths = [];
+	const ctx = {
+		save() {}, restore() {}, rotate() {}, translate() {},
+		drawImage(img, sx, sy, sw, sh, x, y, size) {
+			const cell = sx / cw;
+			// Сталь непрозрачна, у искр учитываем полупрозрачные концы.
+			widths.push(extent(cell, size, cell === 1 ? 128 : 220));
+		},
+	};
+	for (const stage of [0, 1, 5]) {
+		drawRicochet(ctx, atlas, [['knifeTravel', 0, 100, 1, stage, 0, 0, 10, 0]], .05);
+	}
+	for (const stage of [0, 1]) {
+		drawRicochet(ctx, atlas, [['pathContact', 1, 'ricochet', 0, [2], [4, 8], stage, 1]], 0);
+	}
+	const bounds = [[34, 38], [50, 56], [50, 56], [34, 40], [26, 30]];
+	assert.equal(widths.length, bounds.length);
+	widths.forEach((value, i) => assert.ok(value >= bounds[i][0] && value <= bounds[i][1], String(widths)));
+	assert.ok(file.length <= 6000);
 });
 
 test('Новый удар по тому же телу переносит искры к своему острию', () => {
@@ -524,12 +568,12 @@ test('Отказ PNG пути в загрузчике и старый лист �
 		['knifeTravel', 100, 200, 1, 1, 60, 0, 90, 15],
 		['pathContact', 1, 'ricochet', 100, [7], [58, 0], 0, 1],
 	];
-	assert.deepEqual(paint(rows, .1, false, atlas).map(e => e[0]), ['knife', 'evo_ranger_pop']);
+	assert.deepEqual(paint(rows, .1, false, atlas).map(e => e[0]), ['evo_ranger_pop', 'knife']);
 	atlas.map.set('path_ranger', { img: 'старый лист', cw: 48, ch: 48, frames: 3 });
-	assert.deepEqual(paint(rows, .1, false, atlas).map(e => e.slice(0, 2)), [['старый лист', 0], ['старый лист', 1]]);
+	assert.deepEqual(paint(rows, .1, false, atlas).map(e => e.slice(0, 2)), [['старый лист', 1], ['старый лист', 0]]);
 });
 
-test('После сорока смертей в пакете падение ножа приходит в его подтверждении', () => {
+test('После сорока смертей в пакете падение ножа приходит в общей группе pathFalls', () => {
 	const { room, h, spawn, knife, step, packet } = arena();
 	const target = spawn(75, 0, 1);
 	const mob = Array.from({ length: 40 }, (_, i) => spawn(-400 - i, 280, 1));
@@ -545,9 +589,13 @@ test('После сорока смертей в пакете падение но
 	assert.ok(target.dead);
 	room.time = .1;
 	room.snapshot();
-	game.onSnapshot(codec.decode(JSON.parse(packet())));
+	const overflow = codec.decode(JSON.parse(packet()));
+	assert.equal(overflow.fx.filter(e => e[0] === 'die').length, 40);
+	assert.deepEqual(overflow.fx.filter(e => e[0] === 'pathFalls').map(e => e.slice(1).map(d => d[7])), [[target.id]]);
+	game.onSnapshot(overflow);
 	const b = game.latest(), at = b.knifeRows.find(e => e[0] === 'pathContact')[3] / 1000;
 	assert.equal(b.fx.filter(e => e[0] === 'die').length, 40);
+	assert.deepEqual(b.timedDeaths.map(e => e[7]), [target.id]);
 	assert.ok(paintBodies(game, a, b, at - .00001).standing.has(target.id));
 	const hit = paintBodies(game, a, b, at);
 	assert.ok(!hit.standing.has(target.id));

@@ -5,8 +5,21 @@ export function drawRicochet(ctx, sprites, rows, time) {
 		knife = sheet ?? sprites.get('knife');
 	const spark = sheet ?? sprites.get('evo_ranger_pop');
 	const spinFrame = sheet && (sheet.img.width ?? sheet.frames * sheet.cw) >= 4 * sheet.cw ? 3 : 0;
-	const knives = new Set(),
-		contacts = new Map();
+	// Искры остаются в точке контакта под пролетающими клинками.
+	const contacts = new Map();
+	for (const e of rows) {
+		if (e[0] !== 'pathContact' || time < e[3] / 1000 || time >= (e[3] + 140) / 1000) continue;
+		const age = time - e[3] / 1000;
+		const size = (e[6] === 0 ? 44 : 34) * Math.sqrt(1 - age / 0.14);
+		const id = e[4][0], previous = contacts.get(id);
+		if (!previous || e[3] > previous.at || (e[3] === previous.at && size > previous.size)) {
+			contacts.set(id, { at: e[3], size, point: e[5] });
+		}
+	}
+	for (const { size, point } of contacts.values()) {
+		stamp(ctx, spark, sheet ? 1 : 0, point[0], point[1], size, size);
+	}
+	const knives = new Set();
 	// В точный момент стыка двух отрезков у ножа одно положение.
 	// После ловли этот же нож уже нарисован в руке перед плащом.
 	for (let j = rows.length - 1; j >= 0; j--) {
@@ -32,25 +45,16 @@ export function drawRicochet(ctx, sprites, rows, time) {
 					y = e[i + 3],
 					dx = e[i + 4] - x,
 					dy = e[i + 5] - y;
-				// На отскоке нож кувыркается. На возврате к ладони обращена рукоять.
+				const spinning = stage > 0 && stage < 5;
 				const heading = Math.atan2(dy, dx);
-				const spin = stage === 5 ? Math.PI : stage ? time * 24 + id * 1.7 : 0;
-				const angle = heading + spin;
-				const size = stage === 0 ? 27 : 34;
-				stamp(ctx, knife, stage ? spinFrame : 0, x + dx * u, y + dy * u, size, size, 1, angle);
-			}
-		} else {
-			const age = time - e[3] / 1000;
-			if (age < 0 || time >= e[3] / 1000 + 0.12) continue;
-			const size = 29 * Math.sqrt(1 - age / 0.12);
-			const id = e[4][0], previous = contacts.get(id);
-			if (!previous || e[3] > previous.at || (e[3] === previous.at && size > previous.size)) {
-				contacts.set(id, { at: e[3], size, point: e[5], angle: Math.sin(e[7] + e[6]) * 0.8 });
+				// Три фазы кувырка вокруг гарды. На возврате к ладони обращена рукоять.
+				const angle = spinning ? time * 24 + (id % 3) * Math.PI * 2 / 3 : heading + (stage === 5 ? Math.PI : 0);
+				const size = stage === 0 ? 39 : 58;
+				const pivot = spinning ? size * (24 - 17) / 48 : 0;
+				stamp(ctx, knife, stage ? spinFrame : 0,
+					x + dx * u + pivot * Math.cos(angle), y + dy * u + pivot * Math.sin(angle), size, size, 1, angle);
 			}
 		}
-	}
-	for (const { size, point, angle } of contacts.values()) {
-		stamp(ctx, spark, sheet ? 1 : 0, point[0], point[1], size, size, 1, angle);
 	}
 }
 

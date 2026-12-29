@@ -147,7 +147,7 @@ function strike(room, p, e, x, y, time) {
 		owed = e.glass?.owed.length ?? 0,
 		free = canShoveOrdinary(e, room.time);
 	const at = ms(time) / 1000;
-	const dealt = room.hurtEnemy(e, p.dmg * k, p.owner, main ? p.src : q.src, p.vx, p.vy, at, true);
+	const dealt = room.hurtEnemy(e, p.dmg * k, p.owner, main ? p.src : q.src, p.vx, p.vy, at);
 	if (!(dealt > 0 || e.glass?.owed.length > owed)) return false;
 	p.hit.push(e.id);
 	p.anyHit = true;
@@ -165,7 +165,6 @@ function strike(room, p, e, x, y, time) {
 			q.stage,
 			q.original,
 		];
-		if (e.knifeFall) contact.push(null, e.knifeFall);
 		room.fx.push(contact);
 		if (free && canShoveOrdinary(e, room.time)) {
 			const x0 = Math.round(e.x), y0 = Math.round(e.y);
