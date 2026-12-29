@@ -44,7 +44,6 @@ export function fire(c, src, api) {
 	const { heavyHammer = 0, hammerYoke = 0, longChain = 0 } = h.smithy?.paths ?? {};
 	const len = Math.min(c.range + reachBonus + (longChain ? 119 : 19), Math.max(138, distance(p, c.target) + 42) * (longChain ? 370 / 251 : 1));
 	const count = hammerYoke >= 2 ? 4 : hammerYoke || b.teeth ? 2 : 1;
-	const pull = longChain === 3 ? new Set() : null;
 	const main = kind === 'main';
 	const hand = main || kind === 'spring' || kind === 'whirlSides';
 	const hot = kind === 'anvil' || h.weapons.get('orbit')?.anvilT > room.time;
@@ -63,7 +62,7 @@ export function fire(c, src, api) {
 		throws.push({
 			at: room.time, finale: room.fin, start: position(p), end, head: position(p), hand, main, area,
 			out: Math.max(.22, length / 811), damage: power * mul * (count === 4 ? .5 : count === 2 ? .71 : 1),
-			heavyHammer, longChain, pull, hidden: side && thin, anvilCast: kind === 'anvil',
+			heavyHammer, longChain, hidden: side && thin, anvilCast: kind === 'anvil',
 			src: side ? api.sourceFor(c) : src, special: !side && !!b.special,
 			passed: new Map(), caught: new Set(),
 			flags: Number(hand) | (side ? 2 : 0) | (hot || flash ? 8 : 0) | (main ? 16 : 0) |
@@ -91,25 +90,37 @@ function crosses(q, hand, before, head, e, limit = e.r + 6) {
 	return false;
 }
 
-// Цепь стягивает рядового вместе с возвращающейся головой, до безопасного расстояния от героя.
-function haul(c, q, back) {
-	const { h, room } = c;
-	for (const [e, start] of q.dragged) {
-		if (e.dead || e.immuneT > room.time || e.hold) continue;
-		const d = distance(e, h);
-		if (d <= 80) continue;
-		const reach = Math.min(d, 80 + (start.distance - 80) * (1 - back) / Math.max(.001, 1 - start.back));
-		const x = h.x + (e.x - h.x) * reach / d, y = h.y + (e.y - h.y) * reach / d;
+// Полёт тела занимает тот же слот движения, что и якорь. Следующие удары по-прежнему наносят урон.
+function scatter({ room, h }, e, hand, tip, remaining) {
+	if (!ordinary(e, room.time) || e.hold || e.hornCarrier || e.anchorUntil > room.time) return;
+	const length = distance(hand, tip);
+	if (!length) return;
+	const dx = (tip.x - hand.x) / length, dy = (tip.y - hand.y) / length;
+	const across = (e.y - hand.y) * dx - (e.x - hand.x) * dy;
+	const side = Math.sign(across) || (e.id % 2 ? 1 : -1);
+	for (const sign of [side, -side]) {
+		const offset = sign * (84 + e.r + Math.abs(across) / 2) - across;
+		const end = { x: e.x + 36 * dx - offset * dy, y: e.y + 36 * dy + offset * dx };
+		room.horde?.confine(end, e.r);
+		const clearance = (end.y - hand.y) * dx - (end.x - hand.x) * dy;
+		if (sign * clearance <= e.r + 12 || distance(end, h) < distance(e, h)) continue;
 		let clear = true;
 		for (const ally of room.heroes.values()) {
 			if (ally === h || ally.st || ally.offline) continue;
-			if (segmentDistance2(ally.x, ally.y, e.x, e.y, x, y) < (e.r + 20) ** 2) { clear = false; break; }
+			if ((e.x - ally.x) * (end.x - e.x) + (e.y - ally.y) * (end.y - e.y) >= 0) continue;
+			if (segmentDistance2(ally.x, ally.y, e.x, e.y, end.x, end.y) < (e.r + 20) ** 2) { clear = false; break; }
 		}
 		if (!clear) continue;
-		e.x = x; e.y = y;
-		room.confineGuard(e);
-		room.horde?.confine(e);
-		room.dashContactChanged?.add(e);
+		if (remaining > 0) {
+			e.chain = { x0: e.x, y0: e.y, x1: end.x, y1: end.y, t0: room.time, t1: room.time + Math.min(.22, remaining) };
+		} else {
+			// Последнее касание у руки: голова уже вернулась в этот такт.
+			e.x = end.x;
+			e.y = end.y;
+			room.dashContactChanged?.add(e);
+		}
+		room.stun(e, .3);
+		return;
 	}
 }
 
@@ -155,11 +166,7 @@ function advance(c, q, api) {
 		const repeat = q.passed.get(e.id);
 		const force = pulling ? (q.longChain >= 2 ? 1 : repeat ?? .76) : .79;
 		if (!(room.hurtEnemy(e, q.damage * force, h, q.src) > 0)) continue;
-		if (pulling && q.longChain === 3 && q.pull.size < 12 && !q.pull.has(e.id) && ordinary(e, room.time)) {
-			q.pull.add(e.id);
-			(q.dragged ??= new Map()).set(e, { distance: distance(h, e), back });
-			room.stun(e, .3);
-		}
+		if (pulling && q.longChain === 3) scatter(c, e, hand, before, .34 - past);
 		if (pulling) q.caught.add(e.id);
 		else q.passed.set(e.id, distance(q.start, e) <= e.r + 90 ? .21 : .38);
 		if (h.mods.armor > 0 && !repeat) h.guard = Math.min(3, h.guard + 1);
@@ -177,7 +184,6 @@ function advance(c, q, api) {
 		hitCircle(c, head, r, q.damage * .65, effectSource(q.src, 'special'));
 		count(h, 'special');
 	}
-	if (q.dragged) haul(c, q, back);
 	if (pulling || turning) q.lastHand = position(hand);
 	return back < 1;
 }

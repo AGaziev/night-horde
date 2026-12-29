@@ -1456,7 +1456,7 @@ export class Room {
 		}
 		const solo = this.isSolo();
 		if (!solo) this.paused = this.smithyOpen = false;
-		const offer = solo && [...this.heroes.values()].some((h) => h.offer || (h.pathDraft && h.smithyChoice));
+		const offer = solo && [...this.heroes.values()].some((h) => h.offer || (h.pathDraft && h.smithyChoice?.kind === 'evolution'));
 		const away = this.heroes.size > 0 && [...this.heroes.values()].every((h) => h.offline);
 		const frozen = this.state === 'play' && (this.paused || this.smithyOpen || offer || away);
 		if (frozen === this.frozen) return;

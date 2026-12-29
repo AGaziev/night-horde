@@ -47,7 +47,7 @@ export const weaponPaths = {
 		weapon("longChain", "Длинная цепь",
 			["Молот летит в полтора раза дальше", "251 → 370"],
 			["Цепь бьёт в полную силу", "возврат 76% → 100%, полоса цепи ×2"],
-			["Цепь тащит врагов под молот", "рядовые до 80 шагов от Кузнеца, оглушение 0,3 с, до 12 тел"],
+			["На возврате цепь расшвыривает толпу", "рядовые разлетаются по бокам и чуть вперёд, оглушение 0,3 с"],
 		),
 		weapon("hammerYoke", "Коромысло",
 			["Второй молот летит за спину", "2 × 71%"],
@@ -269,7 +269,7 @@ for (const paths of Object.values(weaponPaths)) {
 	for (const path of paths) {
 		path.steps.forEach(([line, detail], i) => {
 			const rank = i + 1, key = path.id + ':' + rank;
-			cards.set(key, { key, path: path.id, rank, title: path.name + ' ' + ['I', 'II', 'III'][i], line, detail, move: path.move });
+			cards.set(key, { key, path: path.id, rank, name: path.name, title: path.name + ' ' + ['I', 'II', 'III'][i], line, detail, move: path.move });
 		});
 	}
 }

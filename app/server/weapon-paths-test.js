@@ -154,9 +154,20 @@ test('Третье окно отдаёт старшую левую, приори
 	assert(!r.frozen);
 });
 
-test('Соло стоит на выборе, две награды события не сдвигают уровни, исчерпание даёт рост и лечение', () => {
+test('Соло продолжает бой на выборе ступени, две награды события не сдвигают уровни, исчерпание даёт рост и лечение', () => {
 	const { r, h, pick, tick, level } = start(true, 1);
-	level(); assert(r.frozen);
+	level();
+	assert.equal(r.frozen, false);
+	const offer = h.smithyChoice.id;
+	const openedAt = r.time;
+	r.step(1 / 30);
+	assert(r.time > openedAt);
+	assert.equal(h.smithyChoice.id, offer);
+	r.setPaused(true);
+	const pausedAt = r.time;
+	r.step(1 / 30);
+	assert.equal(r.time, pausedAt);
+	r.setPaused(false);
 	pick(); assert(!r.frozen);
 	tick(2);
 	grantOwnCard(r, h);

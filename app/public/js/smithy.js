@@ -457,6 +457,8 @@ export class SmithyUI {
 	stop() {
 		this.evolution?.reset();
 		this.pending = this.optionId = this.vital = null;
+		clearTimeout(this.flashTimer);
+		this.flashTimer = null;
 		this.uncover();
 		this.updatePauseButton(false);
 		this.shown = null;
@@ -680,11 +682,12 @@ export class SmithyUI {
 			else this.heal = 0;
 		}
 		this.evolution?.sync(build, now);
-		if (build.flight) {
+		if (build.flight || (build.paths && this.game.bossHand)) {
 			this.panel.hidden = true;
 			this.pending = null;
 			return;
 		}
+		if (!c && this.flashTimer) return;
 		if (!c || (!build.levels && now >= c.until)) {
 			if (!this.panel.hidden) {
 				if (build.items && c) $('smithy-live').textContent = 'Время истекло. Ждём ответ…';
@@ -704,7 +707,7 @@ export class SmithyUI {
 			this.optionId = c.id;
 			if (build.levels && evolves(c) && this.openedId !== c.id) this.cover(COVER.open);
 			else this.uncover();
-			this.panel.dataset.stage = build.levels ? 'levels' : build.items ? 'items' : String(build.stage);
+			this.panel.dataset.stage = build.paths && c.kind === 'path' ? 'paths' : build.levels ? 'levels' : build.items ? 'items' : String(build.stage);
 			$('smithy-options').replaceChildren(...c.options.map((id, i) => this.option(build, id, i)));
 			if (!build.levels) {
 				$('smithy-phase').textContent = build.items ? 'Выбор ' + (build.stage + 1) + '/' + ITEM_STEPS.length : STEPS[build.stage];
@@ -733,7 +736,7 @@ export class SmithyUI {
 			// without replacing the button under the pointer or keyboard focus.
 			const waiting = Math.max(0, build.pending - 1);
 			const label = c.kind === 'evolution' ? 'Эволюция' : c.level === 0 ? 'Награда события' : 'Уровень ' + (c.level ?? build.level - waiting);
-			const phase = label + (waiting ? ' · Ещё ' + waiting + ' в очереди' : '');
+			const phase = (c.kind === 'path' ? 'Улучшение · ' : '') + label + (waiting ? ' · Ещё ' + waiting + ' в очереди' : '');
 			$('smithy-phase').textContent = phase;
 			this.skip.disabled = build.rerolls <= 0;
 			this.skip.textContent = 'T Сменить тройку · ' + build.rerolls;
@@ -767,8 +770,11 @@ export class SmithyUI {
 				art.style.backgroundPosition = (step.rank - 1) * 50 + '% ' + row * 20 + '%';
 				art.setAttribute('aria-hidden', 'true');
 			}
-			button.append(el('kbd', '', i + 1), art, el('b', '', step.title),
-				el('span', 'arsenal-tag', step.move ? 'Приём' : 'Оружие'), el('span', 'card-brief', step.line));
+			const dots = el('span', 'path-rank');
+			dots.setAttribute('aria-hidden', 'true');
+			for (let n = 1; n <= 3; n++) dots.append(el('i', n < step.rank ? 'owned' : n === step.rank ? 'next' : ''));
+			button.setAttribute('aria-label', step.title + '. ' + step.line);
+			button.append(el('kbd', '', i + 1), art, el('b', '', step.name), dots, el('span', 'card-brief', step.line));
 			button.title = step.line;
 			button.addEventListener('click', () => this.act(i, c.id));
 			return button;
@@ -798,7 +804,7 @@ export class SmithyUI {
 
 	act(action, id = this.optionId) {
 		const build = this.game.smithy, c = build?.choice;
-		if (!this.net.connected || !c || id !== c.id || this.pending || this.panel.hidden) return false;
+		if (!this.net.connected || (build?.paths && this.game.bossHand) || !c || id !== c.id || this.pending || this.panel.hidden) return false;
 		if (build.levels ? action === -1 && (build.paths || build.rerolls <= 0) : this.now() >= c.until) return false;
 		if (action === 'read') {
 			if (build.paths || !this.game.solo() || this.game.menuPause) return false;
@@ -807,6 +813,15 @@ export class SmithyUI {
 			if (!Number.isInteger(action) || action < (this.game.forgeItems ? -1 : 0) || action >= c.options.length) return false;
 			if (this.covered()) return true;
 			this.pending = { t: 'smithy', id, i: action };
+			if (c.kind === 'path') {
+				const card = $('smithy-options').children[action];
+				card.dataset.chosen = 'true';
+				this.flashTimer = setTimeout(() => {
+					delete card.dataset.chosen;
+					this.flashTimer = null;
+					this.sync();
+				}, 180);
+			}
 		}
 		// A frozen solo run sends no snapshots, so the wait has its own timer. Asking again is safe:
 		// to a hand it has already changed the server only answers with the current state.
@@ -873,6 +888,11 @@ export class SmithyUI {
 
 	failed(messages) {
 		if (!this.pending || !messages.includes(this.pending)) return;
+		if (this.flashTimer) {
+			clearTimeout(this.flashTimer);
+			this.flashTimer = null;
+			for (const card of $('smithy-options').children) delete card.dataset.chosen;
+		}
 		this.pending = null;
 		this.sync();
 		if (!this.panel.hidden) {

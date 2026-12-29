@@ -85,7 +85,11 @@ sprites.loadMany(bossSheets, Object.keys(bossSheets)).then(missing => {
 });
 for (const event of ['start', 'over', 'lobby']) net.on(event, () => bossPick.show(null));
 net.on('status', msg => { if (!msg.connected) bossPick.show(null); });
-net.on('boss-hand', msg => { if (game.running) bossPick.show(msg.hand); });
+net.on('boss-hand', msg => {
+	if (!game.running) return;
+	bossPick.show(msg.hand);
+	if (game.smithy?.paths) ui.smithy.sync();
+});
 const input = new Input(canvas, $('joystick'));
 const sound = new Sound();
 game.sound = sound;

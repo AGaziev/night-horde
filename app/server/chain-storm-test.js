@@ -242,8 +242,9 @@ for (const camera of [1, 2]) for (const key of [false, true]) {
 	});
 }
 
-for (const hero of ['stormcaller', 'smith', 'herald']) for (const me of [1, 2]) for (const key of [false, true]) {
-	test('Подтверждённые контакты ' + hero + ', камера ' + me + ', ' + (key ? 'ключ' : 'дельта'), () => {
+for (const attack of ['stormcaller', 'smith', 'herald', 'longChain']) for (const me of [1, 2]) for (const key of [false, true]) {
+	test('Подтверждённые контакты ' + attack + ', камера ' + me + ', ' + (key ? 'ключ' : 'дельта'), () => {
+		const hero = attack === 'longChain' ? 'smith' : attack;
 		const { r, h, foes, fire, wire } = field(0, me, hero), { game, net } = connect(r, me);
 		h.x = 99998; h.y = 0;
 		r.heroes.get(2).x = 99960;
@@ -257,6 +258,7 @@ for (const hero of ['stormcaller', 'smith', 'herald']) for (const me of [1, 2]) 
 		dying.hp = 1;
 		r.rebuildGrid();
 		r.time = 9.90;
+		let before = 10;
 		if (hero === 'stormcaller') {
 			h.arsenal = { stormcallerPet: 1 };
 			h.smithy.paths.stormcallerPet = 1;
@@ -267,17 +269,36 @@ for (const hero of ['stormcaller', 'smith', 'herald']) for (const me of [1, 2]) 
 			r.time = 10 - .13 - (24 - dying.r - 1) / 465;
 			h.smithy.paths.greatBell = 1;
 			fire();
+		} else if (attack === 'longChain') {
+			h.smithy.paths.longChain = 3;
+			for (const e of foes.slice(3)) e.y = 140;
+			r.rebuildGrid();
+			dying.hp = dying.maxHp;
+			fire();
+			const q = h.arsenalState.evo[0];
+			before = Math.floor((q.at + q.out + .23) * 100) / 100;
+			while (r.time + 1/30 < before) {
+				r.time += 1/30;
+				tickArsenal(r, 1/30);
+			}
+			dying.hp = 1;
+			r.fx.length = 0;
 		} else h.smithy.paths.heavyHammer = 1;
-		r.time = 10;
+		r.time = before;
 		r.snapshot(); net.receive(wire.at(-1));
 		const previous = game.latest(), oldHealth = previous.e[previous.eIdx.get(changed.id) + 4];
-		if (hero === 'smith') fire();
+		if (attack === 'smith') fire();
 		for (let i = 1; i <= 3; i++) {
-			r.time = 10 + i / 30;
+			r.time = before + i / 30;
+			if (attack === 'longChain') r.moveEnemies(1/30, [...r.heroes.values()]);
 			tickArsenal(r, 1 / 30);
 		}
 		assert(dying.dead && changed.hp < changed.maxHp, 'одна цель погибла, вторая получила урон');
 		assert.equal(immune.hp, immune.maxHp);
+		if (attack === 'longChain') {
+			assert(changed.chain && Math.abs(changed.y) > changed.r);
+			assert(!immune.chain && !dying.chain);
+		}
 		const ids = hero === 'herald' ? h.arsenalState.evo.waves.flatMap(q => (q.hits ?? []).map(hit => hit[3])) :
 			hero === 'smith' ? r.fx.filter(f => f[0] === 'forgefx' && f[2] === 1).map(f => f[5]) :
 			r.fx.filter(f => f[0] === 'pathContact').flatMap(f => f[4]);
@@ -300,9 +321,9 @@ for (const hero of ['stormcaller', 'smith', 'herald']) for (const me of [1, 2]) 
 		assert(stale >= 0);
 		assert.equal(rows[stale+4],oldHealth);
 		assert(rows.some((x,i) => i % E_STRIDE === 0 && x === dying.id));
-		game.view.tm = 10.0999; game.applyEffects();
+		game.view.tm = current.tm - .0001; game.applyEffects();
 		assert(!current.applied);
-		game.view.tm = 10.1; game.applyEffects();
+		game.view.tm = current.tm; game.applyEffects();
 		assert(current.applied);
 		if (hero !== 'herald') {
 			const flash = game.forgeFx.get(1).find(f => f.data[0] === (hero === 'smith' ? 1 : 71));

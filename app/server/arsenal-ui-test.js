@@ -530,7 +530,7 @@ test('#692: an evolution shows its movement and one line, after the pick the lin
 });
 
 test('Пути оружия: настоящая тройка комнаты, повтор клавиши, старый ответ и история', t => {
-	const { hud, game, get, sent, key } = scene(t, { ...start, weaponPaths: true, players:[{pid:1,hero:'stormcaller'}] });
+	const { hud, game, get, sent, key, clock } = scene(t, { ...start, weaponPaths: true, players:[{pid:1,hero:'stormcaller'}] });
 	const room = new Room('GRZA', (pid,m) => {
 		if (pid === 1 && m.t === 'smithy') hud.receive(structuredClone(m));
 	}, {smithy:true,forgeItems:true,forgeLevels:true});
@@ -541,16 +541,40 @@ test('Пути оружия: настоящая тройка комнаты, п�
 	room.addXp(h,room.xpNeed(h));
 	const old = structuredClone(game.smithy), options = get('smithy-options');
 	assert.equal(options.children.length, 3);
-	assert.match(options.children[0].textContent,/Цепная гроза I/);
-	assert.match(options.children[1].textContent,/Раскат I/);
+	assert.equal(options.children[0].children[2].textContent, 'Цепная гроза');
+	assert.match(options.children[0]['aria-label'], /Цепная гроза I/);
+	assert.match(options.children[1]['aria-label'], /Раскат I/);
 	assert(get('smithy-skip').hidden);
+	game.bossHand = { id: 'boss' };
+	hud.sync();
+	assert(hud.panel.hidden);
+	options.children[0].click();
+	assert.equal(sent.length, 0);
+	game.bossHand = null;
+	hud.sync();
+	assert.equal(hud.panel.hidden, false);
 	key('Digit1',{repeat:true}); key('KeyT'); assert.equal(sent.length,0);
 	key('Numpad1'); assert.equal(sent.length,1);
 	h.hp = 5;
 	room.handle(1,sent[0]);
+	assert.equal(options.children[0].dataset.chosen, 'true');
+	assert.equal(hud.panel.hidden, false);
+	clock.tick(180);
 	assert(hud.panel.hidden);
 	assert.match(get('smithy-gain').textContent,/Цепная гроза I.*ОЗ/);
 	hud.receive(old); assert(hud.panel.hidden);
+	room.time += 2;
+	while (h.level < 4) room.addXp(h,room.xpNeed(h));
+	const next = h.smithyChoice;
+	assert.notEqual(next.id, old.choice.id);
+	options.children[2].click();
+	key('Digit3');
+	assert.equal(sent.length, 2);
+	assert.deepEqual(sent[1], { t: 'smithy', id: next.id, i: 2 });
+	room.handle(1, sent[1]);
+	assert.equal(h.smithy.picks.at(-1), next.options[2]);
+	clock.tick(180);
+	assert(hud.panel.hidden);
 	room.finish(false);
 	assert.match(resultsText(room.overMsg.card),/Цепная гроза I/);
 });
@@ -564,6 +588,8 @@ for (const hero of ['stormcaller','smith','herald']) test('Восемнадца�
 		assert.equal(art.style.backgroundImage, 'url(/sprites/path_cards_' + hero + '.png)');
 		frames.add(art.style.backgroundPosition);
 		assert.equal(option.title,line);
+		const dots = option.children.find(n => n.className === 'path-rank');
+		assert.deepEqual(dots.children.map(n => n.className), [0,1,2].map(n => n < i ? 'owned' : n === i ? 'next' : ''));
 		assert([...line].length <= 40);
 	}
 	assert.equal(frames.size,18);

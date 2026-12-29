@@ -239,7 +239,7 @@ export function bossDash(room, h) {
 	const period = 12 - .24 * (h.arsenal?.dash || 0);
 	if (hasItem(h, 'debt')) h.bossItems.ready.debt = room.time + .35;
 	if (ready(room, h, 'anchor')) {
-		const targets = room.enemies.filter(e => !e.dead && !e.boss && !e.chain && !(e.anchorUntil > room.time) && near(h, e, 210));
+		const targets = room.enemies.filter(e => !e.dead && !e.boss && !e.chain && !e.hornCarrier && !(e.anchorUntil > room.time) && near(h, e, 210));
 		if (targets.length >= 5) {
 			used(room, h, 'anchor', period);
 			for (const e of targets.slice(0, 40)) {
