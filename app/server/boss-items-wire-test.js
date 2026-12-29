@@ -429,6 +429,7 @@ for(const key of [false,true]) test('Кукла и Гвоздь в очеред�
 
 test('Все семь новых предметов имеют рисунок в первом кадре без сетевых PNG',async()=>{
 	const {drawBossGear}=await import('../public/js/boss-items.js');
+	const {bossPreview}=await import('../public/js/boss-item-previews.js');
 	const prev=Object.getOwnPropertyDescriptor(globalThis,'document');
 	const drawn=[];
 	Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({
@@ -441,12 +442,21 @@ test('Все семь новых предметов имеют рисунок в
 			drawn.length=0;
 			drawBossGear(ctx,sprites,{ids:[id],ready:{},flames:4,hide:{kind:'leech',start:1,end:30},pack:25},0,0,20,-30,true,2);
 			assert.ok(drawn.length,id);
+			if (id==='strange-hide') assert.deepEqual(drawn,[bossPreview('bi_pelt_trail').img,bossPreview('bi_pelt').img]);
 		}
 		for(const id of ['lamp','strange-hide','coffin-nail','pin-doll','catcher-glove']) {
 			drawn.length=0;
 			const f={key:1,pid:1,id,x:0,y:0,toX:80,toY:30,r:20,kind:'leech',reach:90,angle:0,arrival:2.3,start:2,end:2.4};
 			drawBossFields(ctx,{sprites},{me:2,view:{tm:2,b:{tm:2,bossFields:[f]}}});assert.ok(drawn.length,id);
 		}
+		drawn.length=0;
+		const doll={threads:[[1,12,0,1,20,0,0,3]]};
+		const scene={me:1,view:{tm:2,b:{tm:2,bossItems:{1:doll}}}};
+		drawBossFields(ctx,{sprites},scene,false);
+		assert.deepEqual(drawn,[bossPreview('bi_thread').img]);
+		drawn.length=0;
+		drawBossFields(ctx,{sprites},scene,true);
+		assert.deepEqual(drawn,[bossPreview('bi_thread_knot').img]);
 		drawn.length=0;
 		const kit={ids:['duo-chain'],partner:2};
 		drawBossFields(ctx,{sprites},{me:2,view:{tm:2,b:{tm:2,bossItems:{1:kit}}},playerPos:pid=>({x:100*pid,y:30})});
@@ -572,24 +582,53 @@ test('Второе лицо бежит по следу героя, замах р
 	assert.ok(sheets.includes('bi_echoes'));
 });
 
-test('Владелец видит шесть нитей и одну булавку, напарник видит только рывок вполсилы', () => {
-	const kit={ids:['pin-doll'],threads:Array.from({length:10},(_,i)=>[i+1,30*i,50,4,20,0,0,12])};
-	const snap={tm:1,bossItems:{1:kit},bossFields:[]};
-	function paint(me,front) {
-		const draws=[],stack=[];
-		const ctx={globalAlpha:1,save(){stack.push(this.globalAlpha);},restore(){this.globalAlpha=stack.pop();},
-			translate(){},rotate(){},drawImage(img,sx){draws.push([img,sx/24,this.globalAlpha]);}};
-		drawBossFields(ctx,{sprites:{get:id=>({img:id,cw:24,ch:24})}},{me,view:{tm:1,a:snap,b:snap}},front);
-		return draws;
+test('Кукла оставляет четыре разнесённых жгута под телами и узлы над связанными врагами', () => {
+	const row = (id,x,y) => [id,x,y,1,20,0,0,3];
+	const kit = {ids:['pin-doll'],threads:[row(1,12,0),row(2,12,1),row(3,12,-1),
+		row(4,-12,0),row(5,0,12),row(6,0,-12),row(7,1,-12),row(8,-12,1),row(9,-12,-1),row(10,1,12)]};
+	const snap = {tm:1,bossItems:{1:kit},bossFields:[]};
+	const game = {me:1,view:{tm:1,a:snap,b:snap}};
+	function paint(front) {
+		const calls=[],stack=[];
+		let pos;
+		const ctx={globalAlpha:1, save(){stack.push([this.globalAlpha,pos]);},
+			restore(){[this.globalAlpha,pos]=stack.pop();}, translate(x,y){pos=[x,y];}, rotate(){},
+			drawImage(img,sx){calls.push({img,frame:sx/24,alpha:this.globalAlpha,pos});}};
+		drawBossFields(ctx,{sprites:{get:id=>({img:id,cw:24,ch:24})}},game,front);
+		return calls;
 	}
-	assert.equal(paint(1,false).length,0);
-	const knots=(draws,frame)=>draws.filter(d=>d[0]==='bi_thread_knot' && d[1]===frame);
-	assert.equal(knots(paint(1,true),0).length,6);
-	assert.equal(knots(paint(1,true),1).length,1);
-	assert.equal(paint(2,true).length,0);
-	snap.bossFields.push({key:1,id:'pin-doll',pid:1,source:1,target:20,x:0,y:50,toX:0,toY:12,start:.95,arrival:1.08,end:1.22});
-	assert.equal(knots(paint(1,true),0).length,5);
-	assert.deepEqual(paint(2,true),[['bi_thread_knot',2,.5]]);
+	// Короткий жгут умещается в один срез листа, его начало видно в translate.
+	function starts() {
+		return paint(false).map(call=>{
+			assert.equal(call.img,'bi_thread');
+			return call.pos;
+		});
+	}
+	const fixed=starts();
+	assert.deepEqual(fixed,[[11,0],[-11,0],[0,11],[0,-11]]);
+	assert.deepEqual(paint(true).map(c=>[c.img,c.frame]),kit.threads.map(()=>['bi_thread_knot',0]));
+	kit.threads.reverse();
+	kit.threads[0]=row(0,12,0);
+	assert.deepEqual(starts(),fixed);
+
+	// Одна из прежних связей переходит в полёт между снимками.
+	game.view.b={...snap,tm:1.1,bossFields:[{key:1,id:'pin-doll',pid:1,source:1,target:20,
+		x:11,y:0,toX:3,toY:0,start:1.02,arrival:1.08,end:1.22,impact:1.08}]};
+	game.view.tm=1.04;
+	assert.deepEqual(starts(),fixed);
+	assert.deepEqual(paint(true).map(c=>[c.img,c.frame]),[
+		...kit.threads.filter(r=>r[0]!==1).map(()=>['bi_thread_knot',0]),['bi_thread_knot',2]]);
+	game.view.tm=1.08;
+	assert.equal(paint(true).at(-1).frame,3);
+	game.me=2;
+	assert.deepEqual(starts(),[]);
+	assert.deepEqual(paint(true).map(c=>[c.img,c.frame,c.alpha]),[['bi_thread_knot',3,.5]]);
+	game.me=1;
+	kit.threads=[row(2,12,0),row(3,12,1),row(4,12,-1)];
+	assert.equal(starts().length,1);
+	kit.threads=[row(2,0,0)];
+	assert.deepEqual(starts(),[]);
+	assert.ok(paint(true).some(c=>c.img==='bi_thread_knot' && c.frame===0));
 });
 
 test('Перчатка закрывается по первой пойманной пуле между снимками и раскрывается при броске',async()=>{

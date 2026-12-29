@@ -333,7 +333,6 @@ function drawAction(ctx, sprites, game, field, tm) {
 			if (t===1 && !field.impact) break;
 			if (id==='pin-doll') {
 				const sag = Math.min(12,len*.06)*(1-t), kick = 4*(1-t);
-				if (game.me===field.pid) thread(ctx,sprites,x,y,field.toX,field.toY,sag,kick,t);
 				const py = y+dy*t+cordDrop(t,sag,kick,t);
 				ctx.translate(x+dx*t,py);
 				if (field.impact != null && tm >= field.impact) {
@@ -528,7 +527,78 @@ export function kitAt(view,pid) {
 	return result;
 }
 
-function drawLinks(ctx,sprites,game,flights) {
+const shownDollCords = new WeakMap();
+
+function selectDollCords(game, cords) {
+	const selected = [];
+	function separation(cord) {
+		let gap = Math.PI;
+		for (const other of selected) {
+			const angle = Math.abs(cord.angle - other.angle);
+			gap = Math.min(gap, angle, 2*Math.PI-angle);
+		}
+		return gap;
+	}
+	// Оставляем прежние направления. Зазор для новой нити шире, чтобы две
+	// близкие цели не сменяли друг друга при дрожании угла между снимками.
+	for (const previous of shownDollCords.get(game) ?? []) {
+		const cord = cords.find(c => c.id === previous.id && c.target === previous.target);
+		if (cord && separation(cord) >= Math.PI/6) selected.push(cord);
+	}
+	while (selected.length < 4) {
+		let best, widest = Math.PI/4;
+		for (const cord of cords) {
+			const gap = separation(cord);
+			if (gap > widest || (gap === widest && (!best || cord.id < best.id))) {
+				best = cord;
+				widest = gap;
+			}
+		}
+		if (!best) break;
+		selected.push(best);
+	}
+	shownDollCords.set(game, selected);
+	return selected;
+}
+
+function drawDollLinks(ctx, sprites, game, fields, front) {
+	const kit = kitAt(game.view, game.me);
+	const flights = fields.filter(f => f.id === 'pin-doll' && f.pid === game.me);
+	if (!kit?.threads?.length && !flights.length) {
+		shownDollCords.delete(game);
+		return;
+	}
+	const cords = [];
+	for (const [id,x,y,r,target,tx,ty] of kit?.threads ?? []) {
+		if (flights.some(f => f.source === id)) continue;
+		const from = game.enemyPos ? game.enemyPos(id,{}) : {x,y};
+		const to = game.enemyPos ? game.enemyPos(target,{}) : {x:tx,y:ty};
+		if (!from || !to) continue;
+		const dx = from.x-to.x, dy = from.y-to.y, length = Math.hypot(dx,dy);
+		if (length <= r) {
+			if (front) stamp(ctx,sprites,'bi_thread_knot',0,from.x,from.y,12,12);
+			continue;
+		}
+		const sx = from.x-dx*r/length, sy = from.y-dy*r/length;
+		if (front) stamp(ctx,sprites,'bi_thread_knot',0,sx,sy,12,12);
+		else cords.push({id,target,x:sx,y:sy,tx:to.x,ty:to.y,
+			angle:Math.atan2(dy,dx),sag:Math.min(12,length*.06)});
+	}
+	if (front) return;
+	for (const f of flights) {
+		const tm = game.view.tm;
+		if (tm >= f.arrival || tm >= f.end) continue;
+		const dx = f.x-f.toX, dy = f.y-f.toY;
+		const t = Math.min(1,(tm-f.start)/Math.max(.001,f.arrival-f.start));
+		cords.push({id:f.source,target:f.target,x:f.x,y:f.y,tx:f.toX,ty:f.toY,
+			angle:Math.atan2(dy,dx),sag:Math.min(12,Math.hypot(dx,dy)*.06)*(1-t),kick:4*(1-t),t});
+	}
+	for (const c of selectDollCords(game,cords)) {
+		thread(ctx,sprites,c.x,c.y,c.tx,c.ty,c.sag,c.kick,c.t);
+	}
+}
+
+function drawLinks(ctx,sprites,game) {
 	const {a,b,tm}=game.view;
 	const kits = b?.bossItems || a?.bossItems;
 	if (!kits) return;
@@ -554,24 +624,6 @@ function drawLinks(ctx,sprites,game,flights) {
 				ctx.restore();
 			}
 		}
-		// Сервер передаёт до десяти рядовых по расстоянию от хозяина.
-		if (pid!==game.me || flights>=6 || !kit.threads?.length) continue;
-		let drawn=0, pin;
-		for (const [id,x,y,r,bid,tx,ty] of kit.threads) {
-			if (b?.bossFields?.some(f=>f.id==='pin-doll' && f.pid===pid && f.source===id && f.start<=tm)) continue;
-			const p=game.enemyPos ? game.enemyPos(id,{}) : {x,y};
-			const q=game.enemyPos ? game.enemyPos(bid,{}) : {x:tx,y:ty};
-			if (!p || !q) continue;
-			const ax=q.x, ay=q.y;
-			const dx=ax-p.x, dy=ay-p.y, len=Math.hypot(dx,dy);
-			if (len<=r) continue;
-			const sx=p.x+dx*r/len, sy=p.y+dy*r/len;
-			thread(ctx,sprites,sx,sy,ax,ay,Math.min(12,len*.06));
-			stamp(ctx,sprites,'bi_thread_knot',0,sx,sy,12,12);
-			pin=[ax+6,ay-8];
-			if (++drawn+flights===6) break;
-		}
-		if (pin) stamp(ctx,sprites,'bi_thread_knot',1,...pin,22,25);
 	}
 }
 
@@ -694,14 +746,17 @@ export function drawBossFields(ctx, renderer, game, front) {
 	const fields = new Map();
 	for (const list of [a?.bossFields, b?.bossFields]) for (const ev of list || []) {
 		const layer = ev.id === 'coffin-nail' ? 'nail' : aboveCrowd(ev.id);
-		if ((front === undefined || layer === front) && ev.start <= tm) fields.set(ev.key, ev);
+		const dollGround = front === false && ev.id === 'pin-doll' && ev.pid === game.me;
+		if ((front === undefined || layer === front || dollGround) && ev.start <= tm) fields.set(ev.key, ev);
 	}
 	const count = {};
-	const ordered = [...fields.values()].filter(f=>tm < f.end)
+	const events = [...fields.values()];
+	if (!front) drawDollLinks(ctx,renderer.sprites,game,events,false);
+	const ordered = events.filter(f=>tm < f.end && !(front === false && f.id === 'pin-doll'))
 		.sort((x,y) => Number(y.pid === game.me) - Number(x.pid === game.me));
 	if (front === true || front === undefined) {
-		const flights = ordered.filter(f=>f.id==='pin-doll' && f.pid===game.me);
-		drawLinks(ctx,renderer.sprites,game,flights.length);
+		drawLinks(ctx,renderer.sprites,game);
+		drawDollLinks(ctx,renderer.sprites,game,events,true);
 	}
 	for (const v of ordered) {
 		const { id, x, y } = v;
@@ -710,7 +765,6 @@ export function drawBossFields(ctx, renderer, game, front) {
 		ctx.save();
 		ctx.globalAlpha *= !v.pid || v.pid === game.me ? 1 : .5;
 		count[id] = (count[id] ?? 0) + 1;
-		if (id === 'pin-doll' && v.pid === game.me && count[id] > 6) { ctx.restore(); continue; }
 		if (count[id] > 3 && BOSS_ITEMS[id] && id !== 'pin-doll' && id !== 'catcher-glove' && id !== 'coffin-nail') stamp(ctx, renderer.sprites, 'bi_icons', bossItemFrame[BOSS_ITEMS[id].cell], x, y, 18);
 		else drawAction(ctx, renderer.sprites, game, v, tm);
 		ctx.restore();
