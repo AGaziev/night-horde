@@ -7,6 +7,7 @@ import { heroVerbTick } from './hero-verbs.js';
 import { castArsenal, tickArsenal } from './arsenal-combat.js';
 import { gearOf } from '../public/shared/arsenal.js';
 import { hold, release } from './evo-puppet.js';
+import { enemyFrame } from './test-enemy-frame.js';
 import { brewVolley } from './alchemist-paths.js';
 
 const hooks = registerHooks({ resolve(id, context, next) {
@@ -31,37 +32,14 @@ function paint(draw, snap, time, blocked = false) {
 	return images;
 }
 
-// Перехватываем только вывод спрайтов. Выбор строк и переход к ленте падения — игровые.
-function enemyFrame(game, previous, snap, time) {
-	const standing = new Set(), images = [];
-	const t = (time - previous.tm) / (snap.tm - previous.tm);
-	Object.assign(game.view, { a:previous, b:snap, tm:time, t, et:t });
-	game.applyEffects();
-	const renderer = Object.assign(Object.create(Renderer.prototype), {
-		ecount:new Uint16Array(64), tmp:{}, elites:[], visible:() => true, facing:() => 1,
-		drawWindupWarnings() {}, drawStates() {},
-		drawType(ctx, type, count) {
-			for (const id of this.eid[type].subarray(0,count)) standing.add(id);
-		},
-		sprites:{get:id => ({img:id, flip:id, cw:32, ch:32, ax:16, ay:24, frames:4})},
-	});
-	for (const name of ['ex','ey','eh','eid','edx','est'])
-		renderer[name] = Array.from({length:64}, () => new Float64Array(16));
-	const ctx = {beginPath(){}, moveTo(){}, ellipse(){}, fill(){}, stroke(){}, rect(){},
-		drawImage(img) { images.push(img); }};
-	renderer.drawEnemies(ctx, game.view, time);
-	renderer.drawEnemyFalls(ctx, game, time);
-	return {standing, images};
-}
-
 function assertLethalFrame(game, previous, snap, time, dead, alive) {
 	assert.ok(previous.tm < time && time < snap.tm);
-	const before = enemyFrame(game, previous, snap, time - .001);
+	const before = enemyFrame(Renderer, game, previous, snap, time - .001);
 	assert.ok(before.standing.has(dead.id) && before.standing.has(alive.id));
 	assert.ok(!game.enemyFalls.some(body => body.id === dead.id));
 	assert.ok(!before.images.includes('ghoul'), 'нет второй стоящей копии в слое падения');
 	const numbers = game.numbers.length;
-	const hit = enemyFrame(game, previous, snap, time);
+	const hit = enemyFrame(Renderer, game, previous, snap, time);
 	assert.ok(!hit.standing.has(dead.id) && hit.standing.has(alive.id));
 	assert.ok(hit.images.includes('fall_ghoul') && !hit.images.includes('ghoul'));
 	assert.equal(game.enemyFalls.filter(body => body.id === dead.id).length,1);

@@ -109,7 +109,8 @@ function contact(c, q, e, spot) {
 	if (q.waveData && !e.boss) damage = q.packDamage;
 	const hp = e.hp;
 	const glassDebt = e.glass?.owed.length;
-	const dealt = room.hurtEnemy(e, damage, h, q.src, q.dx, q.dy, spot?.at);
+	const at = q.path ? spot?.at ?? round(room.time * 1000) / 1000 : undefined;
+	const dealt = room.hurtEnemy(e, damage, h, q.src, q.dx, q.dy, at);
 	// Принятый в долг удар тоже будет оплачен один раз. Иммунитет долга не создаёт.
 	const accepted = dealt > 0 || e.glass?.owed.length > glassDebt;
 	// Крылья делят один удар. Только у босса сталь и гребень делят его между собой.
@@ -150,11 +151,8 @@ function showContacts({ room, h }, q) {
 	const contacts = q.contacts;
 	q.contacts = null;
 	const [, x, y] = contacts[0];
-	const spark = ['forgefx', h.pid, 2, x, y, contacts];
-	// Число урона Личины приходит с точным временем и играет до границы снимка.
-	const at = q.waveData ? Math.min(...contacts.map(hit => hit[4])) : room.time;
-	if (q.src.bossItem || q.waveData) spark.push(at);
-	room.fx.push(spark,
+	const at = q.waveData ? Math.min(...contacts.map(hit => hit[4])) : round(room.time * 1000) / 1000;
+	room.fx.push(['forgefx', h.pid, 2, x, y, contacts, at],
 		['pathContact', h.pid, 2, round(at * 1000), contacts.map(([id]) => id)]);
 }
 
