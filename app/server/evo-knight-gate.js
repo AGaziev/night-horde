@@ -2,7 +2,7 @@
 // side of the horde. Bodies climb it in a heap, the owner's shoulder swings both leaves.
 import { ordinary } from './evo-common.js';
 import { held, heldBy, release } from './evo-puppet.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { distance, point, position, round } from './smithy-native.js';
 import { RUN, bowl, free, hit, light, loose, PRESS, spark, take, tumble } from './evo-knight-body.js';
 
@@ -42,7 +42,7 @@ function thickest({ room, h }, r) {
 function shut(c, v, a) {
 	const { room, h } = c, now = room.time, at = point(h, a, AHEAD);
 	if (v.gate) fold(c, v, 0, true);
-	const g = v.gate = { at: now, x: at.x, y: at.y, a, nx: Math.cos(a), ny: Math.sin(a), until: now + HARD, hard: now + HARD,
+	const g = v.gate = { lamp: c.lamp, at: now, x: at.x, y: at.y, a, nx: Math.cos(a), ny: Math.sin(a), until: now + HARD, hard: now + HARD,
 		touched: false, big: new Map(), door: null, scan: 0 };
 	v.gateFrom = position(h);
 	count(h, 'outpost');
@@ -133,6 +133,7 @@ function rush(c, v, g) {
 // `hasty`: a new gate is already going up, the old one must not stand across it.
 function fold(c, v, to = 0, hasty = false) {
 	const { room, h } = c, now = room.time, g = v.gate, list = held(h, 'press').filter(e => e.hold.data.g === g);
+	c = castLamp(c, g.lamp);
 	const dir = to || Math.sign(list.reduce((s, e) => s + e.hold.data.side, 0)) || 1;
 	for (const e of list) {
 		const { side, layer } = e.hold.data, u = along(g, e);
@@ -221,6 +222,7 @@ export function gateStep(c, v, old, len) {
 	}
 	const g = v.gate;
 	if (!g) return;
+	c = castLamp(c, g.lamp);
 	if (now >= g.until) return fold(c, v);
 	if (b.knightDoor && len > .01 && canKick(g, now)) kick(c, v, g, old);
 	if (g.door && !g.door.back) {

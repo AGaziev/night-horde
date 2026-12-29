@@ -2,7 +2,7 @@
 // a dash sends it hunting, every strike lets some air out, and the empty wisp hurries back to her.
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { distance, round, zap } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { crowd, FX, hurt, noise, open, tell } from './evo-stormcaller-kit.js';
 
 export const FULL = 12;
@@ -100,7 +100,7 @@ export function legs(c, src, api) {
 export function launch(c) {
 	const k = c.s.stormcallerPet, now = c.room.time;
 	if (!home(k) || k.n < LEAST) return;
-	Object.assign(k, { mode: MODE.hunt, from: k.n, next: now + .12, idle: now + HUNT.idle, left: HUNT.stay, goal: null });
+	Object.assign(k, { mode: MODE.hunt, lamp:c.lamp, from: k.n, next: now + .12, idle: now + HUNT.idle, left: HUNT.stay, goal: null });
 	tell(c, FX.launch, k.x, k.y, k.n);
 	count(c.h, 'stormcallerPet');
 }
@@ -185,7 +185,7 @@ function turn(c, k) {
 export function step(c, dt) {
 	const { h, s, room } = c, k = s.stormcallerPet;
 	if (!k) return;
-	if (k.mode === MODE.hunt) return hunt(c, k, dt);
+	if (k.mode === MODE.hunt) return hunt(castLamp(c,k.lamp), k, dt);
 	const a = room.time * 1.1, to = { x: h.x + Math.cos(a) * 58, y: h.y + Math.sin(a) * 26 }, d = distance(k, to);
 	if (k.mode === MODE.back) {
 		const go = Math.min(d, BACK * dt);

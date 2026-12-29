@@ -116,7 +116,7 @@ function advance(c, q, api) {
 		if (slam && !e.dead && !e.boss && !e.caravan && !e.outpost) room.stun(e, .3);
 		if (q.main && seen.size <= 2) room.fx.push(['forgefx', h.pid, 1, round(e.x), round(e.y)]);
 	}
-	if (!q.src.bossItem) anvil.struck(c, before, head, q, q.damage, (land ? 40 : 24) * q.area);
+	if (!q.src.bossItem) anvil.struck({ ...c, src: q.src }, before, head, q, q.damage, (land ? 40 : 24) * q.area);
 	if (land && q.special) {
 		const r = 60 * q.area;
 		room.fx.push(['forgefx', h.pid, 3, round(head.x), round(head.y), round(r)]);

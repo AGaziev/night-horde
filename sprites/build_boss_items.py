@@ -1,5 +1,8 @@
-"""Сборка палитровых PNG из исходных клеток предметов босса (#865, #886)."""
+"""Сборка палитровых PNG из исходных клеток предметов босса (#865, #886, #887)."""
 from pathlib import Path
+from itertools import groupby
+from base64 import b64encode
+import json
 from PIL import Image
 
 root = Path(__file__).resolve().parent
@@ -48,5 +51,53 @@ for name, width in widths.items():
         sheet.paste(tile, (x, 0))
     used = [i for i, n in enumerate(sheet.histogram()) if n]
     sheet = sheet.remap_palette(used)
+    if name in ('bi_cards', 'bi_icons'):
+        suffix = 'card' if name == 'bi_cards' else 'icon'
+        combined = Image.new('RGBA', (sheet.width + 7 * width, sheet.height))
+        sheet.info['transparency'] = used.index(0)
+        combined.paste(sheet.convert('RGBA'))
+        for i, item in enumerate(('lamp', 'strange-hide', 'coffin-nail', 'pin-doll',
+                                  'catcher-glove', 'duo-chain', 'cursed-crown')):
+            tile = Image.open(root / 'boss-items' / f'{item}-{suffix}.png').convert('RGBA')
+            combined.paste(tile, (sheet.width + i * width, 0))
+        # В принятых клетках менее 256 цветов вместе с прежними.
+        colors = list(dict.fromkeys(combined.getdata()))
+        colors = [(0, 0, 0, 0)] + [c for c in colors if c[3]]
+        assert len(colors) <= 256
+        indices = {c: i for i, c in enumerate(colors)}
+        sheet = Image.new('P', combined.size)
+        sheet.putpalette([v for c in colors for v in c[:3]])
+        sheet.putdata([indices[c] if c[3] else 0 for c in combined.getdata()])
+        used = [0]
     sheet.save(root.parent / 'app/public/sprites' / (name + '.png'),
                optimize=True, transparency=used.index(0))
+
+# Те же клетки для первого кадра боя, когда загружаемый лист ещё недоступен.
+public = root.parent / 'app/public'
+manifest = json.loads((public / 'sprites/manifest.json').read_text())
+rows = []
+for key, spec in manifest.items():
+    if not key.startswith('bi_') or spec.get('load') != 'event:boss':
+        continue
+    image = Image.open(public / 'sprites' / spec['file']).convert('RGBA')
+    w, h = spec['cell']
+    # Шов железа и тонкие нити сохраняют исходную ширину вплоть до кисти.
+    if key not in ('bi_thread', 'bi_thread_knot', 'bi_link', 'bi_cuff'):
+        w, h = max(1, w // 4), max(1, h // 4)
+        image = image.resize((w * spec['frames'], h), Image.Resampling.NEAREST)
+    colors = list(dict.fromkeys(image.getdata()))
+    indices = {color: i for i, color in enumerate(colors)}
+    runs = bytearray()
+    for color, group in groupby(image.getdata()):
+        length = sum(1 for _ in group)
+        while length:
+            span = min(255, length)
+            runs.extend([span, indices[color]])
+            length -= span
+    rgba = bytes(v for c in colors for v in c)
+    row = [w, h, spec['frames'], b64encode(rgba).decode(), b64encode(runs).decode()]
+    rows.append('\t' + json.dumps(key) + ': ' + json.dumps(row))
+previews = public / 'js/boss-item-previews.js'
+header, content = previews.read_text().split('const rows = {', 1)
+_, decoder = content.split('\n};', 1)
+previews.write_text(header + 'const rows = {\n' + ',\n'.join(rows) + '\n};' + decoder)

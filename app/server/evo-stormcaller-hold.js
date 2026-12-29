@@ -3,7 +3,7 @@
 // a stance leaves the short one, and with the development the long one breaks and everybody on it gets the snap.
 import { distance, round } from './smithy-native.js';
 import { ordinary } from './evo-common.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { crowd, FX, hurt, open, tell } from './evo-stormcaller-kit.js';
 import { feed, FEED } from './evo-stormcaller-cloud.js';
 
@@ -78,13 +78,14 @@ export function step(c, api) {
 	const stance = still(c);
 	if (!q) {
 		if (now < (s.stormHoldAt ?? 0)) return;
-		const fresh = { stood: null, seen: now, size: 1, chain: [], next: now + HOLD.grow, tick: now + HOLD.tick };
+		const fresh = { lamp: c.lamp, stood: null, seen: now, size: 1, chain: [], next: now + HOLD.grow, tick: now + HOLD.tick };
 		fill(c, fresh, api);
 		if (!fresh.chain.length) return void (stance || (s.stormHoldAt = now + .1));
 		s.stormcallerHold = fresh;
 		if (stance) stand(c, fresh);
 		return;
 	}
+	c = castLamp(c, q.lamp);
 	if (stance && q.stood == null) stand(c, q);
 	if (!stance && q.stood != null) {
 		if (b.stormcallerSnap && q.chain.length) {

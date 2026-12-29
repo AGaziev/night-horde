@@ -3,7 +3,7 @@
 // the fallen: there are hares under it.
 import { brute, ordinary } from './evo-common.js';
 import { held, heldBy } from './evo-puppet.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { angle, distance, point, round } from './smithy-native.js';
 import { CHARGE, HARE, TENT, free, hit, light, spark, take, tumble, wrap } from './evo-knight-body.js';
 import { gateHit } from './evo-knight-gate.js';
@@ -65,7 +65,7 @@ function throwCape(c, v, turn, full) {
 	if (close < 2 && !boss) return false;
 	if (full) for (const e of big) take(c, e, 'lure', .7, [0], { calm: false, debt: false, ghost: false, move: b => ({ x: at.x - b.x, y: at.y - b.y, speed: b.speed }) });
 	near.sort((p, q) => p[0] - q[0]);
-	const o = v.ole = { at: now, x: at.x, y: at.y, a: at.a, run: new Set(v.ole?.run), boss, blows: 0, full, flapAt: now, until: now + .55, last: now };
+	const o = v.ole = { lamp: c.lamp, at: now, x: at.x, y: at.y, a: at.a, run: new Set(v.ole?.run), boss, blows: 0, full, flapAt: now, until: now + .55, last: now };
 	v.capeAt = Infinity;
 	for (const [d, e] of near.slice(0, full ? MANY : FLICK)) {
 		// A small own offset keeps the pack from running in one line.
@@ -184,7 +184,7 @@ function heap(c, o) {
 function cover(c, v, o) {
 	const now = c.room.time, h = heap(c, o);
 	if (!h) return false;
-	const tent = v.tent = { at: now, fx: o.x, fy: o.y, full: o.full, ...h.at, until: now + TENT_TIME + .25 };
+	const tent = v.tent = { lamp: o.lamp, at: now, fx: o.x, fy: o.y, full: o.full, ...h.at, until: now + TENT_TIME + .25 };
 	for (const e of h.list) {
 		const x = e.x, y = e.y;
 		let t = 0;
@@ -243,17 +243,18 @@ export function capeStep(c, v, old, len) {
 	const at = turned(v, h, old, len, now);
 	if (v.ole) {
 		const o = v.ole;
-		clash(c, v, o);
+		const strike = castLamp(c, o.lamp);
+		clash(strike, v, o);
 		// The cape waits until the last one lies down, then drops or swells over the heap.
 		if (!o.run.size && now >= o.until && now > o.last + .22) {
 			v.ole = null;
 			v.capeAt = now + (o.full ? REGROW : BACK);
 			v.flickAt = now + REFLICK;
 			if (b.knightHares) {
-				if (cover(c, v, o)) v.capeAt = Infinity;
+				if (cover(strike, v, o)) v.capeAt = Infinity;
 				else if (o.boss && !o.boss.dead) {
 					// Nobody to cover next to a boss: three stray hares kick him instead.
-					for (let i = 0; i < 3; i++) hit(c, o.boss, .4, 'knightHares');
+					for (let i = 0; i < 3; i++) hit(strike, o.boss, .4, 'knightHares');
 					spark(c, 23, o, round(o.boss.x), round(o.boss.y));
 					count(h, 'knightHares', 3);
 				}
@@ -265,7 +266,7 @@ export function capeStep(c, v, old, len) {
 	if (v.tent) {
 		// A turn made while the cape is still landing counts too, the hares only wait for it to land.
 		if (at) v.tent.turned = true;
-		if (now >= v.tent.until || (v.tent.turned && now > v.tent.at + .5)) whisk(c, v, now < v.tent.until);
+		if (now >= v.tent.until || (v.tent.turned && now > v.tent.at + .5)) whisk(castLamp(c, v.tent.lamp), v, now < v.tent.until);
 		return;
 	}
 	if (!at || v.ole?.full) return;

@@ -158,7 +158,7 @@ async function codec54() {
 	const table = /export const FX_NAMES = \[[^]*?\];/;
 	const page = fs.readFileSync(new URL('../public/js/snapshot-codec.js', import.meta.url), 'utf8');
 	assert.match(page, table);
-	const text = page.replace(table, `export const FX_NAMES = ${JSON.stringify(FX_54)};`);
+	const text = page.replace("'./boss-item-decoder.js'", JSON.stringify(new URL('../public/js/boss-item-decoder.js', import.meta.url).href)).replace(table, `export const FX_NAMES = ${JSON.stringify(FX_54)};`);
 	const url = 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
 	const server = fs.readFileSync(new URL('./snapshot-codec.js', import.meta.url), 'utf8').replaceAll("'../public/js/snapshot-codec.js'", `'${url}'`);
 	return { ...await import(url), ...await importText(server) };

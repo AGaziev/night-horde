@@ -15,6 +15,7 @@
     "bodyRadius": 0
   },
   "knight": {
+    "tops": [4, 4, 4, 10, 46],
     "file": "knight.png",
     "cell": [
       96,
@@ -70,6 +71,7 @@
     ]
   },
   "witch": {
+    "tops": [4, 4, 4, 4, 40],
     "file": "witch.png",
     "cell": [
       96,
@@ -125,6 +127,7 @@
     ]
   },
   "ranger": {
+    "tops": [4, 4, 4, 4, 49],
     "file": "ranger.png",
     "cell": [
       96,
@@ -180,6 +183,7 @@
     ]
   },
   "herald": {
+    "tops": [4, 4, 4, 4, 38],
     "file": "herald.png",
     "cell": [
       96,
@@ -235,6 +239,7 @@
     ]
   },
   "smith": {
+    "tops": [4, 4, 4, 4, 32],
     "file": "smith.png",
     "cell": [
       96,
@@ -290,6 +295,7 @@
     ]
   },
   "stormcaller": {
+    "tops": [4, 4, 4, 4, 54],
     "file": "stormcaller.png",
     "cell": [
       96,
@@ -345,6 +351,7 @@
     ]
   },
   "alchemist": {
+    "tops": [4, 4, 4, 4, 49],
     "file": "alchemist.png",
     "cell": [
       96,
@@ -776,6 +783,7 @@
     "anchor": [55, 6]
   },
   "spearmaiden": {
+    "tops": [4, 4, 4, 4, 46],
     "file": "spearmaiden.png",
     "cell": [
       96,
@@ -1837,6 +1845,7 @@
     "bodyRadius": 12
   },
   "hat_crown": {
+    "tops": [47, 47, 46, 46, 46, 46, 47, 47],
     "file": "hat_crown.png",
     "cell": [
       64,
@@ -1850,6 +1859,7 @@
     ]
   },
   "hat_horns": {
+    "tops": [45, 45, 44, 44, 44, 44, 45, 45],
     "file": "hat_horns.png",
     "cell": [
       64,
@@ -1863,6 +1873,7 @@
     ]
   },
   "hat_feather": {
+    "tops": [45, 45, 46, 47, 47, 46, 46, 46],
     "file": "hat_feather.png",
     "cell": [
       64,
@@ -1876,6 +1887,7 @@
     ]
   },
   "hat_banner": {
+    "tops": [47, 47, 47, 47, 47, 47, 47, 47],
     "file": "hat_banner.png",
     "cell": [
       64,
@@ -1889,6 +1901,7 @@
     ]
   },
   "hat_halo": {
+    "tops": [46, 46, 46, 46],
     "file": "hat_halo.png",
     "cell": [
       64,
@@ -1902,6 +1915,7 @@
     ]
   },
   "hat_hood": {
+    "tops": [46, 45, 44, 44, 44, 45, 46, 46],
     "file": "hat_hood.png",
     "cell": [
       64,
@@ -4413,7 +4427,20 @@
       [72, 8], [72, 8], [72, 8], [72, 8], [72, 8], [72, 8]
     ]
   },
-  "bi_icons": {"file": "bi_icons.png", "cell": [32, 32], "frames": 15, "anchor": [16, 16], "load": "item:boss-loot"},
+  "bi_lamp": {"file": "bi_lamp.png", "cell": [32, 48], "frames": 10, "fps": 8, "anchor": [16, 44], "bodyRadius": 0, "load": "event:boss"},
+  "bi_lamp_arc": {"file": "bi_lamp_arc.png", "cell": [168, 100], "frames": 3, "fps": 14, "anchor": [84, 50], "bodyRadius": 0, "load": "event:boss"},
+  "bi_pelt_trail": {"file": "bi_pelt_trail.png", "cell": [48, 30], "frames": 4, "fps": 0, "anchor": [24, 15], "bodyRadius": 0, "load": "event:boss"},
+  "bi_pelt": {"file": "bi_pelt.png", "cell": [60, 36], "frames": 5, "fps": 0, "anchor": [30, 18], "bodyRadius": 0, "load": "event:boss"},
+  "bi_nail": {"file": "bi_nail.png", "cell": [122, 100], "frames": 4, "fps": 0, "anchor": [61, 50], "bodyRadius": 0, "load": "event:boss"},
+  "bi_doll": {"file": "bi_doll.png", "cell": [32, 32], "frames": 2, "fps": 0, "anchor": [16, 28], "bodyRadius": 0, "load": "event:boss"},
+  "bi_thread": {"file": "bi_thread.png", "cell": [64, 9], "frames": 1, "fps": 0, "anchor": [32, 4], "bodyRadius": 0, "load": "event:boss"},
+  "bi_thread_knot": {"file": "bi_thread_knot.png", "cell": [48, 48], "frames": 4, "fps": 0, "anchor": [24, 24], "bodyRadius": 0, "load": "event:boss"},
+  "bi_glove": {"file": "bi_glove.png", "cell": [48, 48], "frames": 4, "fps": 16, "anchor": [24, 24], "bodyRadius": 0, "load": "event:boss"},
+  "bi_shot_back": {"file": "bi_shot_back.png", "cell": [32, 32], "frames": 4, "fps": 12, "anchor": [16, 16], "bodyRadius": 0, "load": "event:boss"},
+  "bi_link": {"file": "bi_link.png", "cell": [34, 32], "frames": 3, "fps": 12, "anchor": [2, 16], "bodyRadius": 0, "load": "event:boss", "repeat": {"x": 2, "width": 30, "end": "bi_cuff", "scale": 0.5}},
+  "bi_cuff": {"file": "bi_cuff.png", "cell": [18, 18], "frames": 1, "fps": 0, "anchor": [9, 9], "bodyRadius": 0, "load": "event:boss"},
+  "bi_crown": {"file": "bi_crown.png", "cell": [60, 48], "frames": 4, "fps": 6, "anchor": [30, 45], "bodyRadius": 0, "load": "event:boss"},
+  "bi_icons": {"file": "bi_icons.png", "cell": [32, 32], "frames": 22, "anchor": [16, 16], "load": "item:boss-loot"},
   "bi_souls": {"file": "bi_souls.png", "cell": [64, 48], "frames": 6, "anchor": [32, 40], "load": "item:boss-loot"},
   "bi_swarm": {"file": "bi_swarm.png", "cell": [32, 32], "frames": 4, "anchor": [16, 16], "load": "item:boss-loot"},
   "bi_horns": {"file": "bi_horns.png", "cell": [64, 40], "frames": 2, "anchor": [32, 34], "load": "item:boss-loot"},

@@ -2,7 +2,7 @@
 // witch, chase him and pile up. Big ones only get bitten: nobody follows them.
 import { distance, point, round } from './smithy-native.js';
 import { inTechniqueDash } from './mobility.js';
-import { count, effectSource } from './arsenal-effects.js';
+import { castLamp, count, effectSource } from './arsenal-effects.js';
 import { brute, ordinary } from './evo-common.js';
 import { heldBy, hold, owedTo, pass, release } from './evo-puppet.js';
 import { gather, light, thickest, tumble, winged } from './evo-witch-tumble.js';
@@ -16,6 +16,7 @@ const cs = t => round(100 * t);
 
 export function hat(c, dt, old, api) {
 	const { room, h, s } = c, now = room.time, q = s.witchHat ??= { st: 0, ready: now };
+	if (q.st) c = castLamp(c, q.lamp);
 	if (q.st === 0) {
 		if (now >= q.ready && s.still <= .15) aimHat(c, q, old, api);
 	} else if (q.st === 2) run(c, q, dt);
@@ -40,12 +41,12 @@ function aimHat(c, q, old, api) {
 	}
 	const from = { x: h.x, y: h.y };
 	if (foe && hold(room, h, foe, 'hat', 9, { ghost: true, move: flee(c) })) {
-		s.witchHat = { st: 2, foe, from, start: now, hit: now + HAT.fly, chase: new Set(), scan: 0, a: Math.atan2(foe.y - h.y, foe.x - h.x), home: { x: foe.x, y: foe.y } };
+		s.witchHat = { st: 2, lamp:c.lamp, foe, from, start: now, hit: now + HAT.fly, chase: new Set(), scan: 0, a: Math.atan2(foe.y - h.y, foe.x - h.x), home: { x: foe.x, y: foe.y } };
 		foe.hold.data = { hat: s.witchHat };
 		recruit(c, s.witchHat, HAT.call, HAT.pack);
 		count(h, 'witchHat');
 	} else if (!foe && big) {
-		s.witchHat = { st: 5, foe: big, from, start: now, hit: now + HAT.fly, n: 0 };
+		s.witchHat = { st: 5, lamp:c.lamp, foe: big, from, start: now, hit: now + HAT.fly, n: 0 };
 		count(h, 'witchHat');
 	}
 }
@@ -125,7 +126,7 @@ function run(c, q, dt) {
 		const a = i++ * 2.4;
 		if (gather(c, e, point(at, a, 10 + i % 3 * 7), HAT.leap, HAT.brawl + 2, 1, 'heap')) heap.push(e);
 	}
-	s.witchHat = { st: 3, ...at, heap, until: now + HAT.brawl };
+	s.witchHat = { st: 3, lamp: q.lamp, ...at, heap, until: now + HAT.brawl };
 	count(h, 'hatBrawl');
 }
 

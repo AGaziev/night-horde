@@ -746,14 +746,19 @@ export class Game {
 		return this.arsenal;
 	}
 
+	fastHide() {
+		const snap = this.latest(), hide = snap?.bossItems?.[this.me]?.hide;
+		return hide?.kind === 'fast' && hide.end > snap.tm;
+	}
+
 	dashCooldown() {
 		if (this.ruleset === HORDE_RULESET) return DASH.hordeCooldown;
-		return this.forgeLevels ? this.arsenalBuild().stats.dash : DASH.cooldown;
+		return this.forgeLevels ? this.arsenalBuild().stats.dash * (this.fastHide() ? .5 : 1) : DASH.cooldown;
 	}
 
 	speedMul() {
 		if (this.ruleset === 'living') return 1 + .07 * (this.living?.build?.speed ?? 0);
-		if (this.forgeLevels) return this.arsenalBuild().stats.speed / HEROES[this.meta(this.me).hero].speed;
+		if (this.forgeLevels) return this.arsenalBuild().stats.speed * (this.fastHide() ? 1.25 : 1) / HEROES[this.meta(this.me).hero].speed;
 		if (this.smithy) {
 			const fast = this.forgeItems ? this.smithy.speedBonus : this.smithy.gear.includes('path');
 			return fast ? SMITHY_GEAR.path.speed : 1;
@@ -1072,7 +1077,7 @@ export class Game {
 		}
 		if (snap.fx.some(ev => ev[0] === 'hit' && Number.isFinite(ev[6]))) {
 			snap.bossHits = snap.fx.filter(ev => ev[0] === 'hit' && Number.isFinite(ev[6]));
-			snap.bossTouches = snap.bossHits.filter(hit => ['lantern','horns','pipes','face'].includes(hit[7]));
+			snap.bossTouches = snap.bossHits.filter(hit => ['lantern','horns','pipes','face','duo-chain'].includes(hit[7]));
 			snap.fx = snap.fx.filter(ev => !(ev[0] === 'hit' && Number.isFinite(ev[6])));
 		}
 		// Привязываем подтверждённые удары к самому взрыву до того, как очередь чисел их погасит.
