@@ -1039,7 +1039,7 @@ export class Game {
 		// Искры подтверждения остаются в пакете вместе с числами урона.
 		if (this.forgeLevels) {
 			const timedKnight = ev => ev?.[0] === 'forgefx' && this.players.get(ev[1])?.hero === 'knight' &&
-				((ev[2] === 1 && ev.length === 11) || (ev[2] === 3 && ev.length === 10) ||
+				((ev[2] === 1 && ev.length === 11) || (ev[2] === 3 && ev.length >= 10) ||
 				(ev[2] === 2 && Array.isArray(ev[5]) && Number.isFinite(ev[6])));
 			if (snap.fx.some(timedKnight)) {
 				snap.knightEffects = snap.fx.filter(timedKnight);

@@ -4,6 +4,8 @@ import { takeDashMove } from './mobility.js';
 import { BLADE_MEND } from '../public/shared/content.js';
 import { angle, distance, point, position, round } from './smithy-native.js';
 import { KNIGHT_CUT } from '../public/shared/weapon-paths.js';
+import { wavePose, crestPoints, cutDuration, openPhase } from '../public/shared/knight-wave.js';
+import { waveContact } from './knight-wave.js';
 import { ordinary } from './evo-common.js';
 import { count, effectSource, usable } from './arsenal-effects.js';
 import { releaseAll } from './evo-puppet.js';
@@ -100,10 +102,18 @@ export function fire(c, src, api) {
 function contact(c, q, e, spot) {
 	q.seen.add(e.id);
 	const { room, h } = c;
-	const damage = q.shove && ordinary(e, room.time) ? q.damage * 1.3 : q.damage;
-	if (!(room.hurtEnemy(e, damage, h, q.src) > 0)) return false;
+	let damage = q.damage;
+	if (q.shove && ordinary(e, room.time)) damage *= 1.3;
+	if (q.waveData && !e.boss) damage = q.packDamage;
+	const hp = e.hp;
+	if (!(room.hurtEnemy(e, damage, h, q.src, q.dx, q.dy, spot?.at) > 0)) return false;
+	// Удерживаемая цель может записать удар в долг до своего освобождения.
+	if (q.waveData && !e.dead && e.hp >= hp) return false;
 	if (q.path) {
-		(q.contacts ??= []).push([e.id, round(spot.x), round(spot.y)]);
+		const entry = q.waveData
+			? [e.id, round(spot.x * 10) / 10, round(spot.y * 10) / 10, spot.angle, spot.at]
+			: [e.id, round(spot.x), round(spot.y)];
+		(q.contacts ??= []).push(entry);
 		return true;
 	}
 	// One visible spark per short beat even if the wave contains hundreds of bats.
@@ -129,39 +139,55 @@ function showContacts({ room, h }, q) {
 	const [, x, y] = contacts[0];
 	const spark = ['forgefx', h.pid, 2, x, y, contacts];
 	// Число урона Личины приходит с точным временем и играет до границы снимка.
-	if (q.src.bossItem) spark.push(room.time);
+	const at = q.waveData ? Math.min(...contacts.map(hit => hit[4])) : room.time;
+	if (q.src.bossItem || q.waveData) spark.push(at);
 	room.fx.push(spark,
-		['pathContact', h.pid, 2, round(room.time * 1000), contacts.map(([id]) => id)]);
+		['pathContact', h.pid, 2, round(at * 1000), contacts.map(([id]) => id)]);
 }
 
 function releaseWaves({ room, h }, q, origin) {
 	const angles = q.cleave === 3 ? [0, -KNIGHT_CUT.spread, KNIGHT_CUT.spread] : [0];
+	const seen = new Set();
 	q.waves = angles.map(offset => {
-		const a = q.a + offset, tip = point(origin, a, q.reach);
-		const len = KNIGHT_CUT.travel[q.cleave], at = q.at + SWING / 2;
-		room.fx.push(['forgefx', h.pid, 3, round(at * 100), round(origin.x), round(origin.y),
-			round(a * 100), round(q.reach), KNIGHT_CUT.width, len]);
-		return { at, a, tip, len, last: 0, seen: new Set(), path: true, src: q.waveSrc,
-			damage: q.damage * .72 * (offset ? .6 : 1) };
+		const a = q.a + offset, len = KNIGHT_CUT.travel[q.cleave], at = q.at + SWING / 2;
+		const waveData = [3, round(at * 100), round(origin.x), round(origin.y),
+			round(a * 100), round(q.reach), KNIGHT_CUT.width, len, round(q.a * 100), q.sign];
+		room.fx.push(['forgefx', h.pid, ...waveData]);
+		return { waveData, at: waveData[1]/100, dx: Math.cos(a), dy: Math.sin(a), last: 0,
+			seen, path: true, src: q.waveSrc, bladeHits:q.seen,
+			damage: q.damage * .72 * (offset ? .6 : 1),
+			packDamage: q.damage * (1.2 + .25 * q.cleave) * (offset ? .6 : 1) };
 	});
 }
 
 function sweepWave(c, w, api) {
-	const part = Math.min(1, (c.room.time - w.at) / KNIGHT_CUT.duration);
-	const next = w.len * part, dx = Math.cos(w.a), dy = Math.sin(w.a);
-	const from = point(w.tip, w.a, w.last), to = point(w.tip, w.a, next);
-	for (const e of api.nearLine(c.room, from, to, KNIGHT_CUT.width * 1.5)) {
-		if (e.dead || w.seen.has(e.id)) continue;
-		const x = e.x - w.tip.x, y = e.y - w.tip.y;
-		const across = Math.max(-KNIGHT_CUT.width, Math.min(KNIGHT_CUT.width, y * dx - x * dy));
-		// Заострённые края гребня на полширины отстают от его середины.
-		const setback = .5 * KNIGHT_CUT.width * Math.abs(across / KNIGHT_CUT.width) ** 3;
-		const along = Math.max(w.last - setback, Math.min(next - setback, x * dx + y * dy));
-		const spot = { x: w.tip.x + along * dx - across * dy, y: w.tip.y + along * dy + across * dx };
-		if (distance(spot, e) <= e.r) contact(c, w, e, spot);
+	const part = Math.max(0, Math.min(1, (c.room.time - w.at) / cutDuration));
+	// В точке раскрытия меняется скорость кончиков. Между ключами
+	// любая точка гребня движется по прямой, как на экране.
+	if (w.waveData[4] !== w.waveData[8]) {
+		if (part <= openPhase) return true;
+		w.last = Math.max(openPhase, w.last);
+	}
+	const ends = w.last < openPhase && part > openPhase ? [openPhase, part] : [part];
+	for (const end of ends) {
+		const before = wavePose(w.waveData, w.last), after = wavePose(w.waveData, end);
+		const from = crestPoints(before), to = crestPoints(after);
+		for (const e of api.nearLine(c.room, before, after, Math.max(90, w.waveData[5] / 2 + 8))) {
+			if (e.dead || w.seen.has(e.id) || e.boss && w.bladeHits.has(e.id)) continue;
+			const spot = waveContact(from, to, e);
+			if (!spot) continue;
+			spot.at = round(1000 * (w.at + cutDuration * (w.last + (end-w.last)*spot.t))) / 1000;
+			spot.angle = round(Math.atan2(-(before.tx + (after.tx-before.tx)*spot.t),
+				before.ty + (after.ty-before.ty)*spot.t) * 100);
+			if (!contact(c, w, e, spot)) continue;
+			if (e.boss) w.bladeHits.add(e.id);
+			if (!e.hold && ordinary(e,c.room.time)) {
+				c.room.knock(e, e.x-w.dx, e.y-w.dy, 15);
+			}
+		}
+		w.last = end;
 	}
 	showContacts(c, w);
-	w.last = next;
 	return part < 1;
 }
 

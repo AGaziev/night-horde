@@ -25,6 +25,10 @@ for (const hero of Object.keys(builds)) {
 			}
 			const kills = paths.map(p => mean(samples(p.id, 'pack')) / pack);
 			for (const [i, p] of paths.entries()) assert.ok(kills[i] <= 1.25, p.name + ' · убийства рядовых: ' + kills[i]);
+			if (hero === 'knight' && level >= 28) {
+				const cleave = kills[paths.findIndex(path => path.id === 'cleave')];
+				assert.ok(cleave >= .80 && cleave <= 1.10, 'Рассечение в поздней толпе: ' + cleave);
+			}
 			if (hero === 'knight') assert.ok(Math.min(...kills) >= .85 * Math.max(...kills), 'Разрыв в толпе: ' + kills);
 			const usual = samples(null, 'life'), trial = samples(paths[0].id, 'life');
 			for (const stat of ['maxHp', 'armor', 'regen', 'life']) {

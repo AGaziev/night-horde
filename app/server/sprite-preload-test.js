@@ -260,7 +260,7 @@ test('При отказе PNG обоих путей у Рыцаря загруж
 	const { atlas, requests } = scene(t);
 	const decode = atlas.decode;
 	atlas.decode = async (id, m, url) => {
-		if (url === '/sprites/path_knight_blade.png' || url === '/sprites/path_knight_cut.png') {
+		if (url === '/sprites/path_knight_blade.png' || url === '/sprites/path_knight_crest.png') {
 			requests.push(url);
 			throw Error('404');
 		}
@@ -270,7 +270,7 @@ test('При отказе PNG обоих путей у Рыцаря загруж
 	atlas.warm('move:whip');
 	await atlas.load();
 	await settle();
-	for (const id of ['path_knight_blade','path_knight_cut']) {
+	for (const id of ['path_knight_blade','path_knight_crest']) {
 		assert.ok(requests.includes('/sprites/' + id + '.png'));
 		assert.equal(atlas.get(id),null);
 	}

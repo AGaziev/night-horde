@@ -676,7 +676,7 @@ for (const rank of [1, 2, 3]) test('Рассечение ' + rank + ' · пол�
 	const near = foe(285), far = foe(419), side = foe(370, 171), behind = foe(-148);
 	cast(); wait(3);
 	assert.equal(near.hp, near.maxHp);
-	wait(11);
+	wait(14);
 	assert.ok(near.hp < near.maxHp);
 	assert.equal(far.hp < far.maxHp, rank >= 2);
 	assert.equal(side.hp < side.maxHp, rank === 3);
@@ -717,7 +717,7 @@ test('Личина сохраняет ранг, место, силу Лампа�
 	h.bossItems.ids = ['face','lamp','lantern'];
 	h.bossItems.flames = 2;
 	foe(55);
-	cast(); wait(14);
+	cast(); wait(17);
 	h.smithy.paths = {cleave:3, longBlade:2};
 	h.bossItems.flames = 0;
 	h.x = -80;
@@ -734,7 +734,7 @@ test('Личина сохраняет ранг, место, силу Лампа�
 	assert.equal(copy.cleave,2);
 	assert.equal(copy.origin.x,0);
 	assert.ok(Math.abs(copy.reach - (200*1.24 + 7*.24)) < 1e-8);
-	wait(11);
+	wait(17);
 	assert.equal(damage.length,1);
 	assert.equal(damage[0].owner,h);
 	const {raw,bossItem,lampBoost,weapon,arsenalEffect} = damage[0].src;
@@ -756,4 +756,38 @@ test('Волна отделяется в середине такта движе�
 	const [wave] = events(3);
 	assert.equal(wave[3],1010);
 	assert.equal(wave[4],99995);
+});
+
+test('Гребень веера отшатывает рядового и направляет падение, элита и босс стоят', () => {
+	const {h,room,foe,cast,wait,events} = arena();
+	h.smithy.paths = {cleave:3};
+	foe(55);
+	const walker = foe(303,20), fallen = foe(304,-20), elite = foe(306,5), boss = foe(307,0);
+	const held = foe(305,10);
+	held.hold = {debt:true};
+	elite.elite = 'armored';
+	boss.boss = true;
+	fallen.hp = 1;
+	cast(); wait(17);
+	assert.equal(walker.x,318);
+	assert.ok(elite.hp < elite.maxHp && elite.x === 306);
+	assert.ok(boss.hp < boss.maxHp && boss.x === 307);
+	assert.deepEqual(room.fx.find(ev=>ev[0]==='die' && ev[1]===304)?.slice(4),[127,0]);
+	const contacts = events(2).flatMap(ev => ev[5] ?? []);
+	assert.ok(held.hold.owed.length > 0 && held.hp === held.maxHp && held.x === 305);
+	assert.ok(contacts.every(([id]) => id !== held.id));
+	for (const e of [walker,fallen,elite,boss]) assert.equal(contacts.filter(([id])=>id===e.id).length,1);
+});
+
+test('Ширина удара растёт вместе с гребнем и кончается на его дальнем краю', () => {
+	const { h, foe, cast, wait } = arena();
+	h.smithy.paths = {cleave:2};
+	foe(55);
+	const early = foe(253,77), late = foe(385,67), end = foe(451), beyond = foe(455);
+	for (const e of [early,late,end,beyond]) e.r = 4;
+	cast(); wait(17);
+	assert.equal(early.hp,early.maxHp);
+	assert.ok(late.hp < late.maxHp);
+	assert.ok(end.hp < end.maxHp);
+	assert.equal(beyond.hp,beyond.maxHp);
 });
