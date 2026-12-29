@@ -87,7 +87,11 @@ sprites.loadMany(bossSheets, Object.keys(bossSheets).filter(id => id !== 'bi_ico
 });
 for (const event of ['start', 'over', 'lobby']) net.on(event, () => bossPick.show(null));
 net.on('status', msg => { if (!msg.connected) bossPick.show(null); });
-net.on('boss-hand', msg => { if (game.running) bossPick.show(msg.hand); });
+net.on('boss-hand', msg => {
+	if (!game.running) return;
+	bossPick.show(msg.hand);
+	if (game.smithy?.paths) ui.smithy.sync();
+});
 const input = new Input(canvas, $('joystick'));
 const sound = new Sound();
 game.sound = sound;
@@ -558,7 +562,7 @@ function enterLobby(msg) {
 	circle.lobby(msg);
 	syncCampPages();
 	const mine = (msg.players || []).find((p) => p.pid === state.me);
-	ui.smithy.lobby(!!msg.smithy, mine?.hero, !!msg.forgeItems, !!msg.forgeLevels);
+	ui.smithy.lobby(!!msg.smithy, mine?.hero, !!msg.forgeItems, !!msg.forgeLevels, !!msg.weaponPaths);
 	if (mine && HEROES[mine.hero]) {
 		state.hero = mine.hero;
 		if (msg.ruleset !== 'living' && !mine.loan) store.set('nh.hero', mine.hero); // #391: a hero for one night is not remembered as the own pick
@@ -1155,7 +1159,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const n = +(store.get('nh.coolHint') || 0);
 			if (n < 5) {
 				store.set('nh.coolHint', String(n + 1));
-				ui.toast(game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3. Многие карты приносят ещё одно свойство, оно написано после плюса' :
+				ui.toast(game.smithy?.paths ? 'Кристаллы усиливают отряд. На отмеченных уровнях выберите путь оружия или ступень приёма клавишами 1–3.' : game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3. Многие карты приносят ещё одно свойство, оно написано после плюса' :
 					game.forgeItems ? 'Кристаллы приближают выбор предмета. Через 8 с они сами тянутся к вам' : game.smithy
 					? 'Кристаллы ускоряют ковку. Через 8 секунд они сами тянутся к вам'
 					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'hint');
@@ -1250,7 +1254,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			ui.toast(arg.action+' за '+arg.duration+' с. Награда каждому — '+arg.reward,'info');
 			break;
 		case 'routeEnd':
-			ui.toast(routeMessage(arg,arg2),'info');
+			ui.toast(game.smithy?.paths && arg.pathReward && arg2 ? arg.name + ' · маршрут пройден' : routeMessage(arg,arg2),'info');
 			break;
 		case 'evt': {
 			// Wave 4 event: banner with the name, the hint as a toast (the streak goal and the altar deal filled in).
@@ -1270,7 +1274,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg.id === 'cursed') ui.banner(`Волна! Продержитесь ${arg.hold} с`);
 			break;
 		case 'evte':
-			if (game.smithy && arg.id === 'cursed' && arg2 === 1) ui.toast(SMITHY_CURSED_WIN, 'info');
+			if (game.smithy && arg.id === 'cursed' && arg2 === 1) ui.toast(game.smithy.paths ? 'Испытание сундука пройдено' : SMITHY_CURSED_WIN, 'info');
 			else if (arg.done?.[arg2]) ui.toast(arg.done[arg2], 'info');
 			break;
 		case 'altar':
@@ -1392,6 +1396,7 @@ ui.onMode = (id) => net.send({ t: 'mode', mode: id });
 ui.onMap = (id) => net.send({ t: 'map', map: id });
 $('lobby-daily').addEventListener('change', (event) => net.send({ t: 'daily', enabled: event.target.checked }));
 $('lobby-open').addEventListener('change', (event) => net.send({ t: 'room-open', open: event.target.checked }));
+$('lobby-paths').addEventListener('change', event => net.send({ t: 'weapon-paths', enabled: event.target.checked }));
 $('lobby-late').addEventListener('change', (event) => net.send({ t: 'late-join', allow: event.target.checked }));
 ui.onRuleset = (id) => net.send({ t: 'ruleset', id });
 ui.onRole = (role) => net.send({ t: 'role', role });

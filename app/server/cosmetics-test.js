@@ -97,7 +97,7 @@ test('комната показывает облик в лобби, меняет
 	room.handle(1, { t: 'cos', id: 'dawn' });
 	assert.equal(room.members.get(1).cos, 'keeper', 'no change during a run');
 	assert.equal(sent.length, 0);
-	assert.equal(PROTO, 72); // Выбор предмета за босса.
+	assert.equal(PROTO, 73); // Пути оружия в пробной комнате.
 	assert.equal(typeof GAME_VERSION, 'string');
 });
 

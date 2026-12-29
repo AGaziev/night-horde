@@ -1,3 +1,4 @@
+import { trialPathHeroes } from '/shared/weapon-paths.js';
 import { poseLife } from '/shared/lord-motion.js';
 import { shopItem } from '/shared/shop.js';
 import { SHEETS } from '/shared/ogranka.js';
@@ -13,6 +14,8 @@ import { MARKS } from '/shared/marks.js';
 import { createSmithy, SMITHY_GEAR } from '/shared/smithy.js';
 import { BLAST_RING, gearOf, specs } from '/shared/arsenal.js';
 import { rideHeading } from '/shared/evo-mount.js';
+
+const CHAIN_LIGHT_TIME = .48;
 
 // Внутренний край замкнутого пути нужен, пока живы его десятисекундные штрихи.
 function findEffectLive(ev, tm) {
@@ -619,6 +622,7 @@ export class Game {
 				cos: p.cos ?? null, hat: typeof p.hat === 'string' ? p.hat : null, // #138
 			});
 			if (p.pid === this.me) {
+				if (this.smithy && msg.weaponPaths && trialPathHeroes.includes(p.hero)) this.smithy.paths = {};
 				this.dashRequest = p.dashRequest ?? 0;
 				this.local.x = +p.x || 0;
 				this.local.y = +p.y || 0;
@@ -1024,6 +1028,13 @@ export class Game {
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
 		for (const row of snap.p) if (Array.isArray(row)) snap.pMap.set(row[P.pid], row);
+		for (const [i, ev] of snap.fx.entries()) {
+			if (ev?.[0] !== 'pathContact') continue;
+			const source = snap.fx[i - 1];
+			if (source?.[0] === 'forgefx' && source[1] === ev[1] && source[2] === ev[2]) {
+				(snap.pathTimes ??= new Map()).set(source, ev[3] / 1000);
+			}
+		}
 		if (this.findField) {
 			snap.findLive = msg.findLive ?? null;
 			snap.findField = msg.findField;
@@ -1165,7 +1176,7 @@ export class Game {
 				break;
 			}
 		}
-		if (this.forgeLevels && prevTm !== null) prepareStormBreak(last, snap, msg.stormDrops);
+		if (this.forgeLevels && prevTm !== null) prepareStormBreak(last, snap, msg.stormDrops, this.players);
 		if (prevTm === null && snap.fin) this.resumeLordPose(snap);
 		if (this.ruleset === 'pve') {
 			const previous = prevTm === null ? null : last;
@@ -2378,7 +2389,10 @@ export class Game {
 				const list = this.forgeFx.get(pid);
 				if (list.length >= 48) list.shift();
 				let start = this.fxTm ?? snap.tm;
-				if (datedAnvilHit(ev)) start = ev[7] / 1000;
+				if (snap?.pathTimes?.has(ev)) start = snap.pathTimes.get(ev);
+				else if (ev[2] === 1 && ev.length === 7 && Number.isFinite(ev[6])) start = ev[6] / 1000;
+				else if (ev[2] === 4 && ev[6] === 1 && Number.isFinite(ev[7])) start = ev[7] / 1000;
+				else if (datedAnvilHit(ev)) start = ev[7] / 1000;
 				else if ((ev[2] === 30 || ev[2] === 32) && this.players.get(pid)?.hero === 'smith') {
 					const iron = snap.pMap?.get(pid)?.[P.arsenal]?.[9]?.[2];
 					// Снимок может прийти через несколько тактов после удара или рывка.
@@ -2388,7 +2402,7 @@ export class Game {
 						if (at > 0 && Math.abs(start - at) <= 1 / SNAPSHOT_HZ + .005) start = at;
 					}
 				}
-				list.push({ data: ev.slice(2), start, age: 0 });
+				list.push({ data: ev.slice(2), start, age: snap?.pathTimes?.has(ev) ? Math.max(0, this.view.tm - start) : 0, fixed: snap?.pathTimes?.has(ev) });
 				break;
 			}
 			case 'living':
@@ -2467,6 +2481,16 @@ export class Game {
 				break;
 			}
 			case 'zap':
+				if (ev.length >= 9) {
+					const born = ev[6] / 1000, t = Math.max(0, this.view.tm - born);
+					if (t >= CHAIN_LIGHT_TIME || (ev[8] & 4)) break;
+					// Несколько атак могут попасть в одно окно интерполяции.
+					const live = this.zaps.filter(z => z.born !== undefined && z.by === ev[5]);
+					const branch = live.some(z => z.born === born && z.pts[2] === ev[1] && z.pts[3] === ev[2]);
+					if (live.length >= 12) this.zaps.splice(this.zaps.indexOf(live[0]), 1);
+					this.zaps.push({ pts: ev.slice(1, 5), born, t, by: ev[5], branch, gold: !!(ev[8] & 1), repeat: !!(ev[8] & 2), thunder: ev[9] });
+					break;
+				}
 				this.zaps.push({ pts: jagged(+ev[1], +ev[2], +ev[3], +ev[4]), t: 0, by: ev[5] });
 				break;
 			case 'coal':
@@ -2531,6 +2555,7 @@ export class Game {
 				this.onEvent('up', ev[1]);
 				break;
 			case 'lvl': {
+				if (this.smithy?.paths) break;
 				const pt = this.playerPos(ev[1], { x: 0, y: 0 });
 				if (pt) this.rings.push({ x: pt.x, y: pt.y, t: 0, life: 0.7, r0: 10, r1: 90, color: '#80deea', pid: ev[1] });
 				break;
@@ -2911,7 +2936,7 @@ export class Game {
 			return p.t < p.life;
 		});
 		for (const [pid, ram] of this.spearRams) if (this.view.tm - ram.start >= RAM_TURF_LIFE) this.spearRams.delete(pid);
-		compact(this.zaps, (z) => (z.t += dt) < 0.25);
+		compact(this.zaps, z => (z.t = z.born === undefined ? z.t + dt : Math.max(0, this.view.tm - z.born)) < (z.born === undefined ? .25 : CHAIN_LIGHT_TIME));
 		compact(this.coals, (c) => (c.t += dt) < COAL_LIFE);
 		compact(this.arcs, (s) => (s.t += dt) < s.life);
 		compact(this.rings, (r) => {
@@ -3011,9 +3036,38 @@ export function lerpEnemy(view, i, out, rows = view.b.e) {
 
 // До кадра «Обрыва» на месте исчезнувших целей ещё видны тела предыдущего снимка.
 // Исходные строки и индексы остаются у обработчиков die и следующей дельты.
-function prepareStormBreak(previous, snap, drops) {
+function prepareStormBreak(previous, snap, drops, players) {
 	let missing;
+	const keep = id => {
+		const before = previous.eIdx.get(id), after = snap.eIdx.get(id);
+		if (before === undefined) return;
+		if (after === undefined) (missing ??= new Set()).add(id);
+		else {
+			const rows = snap.beforeBreakEnemies ??= snap.e.slice();
+			rows[after + 4] = previous.e[before + 4];
+			rows[after + 5] = previous.e[before + 5];
+		}
+	};
+	for (const row of snap.p) {
+		if (players.get(row[P.pid])?.hero !== 'herald') continue;
+		const waves = row[P.arsenal]?.[8]?.[1];
+		if (!Array.isArray(waves)) continue;
+		for (const wave of waves) {
+			if (!Array.isArray(wave) || !wave[6] || !Array.isArray(wave[5])) continue;
+			for (const [, , at, id] of wave[5]) if (id !== undefined && at >= previous.tm * 100) keep(id);
+		}
+	}
 	for (const ev of snap.fx) {
+		if (ev?.[0] === 'zap' && ev.length >= 9) {
+			keep(ev[7]);
+			for (const id of ev[10] ?? []) keep(id);
+			continue;
+		}
+		if (ev?.[0] === 'pathContact') {
+			for (const id of ev[4]) keep(id);
+			continue;
+		}
+		if (ev?.[0] === 'forgefx' && ev[2] === 1 && ev.length === 7 && Number.isFinite(ev[6])) keep(ev[5]);
 		if (ev?.[0] !== 'forgefx' || ev[2] !== 74) continue;
 		const hold = previous.pMap.get(ev[1])?.[P.arsenal]?.[9]?.[1];
 		if (!hold) continue;

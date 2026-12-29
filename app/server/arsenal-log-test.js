@@ -82,3 +82,34 @@ test('#672 personal cards and repeat ranks survive results, storage and rebuildi
 	assert.equal(old.items.length, 8);
 	assert.match(logText(restored.get(previous[2])), /кузня 8\/8/);
 });
+
+test('Повторное открытие архива читает названия старой Кузни и три ступени нового пути', t => {
+	const dir = mkdtempSync(join(tmpdir(), 'horde-path-log-'));
+	t.after(() => rmSync(dir, {recursive:true,force:true}));
+	const store = new RunStore();
+	store.persist(dir);
+	const ids = [];
+	for (const paths of [false,true]) {
+		const r = new Room('GRZA', () => {}, {smithy:true,forgeItems:true,forgeLevels:true});
+		r.addPlayer(1, 'Гроза', 'stormcaller');
+		r.handle(1,{t:'weapon-paths',enabled:paths});
+		assert(r.start());
+		const h = r.heroes.get(1);
+		for (const level of paths ? [2,4,7] : [2]) {
+			r.time += 2; smithyTick(r);
+			while (h.level < level) r.addXp(h,r.xpNeed(h));
+			const hand = h.smithyChoice;
+			r.handle(1,{t:'smithy',id:hand.id,i:paths ? hand.options.findIndex(id=>id.startsWith('chainStorm:')) : 0});
+		}
+		r.finish(false);
+		const log = r.overMsg.log;
+		ids.push(log.id);
+		store.add(log,['1']);
+	}
+	const restored = new RunStore();
+	restored.persist(dir);
+	assert.match(logText(restored.get(ids[0])),/Шнур/);
+	assert.deepEqual(restored.getCard(ids[0]).players[0].smithy.picks,['cord']);
+	assert.match(logText(restored.get(ids[1])),/Цепная гроза III/);
+	assert.deepEqual(restored.getCard(ids[1]).players[0].smithy.picks,['chainStorm:1','chainStorm:2','chainStorm:3']);
+});

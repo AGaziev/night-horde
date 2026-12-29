@@ -19,6 +19,11 @@ const LOOSE = [POSE.back];
 export function dash(room, h) {
 	const s = h.arsenalState;
 	if (!s || !h.arsenal.smithAnvil) return;
+	const keep = Math.min(2, h.smithy?.paths?.smithAnvil ?? 0);
+	if (keep && s.smithAnvil) {
+		(s.oldAnvils ??= []).push(s.smithAnvil);
+		if (s.oldAnvils.length > keep) s.oldAnvils.shift();
+	}
 	s.smithAnvil = { ...position(h), born: room.time, rang: -9, heat: 0 };
 	room.fx.push(['forgefx', h.pid, 32, round(h.x), round(h.y)]);
 }
@@ -34,9 +39,21 @@ function edge(a, b, p) {
 
 // The head has gone from `a` to `b`. `once` is the throw it belongs to: one throw, one ring.
 export function struck(c, a, b, once, power, pad = HEAD * c.area, boss = AIMED) {
-	const { room, h, s, b: gear } = c, now = room.time, q = s.smithAnvil;
-	if (!q || once?.rang || now - q.rang < PAUSE || edge(a, b, q) > pad + CLOSE) return false;
-	if (once) once.rang = true;
+	let hit = false;
+	for (const q of [c.s.smithAnvil, ...(c.s.oldAnvils ?? [])]) {
+		if (ringIron(c, a, b, once, power, pad, boss, q)) hit = true;
+	}
+	return hit;
+}
+
+function ringIron(c, a, b, once, power, pad, boss, q) {
+	const { room, h, s, b: gear } = c, now = room.time;
+	if (!q || once?.irons?.has(q) || now - q.rang < PAUSE || edge(a, b, q) > pad + CLOSE) return false;
+	if (once) (once.irons ??= new Set()).add(q);
+	if (h.smithy?.paths?.smithAnvil === 3 && !once?.anvilCast && now >= (q.castAt ?? 0)) {
+		q.cast = c;
+		q.castAt = now + .8;
+	}
 	const n = gear.smithHeat ? heat(q, now) : 0;
 	// It belongs to the spot, not to the iron: the next dash takes the anvil away, the ring still runs out.
 	(s.smithWaves ??= []).push({ x: q.x, y: q.y, at: now, r: radius(c, n), src: splash(c, 'smithAnvil'), power: power * POWER * (1 + STRONGER * n), boss, hit: new Set(), flung: 0 });
@@ -50,8 +67,12 @@ export function struck(c, a, b, once, power, pad = HEAD * c.area, boss = AIMED) 
 	return true;
 }
 
-export function step(c) {
+export function step(c, api) {
 	const { room, h, s } = c, now = room.time;
+	for (const q of [s.smithAnvil, ...(s.oldAnvils ?? [])]) if (q?.cast) {
+		api.fire(q.cast, q, 'anvil', q.cast.mul);
+		q.cast = null;
+	}
 	if (!s.smithWaves?.length) return;
 	for (const w of s.smithWaves) {
 		const far = w.r * Math.min(1, (now - w.at) / WAVE);
@@ -68,6 +89,9 @@ export function step(c) {
 }
 
 export function row(s) {
-	const q = s.smithAnvil;
+	return ironRow(s.smithAnvil);
+}
+
+export function ironRow(q) {
 	return q ? [round(q.born * 100), round(q.x), round(q.y), round(Math.max(0, q.rang) * 100), q.heat] : 0;
 }

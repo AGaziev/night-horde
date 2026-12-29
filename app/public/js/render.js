@@ -476,6 +476,7 @@ export class Renderer {
 			this.threads?.draw(ctx, this, game);
 			this.drawPoles(ctx, game, now); // #231 «Громовые вешки»: rods and arcs over the crowd
 			if (game.forgeLevels) drawWeapons(ctx, this, game, now, 'front');
+			if (game.zaps?.some(z => z.born !== undefined)) this.drawChainStorm(ctx, game);
 			if (view.b.flights?.length) this.drawEvolutionLights(ctx, game, now);
 			this.drawSigns(ctx, game); // #676: over the crowd, under every warning and enemy shot
 			if (game.ruleset === 'pve' && (view.b.route || view.a?.route || view.b.routeArt || view.b.sealLink || view.a?.sealLink || view.a?.routeArt?.won || view.b.huntGift || view.a?.huntGift)) {
@@ -1704,15 +1705,21 @@ export class Renderer {
 		// «Ночной ловчий»: the hook mark above the target, seen by everyone.
 		const hooked = st & ST.hooked && this.sprites.ready ? this.sprites.get('duo_hooked') : null;
 		if (hooked) blit(ctx, hooked, 0, x, y - r - 14, ART * 2, false);
-		if (st & ST.stun && !(st & ST.gold)) { // «Громовые вешки»: a stun crackle (UI layer)
-			ctx.strokeStyle = 'rgba(179,229,252,0.9)';
-			ctx.lineWidth = 1.5;
-			ctx.beginPath();
-			const a = now * 9 + x * 0.1;
-			ctx.moveTo(x + Math.cos(a) * r, y - r * 0.6);
-			ctx.lineTo(x, y - r * 0.9);
-			ctx.lineTo(x - Math.cos(a) * r, y - r * 0.5);
-			ctx.stroke();
+		if (st & ST.stun && !(st & ST.gold)) {
+			const spark = this.sprites.get('evo_stormcaller_spark');
+			if (spark) {
+				const phase = Math.floor(now * 9 + Math.abs(x)) % spark.frames;
+				ctx.drawImage(spark.img, phase * spark.cw, 0, spark.cw, spark.ch, x - r, y - r, 2 * r, 1.35 * r);
+			} else {
+				ctx.strokeStyle = 'rgba(179,229,252,0.9)';
+				ctx.lineWidth = 1.5;
+				ctx.beginPath();
+				const a = now * 9 + x * 0.1;
+				ctx.moveTo(x + Math.cos(a) * r, y - r * 0.6);
+				ctx.lineTo(x, y - r * 0.9);
+				ctx.lineTo(x - Math.cos(a) * r, y - r * 0.5);
+				ctx.stroke();
+			}
 		}
 		if (st & ST.frozen && !statue && !painted) {
 			ctx.fillStyle = 'rgba(200,235,255,0.32)';
@@ -5385,6 +5392,48 @@ export class Renderer {
 		ctx.globalAlpha = 1;
 	}
 
+	drawChainStorm(ctx, game) {
+		const sheet = this.sprites.get('chain_storm');
+		for (const z of game.zaps) {
+			if (z.born === undefined) continue;
+			const [x, y, tx, ty] = z.pts, length = Math.hypot(tx - x, ty - y);
+			const phase = Math.min(2, Math.floor(Math.max(0, z.t - .21) * 10));
+			if (z.thunder && z.t < .25) {
+				const burst = this.sprites.get('path_thunder') || this.sprites.get('evo_stormcaller_foot');
+				if (burst) {
+					const r = z.thunder;
+					ctx.save();
+					ctx.globalAlpha *= z.by === game.me ? 1 : .5;
+					ctx.drawImage(burst.img, Math.min(Math.floor(z.t * 12), burst.frames - 1) * burst.cw, 0, burst.cw, burst.ch,
+						tx - r, ty - r, 2 * r, 2 * r);
+					ctx.restore();
+				}
+			}
+			ctx.save();
+			ctx.globalAlpha = (z.by === game.me ? 1 : .5) * (z.repeat ? .7 : 1);
+			ctx.translate(x, y);
+			ctx.rotate(Math.atan2(ty - y, tx - x));
+			const height = z.branch ? 17 : 42;
+			if (sheet) {
+				ctx.imageSmoothingEnabled = false;
+				ctx.drawImage(sheet.img, (phase + (z.gold ? 3 : 0)) * sheet.cw, 0, sheet.cw, sheet.ch,
+					0, -height / 2, Math.max(3, length), height);
+				if (z.t < .2 && sheet.frames >= 8) {
+					// Контакт сохраняет круглый блик даже между соседними телами.
+					const size = 19 - 35 * z.t;
+					ctx.drawImage(sheet.img, (z.gold ? 7 : 6) * sheet.cw, 0, sheet.ch, sheet.ch,
+						length - size / 2, -size / 2, size, size);
+				}
+			} else {
+				ctx.strokeStyle = z.gold ? ['#fffbde', '#fff28e', '#ffcf59'][phase] : ['#e4fbff', '#9deaff', '#67bfff'][phase];
+				ctx.lineWidth = (z.branch ? 3 : 7) - phase * .7;
+				ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(length * .45, -height * .2);
+				ctx.lineTo(length * .55, height * .2); ctx.lineTo(Math.max(3, length), 0); ctx.stroke();
+			}
+			ctx.restore();
+		}
+	}
+
 	drawEffects(ctx, game) {
 		this.drawRings(ctx, game, game.rings);
 		this.drawArcs(ctx, game);
@@ -5406,6 +5455,7 @@ export class Renderer {
 		if (game.zaps.length) {
 			ctx.lineJoin = 'round';
 			for (const z of game.zaps) {
+				if (z.born !== undefined) continue;
 				const k = z.t / 0.25;
 				const pts = z.pts;
 				ctx.globalAlpha = (1 - k) * (this.squad?.loud(z.by) ?? 1);

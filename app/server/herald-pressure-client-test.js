@@ -16,7 +16,7 @@ function scene(lite = false) {
 	const calls = [], turns = [], stack = [];
 	const ctx = { globalAlpha: 1, save() { stack.push(this.globalAlpha); }, restore() { this.globalAlpha = stack.pop(); }, translate() {}, rotate(a) { turns.push(a); },
 		drawImage(img, ...args) { calls.push({ img, args, alpha: this.globalAlpha }); } };
-	const sprites = { get: img => ({ img, cw: sheets[img].cell[0], ch: sheets[img].cell[1] }) };
+	const sprites = { get: img => ({ img, cw: sheets[img].cell[0], ch: sheets[img].cell[1], frames: sheets[img].frames }) };
 	const e = Array.from({ length: 36 }, (_, i) => [i, ENEMY_TYPES.indexOf('ghoul'), 174, 0, 80, 0]).flat();
 	return { calls, turns, ctx, renderer: { sprites, lite }, tm: 1.25, now: 1.25, own: true,
 		x: 0, y: 0, events: [], layer: 'ground', row: [1], game: { snaps: [], view: { a: { eIdx: new Map() }, b: { e }, et: 1 } } };
@@ -248,4 +248,143 @@ test('Без PNG волны первый видимый гребень берё�
 	const crest = v.calls.find(c => c.img === 'evo_smith_ring');
 	assert.ok(crest);
 	assert.deepEqual(crest.args.slice(-4), [-160, -160, 320, 320]);
+});
+
+test('Большой звон и ответ Эха идут по земле от прежней точки даже после ухода героя', () => {
+	const v = scene(), origins = [];
+	v.ctx.translate = (x, y) => origins.push([x, y]);
+	v.x = 240;
+	v.tm = 1.5;
+	v.state = [null, [[-45, 28, 100, 620, 1, null, 2, 135]]];
+	draw(v);
+	assert.deepEqual(origins, [[-45, 28], [-45, 28]]);
+	assert.deepEqual(v.calls.map(c => c.img), ['path_peal', 'path_peal_large']);
+	assert.equal(v.calls[1].args.at(-1), 465);
+	const get = v.renderer.sprites.get;
+	v.renderer.sprites.get = id => id === 'path_peal_large' ? null : get(id);
+	v.calls.length = 0;
+	draw(v);
+	assert.deepEqual(v.calls.map(c => c.img), ['path_peal', 'path_peal']);
+	v.calls.length = 0;
+	v.layer = 'front';
+	draw(v);
+	assert.equal(v.calls.length, 0);
+});
+
+test('Первый активный кадр у колокола и у источника Эха показывает удар', () => {
+	for (const kind of [1, 4]) {
+		const v = scene();
+		v.state = [null, [[24, 32, 100, 180, kind]]];
+		v.tm = .999;
+		draw(v);
+		assert.equal(v.calls.length, 0);
+		v.tm = 1;
+		draw(v);
+		assert.deepEqual(v.calls.map(c => c.img), ['path_peal_strike']);
+		assert.equal(v.calls[0].args[0], kind === 4 ? 88 : 0);
+	}
+});
+
+test('Обычный звон и дальний удар берут близкий размер, включая увеличенную область и камеру ПК', () => {
+	for (const zoom of [1, 1.1]) {
+		const v = scene();
+		v.ctx.scale = () => {};
+		v.renderer.zoom = zoom;
+		// Путь необязателен. Такая же строка приходит от прежнего сервера.
+		v.state = [null, [[0, 0, 100, 1700, 1]]];
+		for (let r = 15; r <= 1700; r++) {
+			v.calls.length = 0;
+			v.tm = 1 + r / 465;
+			draw(v);
+			const layers = v.calls.filter(c => c.img !== 'path_peal_strike');
+			assert.ok(layers.length === 1 || layers.length === 4);
+			for (const c of layers) {
+				assert.ok(c.img.startsWith('path_peal'));
+				const [sx,sy,sw,sh,,,w,h] = c.args;
+				const {cell, frames} = sheets[c.img];
+				assert.ok(sx + sw <= cell[0] * frames && sy + sh <= cell[1]);
+				assert.ok(w * zoom <= sw * 1.25 && h * zoom <= sh * 1.25);
+				assert.ok(Math.abs(w - (layers.length === 4 ? r : 2*r)) < 1e-8);
+			}
+		}
+	}
+});
+
+test('Серпы поворачиваются, затем остаются огоньки на том же фронте для обеих камер', () => {
+	for (const own of [true, false]) {
+		const v = scene(), radius = 300;
+		v.own = own;
+		v.state = [null, [[10, 20, 100, radius, 1]]];
+		let previousTurn;
+		for (const [part, phase] of [[.72, 0], [.8, 0], [.9, 1], [.98, 2]]) {
+			v.calls.length = v.turns.length = 0;
+			v.tm = 1 + part * radius / 465;
+			draw(v);
+			assert.equal(v.calls.length, 1);
+			const [{ img, args, alpha }] = v.calls;
+			assert.equal(args[1], phase * sheets[img].cell[0]);
+			assert.ok(Math.abs(args.at(-1) - 2 * radius * part) < 1e-8);
+			assert.ok(alpha > 0 && alpha <= (own ? 1 : .52));
+			assert.notEqual(v.turns[0], previousTurn);
+			previousTurn = v.turns[0];
+		}
+	}
+});
+
+test('При отказе всех PNG звона удар и движущийся гребень сохраняются', () => {
+	const v = scene(), get = v.renderer.sprites.get;
+	v.renderer.sprites.get = id => id.startsWith('path_peal') ? null : get(id);
+	v.state = [null, [[0, 0, 100, 620, 1]]];
+	v.tm = 1;
+	draw(v);
+	assert.deepEqual(v.calls.map(c => c.img), ['evo_alchemist_strike']);
+	v.calls.length = 0;
+	v.tm = 1.9;
+	draw(v);
+	assert.ok(v.calls.some(c => c.img === 'evo_herald_crest' && c.alpha > 0));
+});
+
+test('Блики Звонницы лежат на обоих гребнях, в том числе после задержки второго колокола', () => {
+	for (const delay of [0, 18]) {
+		const v = scene(), positions = [];
+		let origin;
+		v.ctx.translate = (x, y) => { origin = [x, y]; };
+		const drawImage = v.ctx.drawImage;
+		v.ctx.drawImage = function(img, ...args) {
+			if (img === 'evo_herald_spark') positions.push(origin);
+			drawImage.call(this, img, ...args);
+		};
+		v.state = [null, [[0,0,100,220,1,null,1],[110,0,100+delay,220,1,null,1]], [[110,0,100,1,100,0,1]]];
+		v.tm = 1.02;
+		draw(v);
+		assert.equal(positions.length, 0);
+		v.tm = 1.34;
+		draw(v);
+		assert.equal(positions.length, 2);
+		for (const [x,y] of positions) for (const q of v.state[1]) {
+			const radius = (v.tm - q[2]/100) * 465;
+			assert.ok(Math.abs(Math.hypot(x-q[0],y) - (radius - 1 - .36 * Math.min(.46 * radius, 14 + .038 * radius, 44))) < 1e-8);
+		}
+	}
+});
+
+test('Трава приподнимается у движущейся кромки обычного звона и Эха и восстанавливается позади', () => {
+	const v = scene(), grass = {}, row = [], edges = [], scales = [];
+	const ctx = { ...v.ctx, beginPath() {}, arc(x, y, r) { edges.push(r); }, moveTo() {},
+		scale(x) { scales.push(x); }, fill() {}, createPattern: () => grass };
+	v.game.meta = () => ({ hero: 'herald' });
+	v.game.view.b.p = [row];
+	row[16] = [];
+	for (const [kind, speed] of [[1, 465], [4, 370]]) {
+		row[16][8] = [null, [[10, 20, 100, 100, kind]]];
+		v.game.view.tm = 1.125;
+		bendBellGrass(ctx, v.game, grass, .5);
+		assert.equal(edges[0], speed / 8);
+		assert.ok(edges[1] > 0 && edges[1] < edges[0]);
+		assert.ok(scales[0] > .5);
+		edges.length = scales.length = 0;
+		v.game.view.tm = 1.4;
+		bendBellGrass(ctx, v.game, grass, .5);
+		assert.equal(edges.length, 0);
+	}
 });

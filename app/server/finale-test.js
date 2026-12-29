@@ -80,7 +80,7 @@ function force(r, lord, beats) {
 }
 
 assert.equal(GAME_VERSION, 'v111');
-assert.equal(PROTO, 72); // Выбор предмета за босса.
+assert.equal(PROTO, 73); // Пути оружия в пробной комнате.
 
 // --- 1. schedule ---
 {

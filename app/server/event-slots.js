@@ -28,7 +28,7 @@ function place(heroes, shape, min, origin, follow = false, previous = []) {
 }
 
 function ownCard(room, h) {
-	// До #867 вместо карты своего оружия выдаём долю действующего уровня.
+	if (h.pathDraft) return room.grantOwnCard(h);
 	room.addXp(h, .4 * room.xpNeed(h));
 }
 
@@ -230,7 +230,7 @@ export class EventSlots {
 		if (!won) return;
 		for (const h of room.heroes.values()) {
 			if (r.id === 'seals') {
-				h.rerolls++;
+				if (!h.pathDraft) h.rerolls++;
 				room.addXp(h, .4 * room.xpNeed(h));
 				if (h.offer) room.sendOffer(h);
 				if (h.smithy) sendSmithy(room, h);

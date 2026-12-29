@@ -23,7 +23,10 @@ export function inheritOrigin(source, parent) {
 }
 
 export function effectSource(src, from) {
-	return inheritOrigin({ emberPower: src.emberPower, emberArea: src.emberArea, weapon: src.weapon, echo: src.echo, perk: true, smithy: src.smithy, tags: [], arsenalEffect: from }, src);
+	return inheritOrigin({
+		weapon: src.weapon, echo: src.echo, perk: true, smithy: src.smithy, tags: [], arsenalEffect: from,
+		emberPower: src.emberPower, emberArea: src.emberArea, ...(src.raw && { raw: true }),
+	}, src);
 }
 
 // У некоторых приёмов остальные ранги пересчитываются при каждом контакте.

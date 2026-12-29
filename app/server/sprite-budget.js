@@ -30,7 +30,8 @@ export function spriteBudget(root = defaultRoot, manifest = JSON.parse(readFileS
 		else for (const group of groups) costs[group] = (costs[group] ?? 0) + bytes;
 	}
 	const initial = Object.entries(HEROES).map(([hero, { weapon }]) => ({
-		hero, bytes: base + (costs['hero:' + hero] ?? 0) + (costs['move:' + weapon] ?? 0),
+		// Наибольший вход для героя включает его карты, если включены пути оружия.
+		hero, bytes: base + (costs['hero:' + hero] ?? 0) + (costs['move:' + weapon] ?? 0) + (costs['cards:' + hero] ?? 0),
 	})).sort((a, b) => b.bytes - a.bytes);
 	return { total, initial, files, preload: { remaining: ENTRY_LIMIT - base, costs } };
 }

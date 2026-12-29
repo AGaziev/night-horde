@@ -34,8 +34,9 @@ export function createSmithy() {
 export const MOVES = 2;
 
 // #693. `picks` are the taken cards, `items` the ranks they gave. A run without `picks` had one rank per card.
-export function smithyBuild({ stage, pair, technique, temper, mastery, gear, items, levels, picks }) {
+export function smithyBuild({ stage, pair, technique, temper, mastery, gear, items, levels, picks, paths }) {
 	return {
+		...(paths ? { paths: { ...paths } } : {}),
 		stage, pair: [...pair], technique, temper, mastery, gear: [...gear],
 		...(items ? { items: [...items] } : {}), ...(levels ? { levels: true, moves: MOVES } : {}), ...(picks ? { picks: [...picks] } : {}),
 	};

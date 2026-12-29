@@ -2258,6 +2258,82 @@ body:has(#levelup:not([hidden]):not(.defer)) .snd { z-index: 7; }
 .lord-entrance .toast:nth-child(odd) { grid-row: 1; }
 .lord-entrance .toast:nth-child(even) { grid-row: 2; }
 
+#smithy-choices[data-stage="paths"] {
+	gap: 5px;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+}
+#smithy-choices[data-stage="paths"] .smithy-time { display: none; }
+#smithy-choices[data-stage="paths"] #smithy-phase {
+	color: #deeee0;
+	text-shadow: 0 1px 3px #111b17, 0 0 8px #111b17;
+}
+#smithy-choices[data-stage="paths"] #smithy-options { justify-content: center; gap: 8px; }
+#smithy-choices[data-stage="paths"] .smithy-option {
+	max-width: calc((100% - 16px) / 3);
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto auto auto 1fr;
+	justify-items: center;
+	gap: 6px;
+	overflow: hidden;
+	padding: 0 0 13px;
+	text-align: center;
+	color: #fff5e5;
+	background: linear-gradient(145deg, #293a31, #15251e 75%);
+	border: 1px solid #738c76;
+	border-radius: 7px;
+	box-shadow: 0 3px 10px #111915bb;
+}
+#smithy-choices[data-stage="paths"] .smithy-option:is(:hover,:focus-visible) {
+	border-color: #d8cc92;
+	outline: 2px solid #d8cc92;
+	outline-offset: -2px;
+}
+#smithy-choices[data-stage="paths"] .smithy-option[data-chosen] {
+	background: #685631;
+	border-color: #ffe9a4;
+	box-shadow: 0 0 12px #ffd476ad;
+}
+.smithy-option[data-chosen] .path-card-art { filter: brightness(1.32); }
+#smithy-choices[data-stage="paths"] .smithy-option kbd {
+	position: absolute;
+	top: 7px;
+	left: 7px;
+	z-index: 1;
+	color: #f6f3e7;
+	background: #19261eee;
+	border: 1px solid #8fa18b;
+	border-radius: 4px;
+	box-shadow: none;
+}
+.path-card-art {
+	display: grid;
+	place-items: center;
+	width: 100%;
+	aspect-ratio: 3 / 2;
+	background-size: 300% 600%;
+	background-repeat: no-repeat;
+	image-rendering: pixelated;
+}
+#smithy-choices[data-stage="paths"] .smithy-option b {
+	max-width: 100%;
+	font-size: 20px;
+}
+.path-rank { display: flex; gap: 6px; align-items: center; height: 10px; }
+.path-rank i {
+	width: 8px;
+	height: 8px;
+	box-sizing: border-box;
+	border: 1px solid #96ab9a;
+	border-radius: 50%;
+}
+.path-rank .owned { background: #e5ece1; border-color: #e5ece1; }
+.path-rank .next { background: #ffd477; border-color: #ffe1a1; }
+#smithy-choices[data-stage="paths"] .card-brief { display: block; font-size: 14px; white-space: nowrap; }
 #boss-picker {
 	position: absolute; bottom: 16px; left: 144px; right: 300px;
 	max-width: 1008px; margin-inline: auto; pointer-events: auto; z-index: 20;

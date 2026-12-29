@@ -5,9 +5,11 @@ import { Room } from './game.js';
 import { sendSmithy } from './smithy.js';
 import { EventSlots } from './event-slots.js';
 import { nextMoment, stepMoment } from './evolution-moment.js';
+import { sprites } from '../public/js/sprites.js';
 import { Input } from '../public/js/input.js';
 import { HEROES } from '../public/shared/content.js';
 import { EVOLUTION, evolutionCards } from '../public/shared/evolutions.js';
+import { weaponPaths } from '../public/shared/weapon-paths.js';
 import { evolutionBriefs } from '../public/shared/card-brief.js';
 import { GUARD, gearOf, getName, specs, cardInfo } from '../public/shared/arsenal.js';
 
@@ -526,6 +528,75 @@ test('#692: an evolution shows its movement and one line, after the pick the lin
 	assert.ok(hud.learn.textContent.includes(evolutionBriefs.ranks[1]));
 	hud.receive({ ...taken, tm: 26, reward: null });
 	assert.equal(hud.learn.hidden, true);
+});
+
+test('Пути оружия: настоящая тройка комнаты, повтор клавиши, старый ответ и история', t => {
+	const { hud, game, get, sent, key, clock } = scene(t, { ...start, weaponPaths: true, players:[{pid:1,hero:'stormcaller'}] });
+	const room = new Room('GRZA', (pid,m) => {
+		if (pid === 1 && m.t === 'smithy') hud.receive(structuredClone(m));
+	}, {smithy:true,forgeItems:true,forgeLevels:true});
+	room.addPlayer(1, 'Гроза', 'stormcaller');
+	room.handle(1,{t:'weapon-paths',enabled:true});
+	assert(room.start());
+	const h = room.heroes.get(1);
+	room.addXp(h,room.xpNeed(h));
+	const old = structuredClone(game.smithy), options = get('smithy-options');
+	assert.equal(options.children.length, 3);
+	assert.equal(options.children[0].children[2].textContent, 'Цепная гроза');
+	assert.match(options.children[0]['aria-label'], /Цепная гроза I/);
+	assert.match(options.children[1]['aria-label'], /Раскат I/);
+	assert(get('smithy-skip').hidden);
+	game.bossHand = { id: 'boss' };
+	hud.sync();
+	assert(hud.panel.hidden);
+	options.children[0].click();
+	assert.equal(sent.length, 0);
+	game.bossHand = null;
+	hud.sync();
+	assert.equal(hud.panel.hidden, false);
+	key('Digit1',{repeat:true}); key('KeyT'); assert.equal(sent.length,0);
+	key('Numpad1'); assert.equal(sent.length,1);
+	h.hp = 5;
+	room.handle(1,sent[0]);
+	assert.equal(options.children[0].dataset.chosen, 'true');
+	assert.equal(hud.panel.hidden, false);
+	clock.tick(180);
+	assert(hud.panel.hidden);
+	assert.match(get('smithy-gain').textContent,/Цепная гроза I.*ОЗ/);
+	hud.receive(old); assert(hud.panel.hidden);
+	room.time += 2;
+	while (h.level < 4) room.addXp(h,room.xpNeed(h));
+	const next = h.smithyChoice;
+	assert.notEqual(next.id, old.choice.id);
+	options.children[2].click();
+	key('Digit3');
+	assert.equal(sent.length, 2);
+	assert.deepEqual(sent[1], { t: 'smithy', id: next.id, i: 2 });
+	room.handle(1, sent[1]);
+	assert.equal(h.smithy.picks.at(-1), next.options[2]);
+	clock.tick(180);
+	assert(hud.panel.hidden);
+	room.finish(false);
+	assert.match(resultsText(room.overMsg.card),/Цепная гроза I/);
+});
+
+for (const hero of ['stormcaller','smith','herald']) test('Восемнадцать рисунков и подписей следующей ступени у ' + hero, t => {
+	const warm = t.mock.method(sprites, 'warm');
+	const { hud } = scene(t, { ...start, weaponPaths: true, players: [{pid:1,hero}] });
+	assert.ok(warm.mock.calls.some(call => call.arguments[0] === 'cards:' + hero));
+	const frames = new Set();
+	for (const path of weaponPaths[hero]) for (const [i, [line]] of path.steps.entries()) {
+		const option = hud.option({choice:{id:'card'}}, path.id + ':' + (i+1), 0);
+		const art = option.children.find(n => n.className === 'path-card-art');
+		assert.equal(art.style.backgroundImage, 'var(--path_cards_' + hero + ', none)');
+		assert.equal(art.children[0].style.visibility, 'var(--path_cards_' + hero + '-icon, visible)');
+		frames.add(art.style.backgroundPosition);
+		assert.equal(option.title,line);
+		const dots = option.children.find(n => n.className === 'path-rank');
+		assert.deepEqual(dots.children.map(n => n.className), [0,1,2].map(n => n < i ? 'owned' : n === i ? 'next' : ''));
+		assert([...line].length <= 40);
+	}
+	assert.equal(frames.size,18);
 });
 
 // Сообщения идут от настоящей комнаты к настоящей панели и обратно.

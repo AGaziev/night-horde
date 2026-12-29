@@ -25,9 +25,10 @@ function art(view, name, frame, x, y, k = 1, o = {}) {
 }
 
 export function draw(view) {
-	const { extra, prevExtra, t, layer } = view, [cloud, , arrows] = extra || [];
+	const { extra, prevExtra, t, layer } = view, [cloud] = extra || [];
 	// До границы снимка на экране ещё действует прежняя цепь.
-	const hold = (t < 1 ? prevExtra : extra)?.[1];
+	const [, hold, arrows, paths] = (t < 1 ? prevExtra : extra) || [];
+	view.stormPaths = paths;
 	if (arrows) stones(view, arrows);
 	view.cloud = cloud && moving(cloud, prevExtra?.[0], t);
 	if (cloud) weather(view, cloud, view.cloud);
@@ -36,7 +37,7 @@ export function draw(view) {
 	// В кадре остаётся только последний обрыв этой героини.
 	const snap = view.events.findLast(fx => fx.data[0] === 74 && (fx.start ?? view.tm) <= view.tm);
 	for (const fx of view.events) {
-		if (fx.data[0] !== 74 || fx === snap) flash(view, fx.data, fx.age, layer);
+		if (fx.data[0] !== 74 || fx === snap) flash(view, fx.data, fx.age, layer, fx.fixed);
 	}
 }
 
@@ -122,7 +123,7 @@ function bolts(view, x, top, n, feet, age) {
 
 // ---- the lightning that burns on
 
-const MAX_HELD = 8, CHARGE_HEIGHT = [0, 54, 92, 138, 138];
+const MAX_HELD = 12, CHARGE_HEIGHT = [0, 54, 92, 138, 138];
 const secondsHeld = (tm, since) => since ? Math.max(0, Math.min(3, tm - since / 100)) : 0;
 
 // Короткий толчок на том же плече, через которое сейчас проходит свет.
@@ -161,6 +162,10 @@ function burning(view, hold) {
 	let x = hand, y = top, visible = false;
 	const pos = {};
 	for (let i = 0; i < count; i++) {
+		const branches = Math.min(count, [1, 2, 2, 3][view.stormPaths?.[0] ?? 0]);
+		if ((branches >= 2 && i === Math.floor(count / branches)) || (branches === 3 && i === Math.floor(2 * count / 3))) {
+			x = hand; y = top;
+		}
 		const id = hold[i + 1];
 		let e = game.enemyPos(id, pos);
 		// Следующий снимок уже без цели, но до его показа действует прежнее удержание.
@@ -226,9 +231,12 @@ function stones(view, q) {
 	for (let i = 0; i < q.length; i += 6) {
 		const [x, y, born, until, lit, step] = q.slice(i, i + 6), age = tm - born / 100, left = until / 100 - tm, k = .82 + .16 * step;
 		if (lit) {
-			const u = clamp(1 - (lit / 100 - tm) / FUSE), r = THUNDER[step - 1];
+			const u = clamp(1 - (lit / 100 - tm) / FUSE), r = THUNDER[step - 1] * (view.stormPaths?.[1] ? 1.4 : 1);
 			// The place of the blow draws together round the stone.
-			if (layer === 'ground') for (let j = 0; j < 14; j++) {
+			if (layer === 'ground' && view.stormPaths?.[1] && view.renderer.sprites.get('path_thunder')) {
+				const sheet = view.renderer.sprites.get('path_thunder');
+				view.ctx.drawImage(sheet.img, 2 * sheet.cw, 0, sheet.cw, sheet.ch, x - r, y - r, 2 * r, 2 * r);
+			} else if (layer === 'ground') for (let j = 0; j < 14; j++) {
 				const a = j / 14 * Math.PI * 2 + tm * .8, d = r * (1.25 - .25 * u);
 				art(view, 'wire', 1 + (j + Math.floor(tm * 14)) % 2, x + Math.cos(a) * d, y + Math.sin(a) * d * .8, .55, { mid: true, rot: Math.atan2(Math.cos(a) * .8, -Math.sin(a)), alpha: .3 + .5 * u });
 			} else {
@@ -247,7 +255,7 @@ function stones(view, q) {
 
 // ---- short contacts
 
-function flash(view, d, age, layer) {
+function flash(view, d, age, layer, fixed) {
 	const [kind, x, y, a, b] = d;
 	const star = (px, py, k, life) => age < life && art(view, 'star', 0, px, py, k * (.7 + age / life * .6), { mid: true, alpha: clamp((life - age) * 7), rot: px + age * 3 });
 	const strikeStar = (px, py, k, life) => {
@@ -264,7 +272,7 @@ function flash(view, d, age, layer) {
 	}
 	if (kind === 26) return legs(view, d, age);
 	// It flies on while it strikes, the bolts stay with it.
-	if (kind === 71) return age < .3 && bolts(view, view.cloud?.x ?? x, (view.cloud?.y ?? y) - 100, a >= FAT ? 3 : a >= PLUMP ? 2 : 1, d.slice(4), age);
+	if (kind === 71) return age < .3 && bolts(view, fixed ? x : view.cloud?.x ?? x, (fixed ? y : view.cloud?.y ?? y) - 100, a >= FAT ? 3 : a >= PLUMP ? 2 : 1, d.slice(4), age);
 	if (kind === 70) star(x, y - 62, 1.5, .28);
 	else if (kind === 72) {
 		strikeStar(x, y - 96, 1.9, .26);
@@ -285,7 +293,10 @@ function flash(view, d, age, layer) {
 			streak(view, x - 14, y - 220, x, y + 4, 3, { cool, wide });
 			strikeStar(x, y - 8, 1.6 + .4 * b, .3);
 		}
-		ring(view, x, y, a, age);
+		const sheet = fixed && view.renderer.sprites.get('path_thunder');
+		if (sheet && age < .35) {
+			view.ctx.drawImage(sheet.img, Math.min(2, Math.floor(age * 9)) * sheet.cw, 0, sheet.cw, sheet.ch, x - a, y - a, 2 * a, 2 * a);
+		} else if (!sheet) ring(view, x, y, a, age);
 	}
 }
 
