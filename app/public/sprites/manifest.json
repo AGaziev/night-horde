@@ -1646,6 +1646,20 @@
       45
     ]
   },
+  "ground_call": {
+    "file": "ground_call.png",
+    "cell": [48, 48],
+    "frames": 1,
+    "fps": 0,
+    "anchor": [24, 44]
+  },
+  "gem_step": {
+    "file": "gem_step.png",
+    "cell": [56, 52],
+    "frames": 6,
+    "fps": 0,
+    "anchor": [28, 26]
+  },
   "gem_spark": {
     "file": "gem_spark.png",
     "cell": [

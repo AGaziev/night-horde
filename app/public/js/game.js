@@ -99,6 +99,7 @@ const MAX_HORDE_FX = 80;
 const FALL_LIMIT = { full: 24, lite: 8 };
 const GEM_REVEAL_DELAY = .150;
 export const GEM_EMERGE_TIME = .10;
+export const GEM_FLASH_TIME = .22;
 // Enemies are flat records of E_STRIDE: [id, type, x, y, hpPct, stateBits].
 export const E_STRIDE = 6;
 const LORD_TYPE = ENEMY_TYPES.indexOf('boss');
@@ -208,6 +209,47 @@ function trackHuntChest(snap, previous) {
 	} else {
 		if (chest && !snap.fin) snap.huntChest = chest;
 		if (previous?.huntGift && snap.tm < previous.huntGift.at+1.2) snap.huntGift = previous.huntGift;
+	}
+}
+
+const MAGNET_ITEM = ITEM_TYPES.indexOf('magnet');
+
+export function groundCallAt({ a, b, tm }) {
+	if (tm >= b.tm || !a) return b.groundCall;
+	if (tm >= b.callTakenAt) return null;
+	return a.groundCall;
+}
+
+function prepareGroundPicks(snap, last) {
+	for (let i = 0; i < snap.it.length; i += 4) {
+		if (snap.it[i + 1] !== MAGNET_ITEM) continue;
+		snap.groundCall = { id: snap.it[i], x: snap.it[i + 2], y: snap.it[i + 3] };
+		break;
+	}
+	for (const ev of snap.fx) {
+		if (ev?.[0] !== 'footgem') continue;
+		const [, pid, x, y, ms, tier, cool, ids, kind] = ev;
+		const start = ms / 1000;
+		const call = kind === 2;
+		if (call) snap.callTakenAt = start;
+		const points = [];
+		let best = { x, y, tier };
+		for (const id of ids) {
+			const j = last?.gIdx.get(id);
+			if (j === undefined || snap.gIdx.has(id)) continue;
+			const reveal = last.gemReveal?.get(id);
+			if (reveal >= start) continue;
+			(snap.gemTaken ??= new Map()).set(id, start);
+			if (reveal !== undefined) (snap.gemReveal ??= new Map()).set(id, reveal);
+			const row = last.g.slice(j, j + 4);
+			(snap.groundBeforePickup ??= snap.g.slice()).push(...row);
+			snap.beforeBreakGems?.push(...row);
+			const point = { x: row[1], y: row[2], tier: row[3] & 3 };
+			if (call) points.push(point);
+			if (point.tier > best.tier) best = point;
+		}
+		if (!call || !points.some(p => p.x === best.x && p.y === best.y)) points.push(best);
+		(snap.gemPicks ??= []).push({ pid, start, call, points, count: ids.length, tier, cool });
 	}
 }
 
@@ -369,6 +411,7 @@ export class Game {
 		this.coals = []; // «Уголёк» heat jumping to a neighbour (Issue #150)
 		this.arcs = []; // blade arcs (#149) {pid, a, half, range, x, y, kind, t}
 		this.rings = [];
+		this.gemFlashes = [];
 		this.itemFx = []; // #181: stationary smoke and horn strips, timed like snapshot warnings
 		// #151 wave 2: salt rings and campfires {x, y, r, end} (server time), lights pid -> {end, beacon}, awakened pid -> id.
 		this.salts = [];
@@ -471,6 +514,7 @@ export class Game {
 		this.lights.clear();
 		this.awakened.clear();
 		if (!sameRun) {
+			this.lastGroundCallId = null;
 			this.spearRamEpochs.clear();
 			this.relicReady = {};
 			this.pendingReadyRelic = null;
@@ -503,6 +547,7 @@ export class Game {
 		this.hurtFlash = 0;
 		this.dawn = null;
 		this.dawnSeen = false;
+		this.hasGroundPicks = false;
 		this.coolSeen = false; // #156: the first cooled gem of the run gets a hint
 		this.absorb = null;
 		this.lordDie = null;
@@ -1188,6 +1233,14 @@ export class Game {
 			}
 		}
 		if (this.forgeLevels && prevTm !== null) prepareStormBreak(last, snap, msg.stormDrops, this.players);
+		if (this.forgeLevels) {
+			prepareGroundPicks(snap, prevTm === null ? null : last);
+			if (snap.gemPicks) {
+				this.hasGroundPicks = true;
+				snap.fx = snap.fx.filter(ev => ev?.[0] !== 'footgem');
+			}
+		}
+
 		if (prevTm === null && snap.fin) this.resumeLordPose(snap);
 		if (this.ruleset === 'pve') {
 			const previous = prevTm === null ? null : last;
@@ -2065,6 +2118,7 @@ export class Game {
 
 	applyEffects() {
 		const rt = this.view.tm;
+		compact(this.gemFlashes, flash => rt - flash.start < GEM_FLASH_TIME);
 		const n = this.snaps.length;
 		if (this.findField) {
 			this.findEffects = this.findEffects.filter(ev => findEffectLive(ev,rt));
@@ -2079,6 +2133,18 @@ export class Game {
 		}
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
+			if (s.gemPicks?.length) compact(s.gemPicks, pick => {
+				const { start, pid, call } = pick;
+				if (rt < start) return true;
+				if (rt - start < GEM_FLASH_TIME) {
+					for (const point of pick.points) {
+						if (!call && this.gemFlashes.some(f => f.pid === pid && start - f.start < .1)) break;
+						this.gemFlashes.push({ ...point, pid, start, call });
+					}
+					if (pid === this.me && this.sound?.ready()) this.sound.gem(pick.count, pick.tier === 3, !!pick.cool);
+				}
+				return false;
+			});
 			if (s.bossHits?.length) compact(s.bossHits, ev => {
 				if (rt < ev[6]) return true;
 				this.effect(ev, s);
@@ -2115,6 +2181,10 @@ export class Game {
 			}
 			if (wait) continue;
 			s.applied = true;
+			if (s.groundCall && s.groundCall.id !== this.lastGroundCallId) {
+				this.lastGroundCallId = s.groundCall.id;
+				if (rt - s.tm < .3) this.onEvent('groundcall');
+			}
 			this.fxTm = s.tm;
 			for (const ev of s.fx) if (Array.isArray(ev)) {
 				if (rescueEvent(ev)) this.rescueEffect(ev, s);
@@ -2387,6 +2457,7 @@ export class Game {
 		this.lordRecovery = null;
 		this.lordTele = null;
 		this.guard = null;
+		this.gemFlashes.length = 0;
 		this.itemFx.length = 0;
 		this.warns.length = 0;
 		this.blines.length = 0;
@@ -2782,7 +2853,7 @@ export class Game {
 				break;
 			case 'item': {
 				const type = ITEM_TYPES[ev[2] | 0];
-				this.burst(+ev[3], +ev[4], type === 'rage' ? '#ff7043' : type === 'dew' ? '#80deea' : '#fff59d', 14, 6);
+				if (!(this.hasGroundPicks && type === 'magnet')) this.burst(+ev[3], +ev[4], type === 'rage' ? '#ff7043' : type === 'dew' ? '#80deea' : '#fff59d', 14, 6);
 				this.onEvent('item', ev[1], type);
 				break;
 			}

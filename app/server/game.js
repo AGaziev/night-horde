@@ -19,7 +19,7 @@ import {
 	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, BLADE_MEND, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, reviveSpeedMul, PLAYER_IFRAMES, MAX_LEVEL,
 	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, forgeXpForNext, PLAYER_COLORS, HEROES, START_HEROES, HERO_VERBS, WEAPONS, PASSIVES,
-	BASE_MAGNET, GEM_PULL_SPEED, GEM_COOL, ENEMIES, PURSUIT_SPEED, PVE_SHIELD_CHARGE, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
+	BASE_MAGNET, GROUND_CALL_EVERY, GEM_PULL_SPEED, GEM_COOL, ENEMIES, PURSUIT_SPEED, PVE_SHIELD_CHARGE, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
 	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, NO_TRAIT, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
 	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
@@ -67,7 +67,7 @@ import { smithyClock, initSmithy, sendSmithy, grantOwnCard, smithyAction, smithy
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
-import { SnapshotEncoder, PROTO, EVENT_RESUME_PROTO, BOSS_ITEM_PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
+import { SnapshotEncoder, packGroundSteps, PROTO, EVENT_RESUME_PROTO, GROUND_XP_PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
@@ -194,6 +194,15 @@ const BLINK_EVERY = 3;
 const BLINK_DIST = 120;
 const VOLATILE_R = 90;
 const ITEM_PICK_R = PLAYER_RADIUS + 16;
+function groundCallReachable(fin, x, y) {
+	// В прологе путь должен остаться доступным после открытия кольца, в бою действует текущая стена.
+	const radius = fin.lord ? fin.r : fin.r1;
+	return dist2(x, y, fin.cx, fin.cy) < (radius - PLAYER_RADIUS + ITEM_PICK_R) ** 2;
+}
+function groundCallInWarning(x, y, [kind, ax, ay, a, b, width]) {
+	if (kind === 'warn') return dist2(x, y, ax, ay) <= (a + PLAYER_RADIUS) ** 2;
+	return movingCircleImpact(ax, ay, a, b, x, y, x, y, width / 2 + PLAYER_RADIUS) !== null;
+}
 const MAX_ITEMS = 80;
 const ELITE_PICK_DIST2 = 800 * 800;
 const ELITE_AFFIX_INDEX = Object.fromEntries(ELITE_AFFIXES.map((a, i) => [a.id, i]));
@@ -1334,6 +1343,8 @@ export class Room {
 		this.peakWarned = 0;
 		this.peak = null;
 		this.nextGemSweep = GEM_SWEEP_EVERY;
+		this.nextGroundCall = GROUND_CALL_EVERY;
+		this.groundCallWarnings = [];
 		this.nextMagnetT = MAGNET_ITEM_EVERY;
 		this.critFx = 0;
 		this.orbs = [];
@@ -3065,7 +3076,7 @@ export class Room {
 	canResumeEvents(pid, version) {
 		return version >= EVENT_RESUME_PROTO && version < PROTO && clientProto.get(pid) === version
 			&& !this.smithyClock?.weaponPaths
-			&& !(version < BOSS_ITEM_PROTO && this.smithyClock?.forgeLevels)
+			&& !(version < GROUND_XP_PROTO && this.smithyClock?.forgeLevels)
 			&& this.ruleset === 'pve' && !this.daily && this.state === 'play' && this.heroes.has(pid);
 	}
 
@@ -3321,6 +3332,13 @@ export class Room {
 			if (this.eventSlots) this.eventSlots.tick(alive, dt);
 			else this.events.tick(alive);
 			if (this.routes) tickRoute(this,alive);
+			if (this.fin?.groundCallPending) {
+				if (this.fin.lord || round3(this.time) >= this.finPlan.lord) this.fin.groundCallPending = false;
+				else if (alive.some(h => !h.offline) && !this.groundCallBlocked()) {
+					this.fin.groundCallPending = false;
+					this.placeGroundCall(alive);
+				}
+			}
 			if (anchors.length) this.spawn(dt, anchors, alive);
 		}
 		this.mapFinds?.tick(this, dt);
@@ -3369,7 +3387,12 @@ export class Room {
 				this.nextInvasionT = this.time + INVASION.every / this.tscale;
 				if (!this.nearPeak()) this.invasion(alive);
 			}
-			if (this.time >= this.nextGemSweep) {
+			if (this.forgeLevels) {
+				if (!this.fin && this.time >= this.nextGroundCall && !this.groundCallBlocked()) {
+					this.nextGroundCall = this.time + GROUND_CALL_EVERY;
+					this.placeGroundCall(alive);
+				}
+			} else if (this.time >= this.nextGemSweep) {
 				this.nextGemSweep = this.time + GEM_SWEEP_EVERY;
 				this.sweepFarGems(alive);
 			}
@@ -3809,6 +3832,7 @@ export class Room {
 		const far = Math.max(0, ...all.map((h) => Math.hypot(h.x - c.x, h.y - c.y)));
 		this.fin = { rescueUsed: false, hold: null, heart: null, cx: Math.round(c.x), cy: Math.round(c.y), r: Math.max(r1, far) + FINALE.ring.pad, r1, lord: null, fightAt: 0, phase: 1, shown: 0, phaseAt: [], rage: false, rageT: 0, ray: false, last: false, revived: 0, killed: null,
 			hits: [], pools: [], tele: [], combos: 0, midnight: 0, lastWaltz: 0, floorTold: false };
+		if (this.forgeLevels) this.fin.groundCallPending = true;
 		this.fx.push(['fin', 1]);
 		this.runLog?.finStart(this);
 	}
@@ -5984,13 +6008,13 @@ export class Room {
 		const inFog = this.events.inFog(e);
 		if (inFog) xp *= FOG_DEF.xpMul;
 		this.dropGem(e.x, e.y, gold ? xp * GOLD_GEM_MUL : xp, gold, e.id);
+		if (h && src.weapon === 'fireworks') this.gems[this.gems.length - 1].pull = h;
 		if (inFog) this.runLog?.fog(this, gold ? xp * GOLD_GEM_MUL : xp);
 		this.events.onKill(e, h);
 		if (e.slotHunt) this.eventSlots.huntKilled(e);
 		if (e.def.special && e.ai !== 'flee') this.runLog?.special(this, e, 'killed');
 		if (!src.bossItem && e.burnT > this.time && e.burnOwner?.weapons.has('firepath')) this.spreadFire(e);
 		if (!src.bossItem && e.markT > this.time && e.lightBy) this.lightDeath(e);
-		if (h && src.weapon === 'fireworks') this.gems[this.gems.length - 1].pull = h;
 		const blastSource = src.bossItem || src.lampBoost ? SRC_ITEM_BLAST : SRC_BLAST;
 		if (e.ai === 'exploder' && !e.exploded) {
 			e.exploded = true;
@@ -6007,7 +6031,7 @@ export class Room {
 			else this.dropGem(e.x + 12, e.y, e.xp * GOLD_GEM_MUL, true, e.id);
 		}
 		if (h && h.st === 0 && !e.boss && Math.random() < DEW_DROP.chance * (h.hp < h.maxHp * DEW_DROP.lowHp ? DEW_DROP.lowMul : 1)) this.dropItem('dew', e.x, e.y);
-		if (e.def === ENEMIES.brute && this.time >= this.nextMagnetT) {
+		if (!this.forgeLevels && e.def === ENEMIES.brute && this.time >= this.nextMagnetT) {
 			this.nextMagnetT = this.time + MAGNET_ITEM_EVERY;
 			this.dropItem('magnet', e.x, e.y + 10);
 		}
@@ -6133,7 +6157,7 @@ export class Room {
 				}
 			}
 			const far = this.gems[wi];
-			if (this.isLiving) {
+			if (this.isLiving || this.forgeLevels) {
 				// Consolidate an outlying pair in place. Never transfer an old
 				// cache to a fresh kill near a player, even under heavy load.
 				let other, nearest = Infinity;
@@ -6144,9 +6168,11 @@ export class Room {
 				other.xp += far.xp;
 				other.base += far.base;
 				other.gold ||= far.gold;
-			} else xp += far.xp; // the gold look is not inherited: tier follows the merged xp
-			// #156: folding into a cooled gem keeps it cooled; the fresh part skips its discount (rare: only at the cap).
-			if (far.cool) cool = true;
+				other.cool ||= far.cool;
+			} else {
+				xp += far.xp;
+				cool = far.cool;
+			}
 			this.gems[wi] = this.gems[this.gems.length - 1];
 			this.gems.pop();
 		}
@@ -6158,7 +6184,7 @@ export class Room {
 
 	// G1: gems farther than FAR from all players are merged next to the nearest one, at the edge of the view.
 	sweepFarGems(alive) {
-		if (this.isLiving) return;
+		if (this.isLiving || this.forgeLevels) return;
 		const groups = new Map();
 		let j = 0;
 		for (const g of this.gems) {
@@ -6191,12 +6217,82 @@ export class Room {
 		}
 	}
 
+	groundCallBlocked() {
+		return this.events.active || this.eventSlots?.route || this.eventSlots?.hunt || this.peak
+			|| this.caravan?.status === 'guarded' || this.caravan?.status === 'open' || this.outposts?.status === 'active';
+	}
+
+	placeGroundCall(alive) {
+		if (this.groundCallBlocked() || !this.gems.some(g => g.cool)) return;
+		const party = alive.filter(h => !h.offline && h.st === 0);
+		if (!party.length) return;
+		// Та же близость, что у групп в натиске «Кольцо». При равенстве остаётся первая группа.
+		let group = [];
+		for (const h of party) {
+			const near = party.filter(o => dist2(o.x, o.y, h.x, h.y) <= 320 ** 2);
+			if (near.length > group.length) group = near;
+		}
+		const cx = group.reduce((sum, h) => sum + h.x, 0) / group.length;
+		const cy = group.reduce((sum, h) => sum + h.y, 0) / group.length;
+		const [min, mid, max] = this.fin ? [200, 250, 300] : [350, 425, 500];
+		const enemies = this.enemies.filter(e => !e.dead);
+		const bosses = enemies.filter(e => e.boss);
+		const warnings = this.groundCallWarnings.filter(w => w.until > this.time).map(w => w.event);
+		for (const ev of this.fx) if (ev[0] === 'warn' || ev[0] === 'bline') warnings.push(ev);
+
+		const occupied = [
+			...this.items.filter(it => !it.groundCall),
+			...(this.mapFinds?.stakes ?? []).filter(s => !s.taken),
+		];
+		for (const h of this.heroes.values()) {
+			const state = h.arsenalState;
+			if (state?.smithAnvil) occupied.push(state.smithAnvil);
+			if (state?.oldAnvils) occupied.push(...state.oldAnvils);
+		}
+		const findSpot = (ox, oy) => {
+			let spot, clearance = 48;
+			for (const radius of [mid, max, min]) {
+				for (let i = 0; i < 32; i++) {
+					const angle = i * Math.PI / 16;
+					const x = Math.round(ox + radius * Math.cos(angle)), y = Math.round(oy + radius * Math.sin(angle));
+					if (Math.max(Math.abs(x), Math.abs(y)) > WORLD_LIMIT) continue;
+					if (party.some(h => dist2(x, y, h.x, h.y) < min ** 2)) continue;
+					// Рисунок целиком помещается на ПК 1280×720 хотя бы у одного героя этой группы.
+					if (!group.some(h => Math.abs(h.y - y) <= 320 && dist2(x, y, h.x, h.y) <= max ** 2)) continue;
+					if (this.fin && dist2(x, y, this.fin.cx, this.fin.cy) > (this.fin.r1 - PLAYER_RADIUS) ** 2) continue;
+					if (bosses.some(e => (e.x - cx) * (x - cx) + (e.y - cy) * (y - cy) > 0)) continue;
+					if (warnings.some(ev => groundCallInWarning(x, y, ev))) continue;
+					if (occupied.some(p => dist2(x, y, p.x, p.y) <= 64 ** 2)) continue;
+					let gap = Infinity;
+					for (const e of enemies) gap = Math.min(gap, Math.hypot(e.x - x, e.y - y) - e.r);
+					if (gap > clearance) { spot = { x, y }; clearance = gap; }
+				}
+			}
+			return spot;
+		};
+		// У широкой группы центр может быть окружён своими героями. Ищем и от её края.
+		let spot = findSpot(cx, cy);
+		for (const h of group) {
+			if (spot) break;
+			if (h.x !== cx || h.y !== cy) spot = findSpot(h.x, h.y);
+		}
+		if (!spot) return;
+		const old = this.items.findIndex(it => it.groundCall);
+		if (old >= 0) this.items.splice(old, 1);
+		const item = this.dropItem('magnet', spot.x, spot.y);
+		if (item) {
+			item.groundCall = true;
+			item.life = Infinity;
+		}
+	}
+
 	dropItem(type, x, y) {
 		// In living mode the speed pickup helps the player reach drops.
 		if (this.isLiving && type === 'magnet') type = 'feather';
 		if (this.smithyClock && type === 'feather') return this.dropGem(x, y, 10, true);
 		if (this.items.length >= MAX_ITEMS) {
-			const i = this.items.findIndex((it) => it.type !== ITEM_INDEX.chest);
+			let i = this.items.findIndex((it) => it.type !== ITEM_INDEX.chest && !it.groundCall);
+			if (i < 0 && (type === 'chest' || type === 'star')) i = this.items.findIndex(it => it.groundCall);
 			if (i < 0) return null;
 			this.items.splice(i, 1);
 		}
@@ -6214,13 +6310,14 @@ export class Room {
 			if (it.life <= 0) continue;
 			let taker = null;
 			for (const h of alive) {
+				if (h.offline && this.forgeLevels && it.type === ITEM_INDEX.magnet) continue;
 				if (h.st === 0 && (dist2(h.x, h.y, it.x, it.y) < ITEM_PICK_R * ITEM_PICK_R || ((it.starfall || it.slotReward) && touches(h,it,ITEM_PICK_R)))) {
 					taker = h;
 					break;
 				}
 			}
 			if (taker) this.useItem(taker, it, alive);
-			else this.items[j++] = it;
+			else if (!it.groundCall || !this.fin || groundCallReachable(this.fin, it.x, it.y)) this.items[j++] = it;
 		}
 		this.items.length = j;
 	}
@@ -6236,7 +6333,11 @@ export class Room {
 				shareCup(this, h);
 				break;
 			case 'magnet':
-				for (const g of this.gems) g.pull = h;
+				if (this.forgeLevels) {
+					for (const g of this.gems) this.collectGem(h, g.xp, g.cool, g);
+					if (this.gems.length) h.gemStep[8] = 2;
+					this.gems.length = 0;
+				} else for (const g of this.gems) g.pull = h;
 				break;
 			case 'rage': {
 				const R = ITEMS.rage.radius;
@@ -6307,7 +6408,8 @@ export class Room {
 			}
 		}
 		this.fx.push(['brk', b.tx, b.ty]);
-		if (drop === 'gems') {
+		// В Кузне общий зов размещает расписание. Из разбитого предмета остаётся обычная горсть опыта.
+		if (drop === 'gems' || (this.forgeLevels && drop === 'magnet')) {
 			for (let i = 0; i < 5; i++) {
 				const a = (i / 5) * Math.PI * 2;
 				this.dropGem(b.x + Math.cos(a) * 18, b.y + Math.sin(a) * 18, 3);
@@ -8774,18 +8876,27 @@ export class Room {
 
 	updateGems(dt, alive) {
 		if (!alive.length) return;
-		if (this.isLiving) {
+		if (this.isLiving || this.forgeLevels) {
+			const forge = this.forgeLevels;
 			let kept = 0;
 			for (const g of this.gems) {
+				const catcher = forge && (g.caught?.st === 0 && !g.caught.offline ? g.caught : g.pull);
+				if (catcher && catcher.st === 0 && !catcher.offline && this.heroes.get(catcher.pid) === catcher) {
+					this.collectGem(catcher, g.xp, g.cool, g);
+					continue;
+				}
 				let closest = null, best = Infinity;
 				for (const h of alive) {
 					if (h.st !== 0 || h.offline) continue;
-					const radius = 36 * h.mods.magnetMul;
-					const d = dist2(h.x,h.y,g.x,g.y);
-					if (d <= radius*radius && d < best) { closest = h; best = d; }
+					const radius = (forge ? BASE_MAGNET : 36) * h.mods.magnetMul;
+					const d = dist2(h.x, h.y, g.x, g.y);
+					if (d <= radius * radius && d < best) { closest = h; best = d; }
 				}
-				if (closest) this.collectGem(closest,g.xp);
-				else this.gems[kept++] = g;
+				if (closest) this.collectGem(closest, g.xp, g.cool, g);
+				else {
+					if (forge && !this.fin && this.time - g.born >= GEM_COOL.after) g.cool = true;
+					this.gems[kept++] = g;
+				}
 			}
 			this.gems.length = kept;
 			return;
@@ -8853,6 +8964,23 @@ export class Room {
 	}
 
 	collectGem(h, xp, cool = false, gem = null) {
+		if (this.forgeLevels && gem) {
+			const at = Math.round(this.time * 1000);
+			const tier = gemTier(gem.base ?? xp, gem.gold);
+			let ev = h.gemStep;
+			if (!ev || ev[4] !== at) {
+				ev = ['footgem', h.pid, Math.round(gem.x), Math.round(gem.y), at, tier, 1, [], 1];
+				this.fx.push(ev);
+				h.gemStep = ev;
+			}
+			if (tier > ev[5]) {
+				ev[2] = Math.round(gem.x);
+				ev[3] = Math.round(gem.y);
+				ev[5] = tier;
+			}
+			if (!cool) ev[6] = 0;
+			ev[7].push(gem.id);
+		}
 		if (gem && h.arsenal?.flint) arsenalGem(this, h, gem);
 		xp *= this.xpMul;
 		if (cool) this.xpCool += xp;
@@ -9087,6 +9215,7 @@ export class Room {
 		}
 		this.grade = grade;
 		this.resultReason = this.isHorde ? reason ?? (win ? 'time' : 'wipe') : null;
+		if (this.fin && this.forgeLevels) this.items = this.items.filter(it => !it.groundCall);
 		this.snapshot();
 		this.state = 'over';
 		this.smithyOpen = false;
@@ -9263,7 +9392,7 @@ export class Room {
 			tr.push(t.id, Math.round(t.x), Math.round(t.y), kind, t.owner.pid, Math.round(t.r));
 		}
 		const it = [];
-		for (const i of this.items) if (visible(i.x, i.y)) it.push(i.id, i.type, Math.round(i.x), Math.round(i.y));
+		for (const i of this.items) if (i.groundCall || visible(i.x, i.y)) it.push(i.id, i.type, Math.round(i.x), Math.round(i.y));
 		// #151 wave 2: a dropped item rides the item channel as type ITEM_TYPES.length + its index in RELIC_IDS.
 		for (const g of this.relicDrops ?? []) if (visible(g.x, g.y)) it.push(g.id, ITEM_TYPES.length + RELIC_IDS.indexOf(g.relic), Math.round(g.x), Math.round(g.y));
 		const boss = this.bosses.find((x) => !x.dead);
@@ -9365,6 +9494,15 @@ export class Room {
 		const pol = polesSnapshot(this);
 		if (pol) msg.pol = pol;
 		if (this.poleArcs?.length) msg.pla = this.poleArcs;
+		// Перед очисткой пакета сохраняем геометрию красных атак до конца их предупреждения.
+		if (this.forgeLevels && !this.fin) {
+			if (this.groundCallWarnings.length) this.groundCallWarnings = this.groundCallWarnings.filter(w => w.until > this.time);
+			for (const event of this.fx) {
+				if (event[0] === 'warn' || event[0] === 'bline') {
+					this.groundCallWarnings.push({ event, until: this.time + event.at(-1) });
+				}
+			}
+		}
 		this.fx = [];
 		this.pendingFan = null;
 		this.hitFx = 0;
@@ -9386,7 +9524,10 @@ export class Room {
 		if (!compact) this.itemSnapshot = null;
 		const world = items ? {...msg} : msg;
 		if (items) { delete world.bossItems; delete world.bossFields; }
-		const out = this.snapCodec.encode(world);
+		const steps = this.forgeLevels && world.fx.some(ev => ev[0] === 'footgem')
+			? world.fx.filter(ev => ev[0] === 'footgem') : null;
+		const out = this.snapCodec.encode(steps ? { ...world, fx: world.fx.filter(ev => ev[0] !== 'footgem'),
+			gp: packGroundSteps(steps, world.tm) } : world);
 		let delta = null, key = null, plain = null;
 		// #135: the Horde director never receives the heroes' team marks. `mk` is a raw field, not a codec
 		// channel, so dropping it for one recipient leaves the shared delta state intact.
