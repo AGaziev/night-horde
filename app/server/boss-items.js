@@ -444,7 +444,7 @@ function stepSpirit(room, h, dt) {
 	if (room.time < s.start + 2) return;
 	for (const ally of room.heroes.values()) if (!ally.st && !ally.offline && near(s, ally, PLAYER_RADIUS*2)) {
 		h.x = s.x; h.y = s.y;
-		h.moveEpoch++;
+		h.moveEpoch = (h.moveEpoch ?? 0) + 1;
 		room.manualRevive(h, []);
 		h.hp = h.maxHp * .4;
 		break;
@@ -453,13 +453,13 @@ function stepSpirit(room, h, dt) {
 
 export const ignoresBat = (h,e) => e.def === ENEMIES.bat && !e.elite && hasItem(h,'swarm');
 
-export function interceptBat(room,h,at) {
+export function interceptBat(room,h,at,x,y) {
 	const b = h.bossItems;
 	if (!hasItem(h,'swarm') || (b.bats ?? 5) <= 0) return false;
 	if ((b.bats ?? 5) === 5) b.nextBat = room.time + 5;
 	b.bats = (b.bats ?? 5) - 1;
 	const changes = (b.batChanges ?? []).filter(change => change[0] > room.time-.5);
-	changes.push([at,b.bats]);
+	changes.push([at,b.bats,Math.round(x),Math.round(y)]);
 	b.batChanges=changes;
 	return true;
 }

@@ -185,15 +185,19 @@ function drawAction(ctx, sprites, game, field, tm) {
 			break;
 		}
 		case 'lantern': {
-			const phase = Math.min(1,age), width=90+90*phase;
-			const groups = 3+Math.floor(((field.souls ?? 10)-10)/4);
-			for (let i=0;i<groups;i++) {
-				const along=phase*420-(i%2)*13, side=(i/(groups-1)-.5)*(width-20);
-				ctx.save();
-				ctx.translate(x+along*field.dx-side*field.dy,y+along*field.dy+side*field.dx);
-				if (field.dx<0) ctx.scale(-1,1);
-				stamp(ctx,sprites,'bi_souls',(Math.floor(age*12)+i)%6,0,0,54,32) || haze(ctx,0,0,18,'207,181,233');
-				ctx.restore();
+			const front = Math.min(420, age * 420), width = 90 + front * 90 / 420;
+			const count = Math.min(9, 5 + Math.floor(((field.souls ?? 10) - 10) / 5));
+			ctx.translate(x, y);
+			ctx.rotate(Math.atan2(field.dy, field.dx));
+			if (field.dx < 0) ctx.scale(1, -1);
+			for (let i = 0; i < count; i++) {
+				const lane = (i + .5) / count - .5;
+				const stride = (i * 5 % 9) / 8;
+				const along = front - stride * (53 + 8 * Math.sin(age * 5 + i));
+				const side = width * lane + 3 * Math.sin(age * 6 + 2 * i);
+				const frame = (Math.floor(age * 8) + i) % 3 + (i % 2) * 3;
+				if (!stamp(ctx, sprites, 'bi_souls', frame, along, side, 42, 32))
+					haze(ctx, along, side, 15, '207,181,233');
 			}
 			break;
 		}
@@ -211,8 +215,8 @@ function drawAction(ctx, sprites, game, field, tm) {
 		}
 		case 'pipes':
 		case 'face': {
-			const melee=id==='pipes' && ['orbit','whip','aura'].includes(field.weapon);
-			const radial = melee && (id==='pipes' || field.weapon==='aura');
+			const melee=['orbit','whip','aura'].includes(field.weapon);
+			const radial = id === 'pipes' || field.weapon === 'aura';
 			const frame=radial ? 2 : field.weapon==='orbit' ? 1 : 0;
 			const size=radial ? 2*field.range*(id==='face'?1:field.weapon==='aura'?1.5:1.3) : field.range;
 			if (melee) {
@@ -285,13 +289,13 @@ function drawRope(ctx,sprites,x,y,tx,ty) {
 	ctx.restore();
 }
 
-function drawCompanions(ctx,sprites,game) {
-	const {a,b,tm,t}=game.view;
+function drawRopeGear(ctx,sprites,game) {
+	const {a,b,tm}=game.view;
 	const kits=(tm < b?.tm ? a : b)?.bossItems;
 	if (!kits) return;
 	for (const [key,kit] of Object.entries(kits)) {
-		const pid=Number(key), right=b?.bossItems?.[pid], pos={};
-		if (!(kit.bats || kit.aim || kit.spirit || kit.shade || kit.shieldUntil > tm || right?.spirit?.start <= tm || right?.batChanges?.length)) continue;
+		const pid=Number(key), pos={};
+		if (!(kit.aim || kit.shieldUntil > tm)) continue;
 		if (!game.playerPos(pid,pos)) continue;
 		ctx.save(); ctx.globalAlpha *= pid===game.me ? 1 : .5;
 		const {x,y}=pos;
@@ -304,39 +308,92 @@ function drawCompanions(ctx,sprites,game) {
 				drawRope(ctx,sprites,x,y,dest.x,dest.y); ctx.restore();
 			}
 		}
-		const bats=tm < b.tm ? right?.batChanges?.findLast(change=>change[0]<=tm && change[0]>(a?.tm ?? -Infinity))?.[1] ?? kit.bats : kit.bats;
-		for (let i=5-(bats ?? 0);i<5;i++) {
-			const rad=tm*3+i*Math.PI*2/5, px=x+Math.cos(rad)*38, py=y-8+Math.sin(rad)*38;
-			stamp(ctx,sprites,'bi_swarm',(Math.floor(tm*12)+i)%4,px,py,23,18) || haze(ctx,px,py,9,'227,216,185');
-		}
+		ctx.restore();
+	}
+}
+
+export function drawBossCompanions(ctx,{sprites},game) {
+	const {a,b,tm,t} = game.view;
+	const kits = (tm < b?.tm ? a : b)?.bossItems;
+	for (const [key,kit] of Object.entries(kits ?? {})) {
+		const pid = Number(key), right = b?.bossItems?.[pid];
+		if (!(kit.spirit || kit.shade || right?.spirit?.start <= tm)) continue;
+		const pos = game.playerPos(pid,{});
+		if (!pos) continue;
+		const {x,y} = pos;
+		ctx.save();
+		ctx.globalAlpha *= pid === game.me ? 1 : .5;
 		for (const kind of ['spirit','shade']) {
 			const q=kit[kind] ?? (kind==='spirit' && right?.spirit?.start <= tm ? right.spirit : null);
 			if (!q) continue;
 			const next=b?.bossItems?.[pid]?.[kind], u=next && kit!==b.bossItems[pid] && (kind==='shade' || next.start===q.start) ? t : 0;
+			if (kind === 'spirit' && tm >= q.start + 12) continue;
 			const px=q.x+((next?.x ?? q.x)-q.x)*u, py=q.y+((next?.y ?? q.y)-q.y)*u;
 			const spirit=kind==='spirit';
 			if (spirit) {
 				stamp(ctx,sprites,'bi_vigil',Math.min(5,Math.floor(Math.max(0,tm-q.start)/2)),x+18,y-3,24,34) || haze(ctx,x+18,y-3,13,'251,220,163');
-				stamp(ctx,sprites,'bi_spirit_tail',Math.floor((tm-q.start)*8)%4,px,py+4,31,22);
 			}
-			const hero=game.meta(pid).hero, body=sprites.get(hero);
+			const meta = game.meta(pid), body = sprites.tinted?.(meta.hero, meta.color) ?? sprites.get(meta.hero);
+			const left = spirit ? right?.spirit?.x < a?.bossItems?.[pid]?.spirit?.x : q.fx < 0;
 			ctx.save();
-			ctx.filter=spirit ? 'grayscale(1) brightness(1.8)' : 'grayscale(.85) brightness(.58)';
-			ctx.globalAlpha *= spirit ? .78 : .84;
-			if (body) stamp(ctx,sprites,hero,Math.floor(tm*8)%Math.max(1,body.walk || 1),px,py-9,body.cw*.5,body.ch*.5);
-			else haze(ctx,px,py-10,15,'217,199,233');
+			ctx.translate(px, py);
+			if (left) ctx.scale(-1, 1);
+			if (spirit) stamp(ctx, sprites, 'bi_spirit_tail', Math.floor((tm-q.start)*8)%4, -13, 3, 38, 24);
+			ctx.filter = spirit ? 'grayscale(.92) brightness(1.65)' : 'grayscale(.65) sepia(.3) brightness(.84)';
+			ctx.globalAlpha *= spirit ? .84 : .9;
+			if (body) {
+				const frame = Math.floor(tm * 8) % (body.walk || 1);
+				ctx.drawImage(body.img, frame * body.cw, 0, body.cw, body.ch,
+					-body.ax / 2, 13 - body.ay / 2, body.cw / 2, body.ch / 2);
+			} else haze(ctx, 0, -10, 15, '217,199,233');
 			ctx.restore();
-			if (!spirit) stamp(ctx,sprites,'bi_mask',0,px+4,py-14,13);
+			if (!spirit) stamp(ctx,sprites,'bi_mask',0,px+(left?-4:4),py-14,13);
 		}
 		ctx.restore();
 	}
 }
 
-export function drawBossFields(ctx, renderer, game) {
+// Полёт начинается по серверным часам перехвата. Два соседних снимка
+// могут содержать один перехват, поэтому берём журнал целиком из последнего.
+export function drawBossSwarm(ctx, {sprites}, game) {
+	const {a, b, tm} = game.view;
+	const kits = (tm < b?.tm ? a : b)?.bossItems;
+	if (!kits) return;
+	for (const [key, kit] of Object.entries(kits)) {
+		if (kit.bats == null) continue;
+		const pid = Number(key), pos = game.playerPos(pid, {});
+		if (!pos) continue;
+		const changes = b?.bossItems?.[pid]?.batChanges ?? kit.batChanges ?? [];
+		const bats = tm < b.tm ? changes.findLast(([at]) => at > a.tm && at <= tm)?.[1] ?? kit.bats : kit.bats;
+		ctx.save();
+		ctx.globalAlpha *= pid === game.me ? 1 : .5;
+		for (let i = 0; i < 5; i++) {
+			const spent = i < 5 - bats;
+			const flight = spent && changes.findLast(([at, left, x]) =>
+				left === 4 - i && x != null && tm >= at && tm - at < .22);
+			if (spent && !flight) continue;
+			const angle = (flight ? flight[0] : tm) * 3 + i * Math.PI * 2 / 5;
+			let x = pos.x + Math.cos(angle) * 44, y = pos.y - 13 + Math.sin(angle) * 36;
+			if (flight) {
+				const t = Math.min(1, (tm - flight[0]) / .18);
+				x += (flight[2] - x) * t;
+				y += (flight[3] - y) * t - 10 * Math.sin(Math.PI * t);
+			}
+			if (!stamp(ctx, sprites, 'bi_swarm', (Math.floor(tm * 12) + i) % 4, x, y, 36, 35))
+				haze(ctx, x, y, 12, '240,226,187');
+		}
+		ctx.restore();
+	}
+}
+
+function aboveCrowd(id) { return id === 'lantern' || id === 'face'; }
+
+export function drawBossFields(ctx, renderer, game, front) {
 	const { a, b, tm } = game.view;
-	drawCompanions(ctx,renderer.sprites,game);
+	if (!front) drawRopeGear(ctx,renderer.sprites,game);
 	// Точка касается ровно того места, где сервер уже снял здоровье. Уход тела из кадра её не переносит.
 	for (const snap of (a === b ? [b] : [a,b])) for (const hit of snap?.bossTouches ?? []) {
+		if (front !== undefined && aboveCrowd(hit[7]) !== front) continue;
 		const age=tm-hit[6];
 		if (age < 0 || age >= .14) continue;
 		ctx.save();
@@ -348,7 +405,7 @@ export function drawBossFields(ctx, renderer, game) {
 	// Снимок справа уже знает о начале внутри интервала, левый помнит конец.
 	const fields = new Map();
 	for (const list of [a?.bossFields, b?.bossFields]) for (const ev of list || []) {
-		if (ev.start <= tm && tm < ev.end) fields.set(ev.key, ev);
+		if ((front === undefined || aboveCrowd(ev.id) === front) && ev.start <= tm && tm < ev.end) fields.set(ev.key, ev);
 	}
 	const count = {};
 	const ordered = [...fields.values()].sort((x,y) => Number(y.pid === game.me) - Number(x.pid === game.me));

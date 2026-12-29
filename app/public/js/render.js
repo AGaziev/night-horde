@@ -433,7 +433,9 @@ export class Renderer {
 			this.drawPuddles(ctx, view.b, now, game);
 			if (game.enemyFalls?.length || (!view.b.applied && view.b.fallBodies?.size)) this.drawEnemyFalls(ctx, game, now);
 			this.drawItemZones(ctx, game, now);
-			if (view.a?.bossFields?.length || view.b?.bossFields?.length || view.a?.bossItems || view.b?.bossItems) this.bossFields?.(ctx, this, game);
+			const bossKits = view.b?.bossItems ?? view.a?.bossItems;
+			const swarm = bossKits && Object.values(bossKits).some(kit => kit.bats != null);
+			if (view.a?.bossFields?.length || view.b?.bossFields?.length || bossKits) this.bossFields?.(ctx, this, game, false);
 			this.drawSteams(ctx, game, now);
 			this.drawBanners(ctx, game, now);
 			this.lightningLift?.clear();
@@ -475,8 +477,12 @@ export class Renderer {
 			if (game.ruleset === 'pve' && (view.b.route || view.a?.route || view.b.routeArt || view.b.sealLink || view.a?.sealLink || view.a?.routeArt?.won || view.b.huntGift || view.a?.huntGift)) {
 				drawRouteScene(ctx, game, this.sprites);
 			}
+			if (bossKits) {
+				this.bossFields?.(ctx, this, game, true);
+				this.bossCompanions?.(ctx, this, game);
+			}
 			if (this.guard) this.drawGuards(ctx, this.guard);
-			if (!this.lordFrame && !game.findField) this.drawWarnEdges(ctx, game, now);
+			if (!this.lordFrame && !game.findField && !swarm) this.drawWarnEdges(ctx, game, now);
 			if (game.lordCasts?.length) drawLordCasts(ctx, this.sprites, game);
 			this.drawPlayers(ctx, game, now);
 			if (!this.apart) this.drawWaltzHeroes(ctx, game, now);
@@ -498,10 +504,11 @@ export class Renderer {
 				this.drawPlayers(ctx, game, now, true);
 				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
 			}
+			if (swarm) this.bossSwarm?.(ctx, this, game);
 			if (game.findField) {
 				findHeroes(ctx, this, game);
-				if (!this.lordFrame) this.drawWarnEdges(ctx, game, now);
 			}
+			if (!this.lordFrame && (game.findField || swarm)) this.drawWarnEdges(ctx, game, now);
 			this.drawHostile(ctx, game, now); // #701: over every friendly effect and damage number
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
 			this.drawMidnight(ctx, game, now, vx0, vy0, vx1, vy1);
