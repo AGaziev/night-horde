@@ -1,3 +1,4 @@
+import { stepRicochet } from './ranger-path.js';
 import { BossItemSnapshot, compactItems, plainItemClients } from './boss-item-snapshot.js';
 import { MapFinds } from './map-finds.js';
 import { fieldBarrier } from './field-barrier.js';
@@ -8637,6 +8638,11 @@ export class Room {
 		const near = this.q1;
 		let j = 0;
 		for (const p of this.projectiles) {
+			if (p.ricochet) {
+				if (stepRicochet(this, p, dt)) this.projectiles[j++] = p;
+				else this.endProjectile(p);
+				continue;
+			}
 			p.life -= dt;
 			if (p.life <= 0 || p.pierce <= 0) {
 				if (p.onEnd) p.onEnd(p);

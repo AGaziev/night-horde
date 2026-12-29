@@ -11,7 +11,7 @@ for (const hero of Object.keys(builds)) {
 			const pack = mean(samples(null, 'pack'));
 			const paths = benchPaths(hero);
 			const damage = paths.map(p => mean(samples(p.id, 'boss')));
-			const median = values => values.length === 2 ? mean(values) : [...values].sort((a, b) => a - b)[1];
+			const median = values => values.length <= 2 ? mean(values) : [...values].sort((a, b) => a - b)[1];
 			const ratio = median(damage) / regular;
 			assert.ok(ratio >= .95 && ratio <= 1.15, 'Урон по боссу: ' + ratio);
 			if (hero === 'knight' || hero === 'alchemist') assert.ok(Math.min(...damage) >= .85 * Math.max(...damage), 'Разрыв путей: ' + damage);
@@ -25,7 +25,7 @@ for (const hero of Object.keys(builds)) {
 			}
 			const kills = paths.map(p => mean(samples(p.id, 'pack')) / pack);
 			for (const [i, p] of paths.entries()) assert.ok(kills[i] <= 1.25, p.name + ' · убийства рядовых: ' + kills[i]);
-			if (hero === 'alchemist') {
+			if (hero === 'alchemist' || hero === 'ranger') {
 				for (const d of damage) assert.ok(d >= regular*.95 && d <= regular*1.15, 'Одиночная цель: ' + d/regular);
 				if (level >= 28) for (const k of kills) assert.ok(k >= .80 && k <= 1.10, 'Поздняя толпа: ' + k);
 			}

@@ -383,6 +383,11 @@ export function smithyMods(h, m) {
 				m.dmgMul += .004 * steps + .073 * Math.min(14, Math.max(0, steps - 6))
 					+ .048 * Math.max(0, steps - 20);
 			}
+			if (h.hero === 'ranger') {
+				const late = Math.max(0, steps - 13);
+				m.pathPackMul = Math.min(2.08, .64 + .075 * late + .008 * Math.max(0, late - 7) ** 2);
+				m.pathBossMul = 1 + .025 * late + .0036 * late ** 2;
+			}
 			const vitality = h.hero === 'herald' ? .16 : .12;
 			m.maxHp += h.baseHp * vitality * steps / (steps + 12);
 			m.regen += h.baseHp * .000025 * Math.min(24, steps);

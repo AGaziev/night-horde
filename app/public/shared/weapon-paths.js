@@ -4,6 +4,7 @@ export const PATH_LEVELS = [2, 4, 7, 10, 13, 16, 19, 22, 25, 28];
 export const CHAIN_STORM = { targets: [3, 5, 7, 7], jump: 116, repeat: .7, delay: .26 };
 export const brewTiming = { bottle: .13, drop: .11, stain: .40 };
 export const alchemistCardPaths = ['splashes', 'boiling'];
+export const rangerCardPaths = ['ricochet'];
 export const knightCardPaths = ['cleave', 'longBlade'];
 export const KNIGHT_CUT = { extension: [0, 51, 111, 111], travel: [0, 155, 300, 300],
 	spread: Math.PI * 25 / 180, width: 27, duration: .23, shove: 110 };
@@ -178,7 +179,7 @@ export const weaponPaths = {
 			["Семь ножей", "7 × 68%"],
 			["Ножи летят кругом", "12 × 60%; в «Прицеле» сходятся 7"],
 		),
-		weapon("ricochet", "Рикошет",
+		weapon("ricochet", "Отскок",
 			["Нож отскочит в соседа", "1 отскок, 70%"],
 			["Нож отскочит трижды", "3 отскока, каждый −15%"],
 			["Нож вернётся в руку сквозь толпу", "бьёт на обратном пути, 60%"],

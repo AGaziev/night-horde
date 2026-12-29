@@ -1,3 +1,4 @@
+import { drawRicochet, drawCatch } from './ranger-path.js';
 import { brewTiming } from '/shared/weapon-paths.js';
 import { brewGround, brewSplashes, brewTouches, drawBottleBreak } from './alchemist-paths.js';
 import { kitAt } from './boss-items.js';
@@ -169,6 +170,7 @@ const PROFILE_EYE = { knight: [63, 29], witch: [57, 36], ranger: [63, 29], heral
 	smith: [62, 16], stormcaller: [66, 25], alchemist: [58, 33], spearmaiden: [65, 33] };
 const HERO_FOOT = 14 * 0.95;
 const ENTRANCE_HERO_ZOOM = 0.78;
+const EMPTY_FLINCHES = [];
 const SIGN_SCALE = 0.7; // the board over a fallen hero is bigger than life: it is read from across the fight
 const NAME_FALLEN = 68; // the name of a fallen hero stands over the board of his sign
 const REVIVE_RING = 28, RING_WIDTH = 3, PROGRESS_WIDTH = 4;
@@ -478,6 +480,7 @@ export class Renderer {
 			this.drawEnemies(ctx, view, now);
 			if (game.lobs?.size) this.drawLobs(ctx, game, now, true);
 			if (view.b.brews || view.b.brewBursts) brewSplashes(ctx, this.sprites, view.b, tm);
+			if (view.b.knifeRows) drawRicochet(ctx, this.sprites, view.b.knifeRows, tm);
 			if (view.b.brewTouches) brewTouches(ctx, this.sprites, view.b, tm, game);
 			if (game.findField) findFlags(ctx, this, game);
 			if (game.forgeLevels) this.drawFirecrackers(ctx, game.rings, tm, true);
@@ -522,6 +525,7 @@ export class Renderer {
 				this.drawPlayers(ctx, game, now, true);
 				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
 			}
+			if (view.b.knifeRows) drawCatch(ctx, this.sprites, view.b.knifeRows, tm, game);
 			if (drawCall) {
 				const hearth = this.sprites?.get('ground_call');
 				if (hearth) blit(ctx, hearth, 0, call.x, call.y + 12, 1, false);
@@ -1368,11 +1372,19 @@ export class Renderer {
 
 		this.drawWindupWarnings(ctx, cnt, now);
 		// Тени и круги атаки используют координаты земли. Поднимаем только тела.
-		if (this.lightningLift?.size) {
+		if (this.lightningLift?.size || b.knifeFlinches) {
 			for (let ty = 0; ty < TYPE_COUNT; ty++) {
-				for (let k = 0; k < cnt[ty]; k++) this.ey[ty][k] -= this.lightningLift.get(this.eid[ty][k]) ?? 0;
+				for (let k = 0; k < cnt[ty]; k++) {
+					const id = this.eid[ty][k];
+					let lift = this.lightningLift?.get(id) ?? 0;
+					for (const at of b.knifeFlinches?.get(id) ?? EMPTY_FLINCHES) {
+						const age = view.tm - at;
+						if (age >= 0 && age < .12) lift = Math.max(lift, 6 * (1 - age / .12) ** 2);
+					}
+					this.ey[ty][k] -= lift;
+				}
 			}
-			for (const el of elites) el.y -= this.lightningLift.get(el.id) ?? 0;
+			for (const el of elites) el.y -= this.lightningLift?.get(el.id) ?? 0;
 		}
 		// #701: those who cannot hurt lie under those who can.
 		for (this.pass = 1; this.pass < 3; this.pass++) for (let ty = 0; ty < TYPE_COUNT; ty++) if (!BOSS_SET.has(ty)) this.drawType(ctx, ty, cnt[ty], now);
@@ -2691,7 +2703,7 @@ export class Renderer {
 	drawProjectiles(ctx, game, now) {
 		if (!game.shots.size) return;
 		const shots = [];
-		for (const s of game.shots.values()) if (s.show && this.visible(s.x, s.y)) shots.push(s);
+		for (const s of game.shots.values()) if (s.show && !s.ricochet && this.visible(s.x, s.y)) shots.push(s);
 		if (!shots.length) return;
 		// v20 «Шаровая молния»: a big crackling ball under the usual spark.
 		for (const s of shots) {
