@@ -5947,6 +5947,7 @@ export class Room {
 		if (!src.bossItem && e.burnT > this.time && e.burnOwner?.weapons.has('firepath')) this.spreadFire(e);
 		if (!src.bossItem && e.markT > this.time && e.lightBy) this.lightDeath(e);
 		if (h && src.weapon === 'fireworks') this.gems[this.gems.length - 1].pull = h;
+		const blastSource = src.bossItem || src.lampBoost ? SRC_ITEM_BLAST : SRC_BLAST;
 		if (e.ai === 'exploder' && !e.exploded) {
 			e.exploded = true;
 			const E = e.def;
@@ -5954,10 +5955,10 @@ export class Room {
 			// In PvP every actual zone warns independently; friendly splash cannot start an unannounced recursive chain.
 			this.addBlast(e.x, e.y, E.blastR, E.blastDmg * e.dmgMul, this.isHorde ? 0 : E.blastEnemyDmg, h, 1,
 				this.isHorde ? Math.max(HORDE_COMBAT.warning, E.fuse) : e.fuseT > 0 || src === SRC_BLAST || src === SRC_ITEM_BLAST ? 0 : E.fuse,
-				src.bossItem ? SRC_ITEM_BLAST : SRC_BLAST);
+				blastSource);
 		}
 		if (e.elite && !e.outpost) {
-			if (e.elite === 'volatile') this.addBlast(e.x, e.y, VOLATILE_R, ENEMIES.bloater.blastDmg, ENEMIES.bloater.blastEnemyDmg, h, 2, ENEMIES.bloater.fuse, src.bossItem ? SRC_ITEM_BLAST : SRC_BLAST);
+			if (e.elite === 'volatile') this.addBlast(e.x, e.y, VOLATILE_R, ENEMIES.bloater.blastDmg, ENEMIES.bloater.blastEnemyDmg, h, 2, ENEMIES.bloater.fuse, blastSource);
 			if (Math.random() < ELITE_CHEST_CHANCE * (1 + luck)) this.dropItem('chest', e.x, e.y);
 			else this.dropGem(e.x + 12, e.y, e.xp * GOLD_GEM_MUL, true, e.id);
 		}

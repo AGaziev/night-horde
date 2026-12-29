@@ -1,4 +1,4 @@
-import { hideKind, carryHorns, finishItemDash, bossDash, canBorrow, payDash, releaseHornBodies } from './boss-items.js';
+import { breakHeroChains, hideKind, carryHorns, finishItemDash, bossDash, canBorrow, payDash, releaseHornBodies } from './boss-items.js';
 import { DASH, DASH_MOVES, clipDash, dashBounds, freeRingDashTime, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_ARENA } from '../public/shared/horde-content.js';
@@ -106,7 +106,9 @@ export function endDash(room, h, completed = false) {
 // Падение или обрыв снимают удержание немедленно. Обычный шаг движения
 // проверит состояние в такте: союзник может успеть поднять героя до него.
 export function loseDashControl(room, h) {
-	if (h.dash?.horns?.length || h.dash?.ferry) return endDash(room, h);
+	breakHeroChains(room,h);
+	if (h.dash && (h.dash.horns?.length || h.dash.ferry || h.dash.glove ||
+		h.bossItems?.ids.includes('duo-chain') || hideKind(room,h)==='blink')) return endDash(room, h);
 	if (h.dash) h.dash.held = false;
 	delete h.ropeOffer;
 }

@@ -6,8 +6,8 @@ import { nativeItemStrike } from './arsenal-combat.js';
 import { nextMoment } from './evolution-moment.js';
 import { HEROES } from '../public/shared/content.js';
 
-function arena(n) {
-	const r = new Room('LOOT', () => {}, {smithy:true,forgeItems:true,forgeLevels:true});
+function arena(n, send = () => {}) {
+	const r = new Room('LOOT', send, {smithy:true,forgeItems:true,forgeLevels:true});
 	Object.keys(HEROES).slice(0,n).forEach((id,i)=>r.addPlayer(i+1,String(i+1),id));
 	r.start();
 	const party=[...r.heroes.values()];
@@ -114,7 +114,8 @@ test('Два Венца уводят ближнюю толпу, Рой искл�
 
 const newer=['lamp','strange-hide','coffin-nail','pin-doll','catcher-glove','duo-chain','cursed-crown'];
 for(const item of newer) for(const other of ['horns','rope','face','anchor']) test(item+' вместе с '+other+' в Room.step',()=>{
-	const {r,h,party:[,ally]}=arena(2), b=h.bossItems;
+	let hold;
+	const {r,h,party:[,ally]}=arena(2,(pid,msg)=>{ if (pid===1 && msg.t==='dash-hold') hold=msg; }), b=h.bossItems;
 	b.ids.push(item,other);
 	r.time=10;ally.x=320;h.iframes=ally.iframes=30;
 	const boss=r.spawnBoss('gunner',[h,ally],1);
@@ -134,6 +135,7 @@ for(const item of newer) for(const other of ['horns','rope','face','anchor']) te
 	let linked=false, taunted=false, carried=false;
 	for(let i=0;i<75;i++){
 		r.step(1/30);
+		if (hold) { r.handle(h.pid,hold); hold=null; }
 		for(const f of r.bossFields) if(f.pid===h.pid) actions.add(f.id);
 		linked ||= !!b.partner; taunted ||= b.pack>=5; carried ||= crowd.some(e=>e.hornCarrier);
 	}

@@ -84,10 +84,35 @@ function stamp(ctx, sprites, key, frame, x, y, w, h) {
 
 const pelts = ['fast', 'leech', 'armored', 'blink', 'volatile'];
 
+// Следы и наплечники привязаны к одной позе носителя.
+function drawPelt(ctx, sprites, hide, x, y, tm, facing) {
+	const phase = ((tm - hide.start) * 1.6) % 1;
+	const side = facing < 0 ? -1 : 1;
+	ctx.save();
+	ctx.translate(x, y - 4);
+	if (side < 0) ctx.scale(-1, 1);
+	switch (hide.kind) {
+		case 'fast':
+			stamp(ctx,sprites,'bi_pelt_trail',1,-27-phase*4,6,44,23);
+			break;
+		case 'leech':
+			stamp(ctx,sprites,'bi_pelt_trail',0,-36+phase*14,4-phase*4,40,24);
+			break;
+		case 'blink':
+			stamp(ctx,sprites,'bi_pelt_trail',3,-8-4*Math.sin(phase*Math.PI),-3,59,36);
+			break;
+		case 'volatile':
+			stamp(ctx,sprites,'bi_pelt_trail',2,21+phase*5,-4-phase*13,27,23);
+			break;
+	}
+	stamp(ctx,sprites,'bi_pelt',pelts.indexOf(hide.kind),0,0,60,36);
+	ctx.restore();
+}
+
 const gear = { horns:['bi_horns',0,-26,35,22], lantern:['bi_soul_lantern',-14,1,17],
 	candle:['bi_vigil',12,4,14], pipes:['bi_pipes',-10,-11,23], rope:['bi_rope_hook',15,-7,16], face:['bi_mask',-12,-15,12] };
 
-export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm, crownTop = y-27, crownX = x) {
+export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm, crownTop = y-27, crownX = x, facing = 1) {
 	if (!kit?.ids.length) return;
 	ctx.save();
 	for (const [i, id] of kit.ids.entries()) {
@@ -124,7 +149,7 @@ export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm,
 		} else if (id === 'lamp' || id === 'strange-hide' && kit.hide?.end > tm || id === 'coffin-nail' && !(kit.ready[id] > tm)) {
 			ctx.globalAlpha = own ? 1 : .5;
 			if (id === 'lamp') stamp(ctx,sprites,'bi_lamp',2*(kit.flames || 0)+Math.floor(tm*8)%2,x-14,y-6,16,24);
-			if (id === 'strange-hide') stamp(ctx,sprites,'bi_pelt',pelts.indexOf(kit.hide.kind),x,y-12,38,25);
+			if (id === 'strange-hide') drawPelt(ctx,sprites,kit.hide,x,y,tm,facing);
 			if (id === 'coffin-nail' && !stamp(ctx,sprites,'bi_icons',bossItemFrame[cell],x+12,y+3,15)) {
 				ctx.save(); ctx.translate(x+12,y+3); ctx.rotate(.55);
 				stamp(ctx,sprites,'bi_nail',0,0,0,9,18); ctx.restore();
@@ -311,8 +336,12 @@ function drawAction(ctx, sprites, game, field, tm) {
 				if (game.me===field.pid) thread(ctx,sprites,x,y,field.toX,field.toY,sag,kick,t);
 				const py = y+dy*t+cordDrop(t,sag,kick,t);
 				ctx.translate(x+dx*t,py);
-				ctx.rotate(Math.atan2(dy,dx));
-				stamp(ctx,sprites,'bi_thread_knot',2,0,0,23,16);
+				if (field.impact != null && tm >= field.impact) {
+					stamp(ctx,sprites,'bi_thread_knot',3,0,-10,48,48);
+				} else {
+					ctx.rotate(Math.atan2(dy,dx));
+					stamp(ctx,sprites,'bi_thread_knot',2,0,0,25,19);
+				}
 			} else {
 				const bend=(field.fan || 0)*8;
 				ctx.translate(x,y); ctx.rotate(Math.atan2(dy,dx));
@@ -331,14 +360,14 @@ function drawAction(ctx, sprites, game, field, tm) {
 		case 'strange-hide': {
 			const to = game.playerPos?.(field.pid,{}) || {x:field.toX,y:field.toY};
 			const t = age/(end-start);
-			stamp(ctx,sprites,'bi_pelt',pelts.indexOf(field.kind),x+(to.x-x)*t,y+(to.y-y)*t-12,38,25);
+			stamp(ctx,sprites,'bi_pelt',pelts.indexOf(field.kind),x+(to.x-x)*t,y+(to.y-y)*t-4,60,36);
 			break;
 		}
 		case 'coffin-nail': {
 			const frame = age < .07 ? 0 : age < .15 ? 1 : left < .45 ? 3 : 2;
-			ctx.translate(x+field.r*.48,y+field.r*.45);
-			ctx.rotate(-.3+(left < .55 ? .17*Math.sin(left*36) : 0));
-			stamp(ctx,sprites,'bi_nail',frame,0,-22,30,52);
+			ctx.translate(x+field.r*.3,y+field.r*.65);
+			if (left < .55) ctx.rotate(.045*Math.sin(left*36));
+			stamp(ctx,sprites,'bi_nail',frame,0,-31,122,100);
 			break;
 		}
 		case 'soul': {
@@ -459,14 +488,22 @@ function cordDrop(u,sag,kick,progress) {
 function thread(ctx,sprites,x,y,tx,ty,sag,kick=0,progress=0) {
 	const sheet = sprites.get('bi_thread') || bossPreview('bi_thread');
 	const dx=tx-x, dy=ty-y, distance=Math.hypot(dx,dy);
-	const steps=Math.ceil(distance/22);
+	const steps=Math.ceil(distance/16);
+	let offset=0;
 	let px=x, py=y;
 	for (let i=1; i<=steps; i++) {
 		const u=i/steps, nx=x+dx*u, ny=y+dy*u+cordDrop(u,sag,kick,progress);
 		const length=Math.hypot(nx-px,ny-py);
 		ctx.save();
 		ctx.translate(px,py); ctx.rotate(Math.atan2(ny-py,nx-px));
-		ctx.drawImage(sheet.img,0,sheet.ch*6/32,sheet.cw,sheet.ch/4,0,-1.5,length+(i < steps ? .6 : 0),3);
+		// Берём последовательные срезы косы в масштабе поля, в том числе на провисе.
+		const span = length + (i < steps ? .65 : 0);
+		for (let drawn=0; drawn<span;) {
+			const start=(offset+drawn)%64, width=Math.min(64-start,span-drawn);
+			ctx.drawImage(sheet.img,start*sheet.cw/64,0,width*sheet.cw/64,sheet.ch,drawn,-4.5,width,9);
+			drawn+=width;
+		}
+		offset+=length;
 		ctx.restore();
 		px=nx; py=ny;
 	}
@@ -656,12 +693,13 @@ export function drawBossFields(ctx, renderer, game, front) {
 	// Снимок справа уже знает о начале внутри интервала, левый помнит конец.
 	const fields = new Map();
 	for (const list of [a?.bossFields, b?.bossFields]) for (const ev of list || []) {
-		if ((front === undefined || aboveCrowd(ev.id) === front) && ev.start <= tm) fields.set(ev.key, ev);
+		const layer = ev.id === 'coffin-nail' ? 'nail' : aboveCrowd(ev.id);
+		if ((front === undefined || layer === front) && ev.start <= tm) fields.set(ev.key, ev);
 	}
 	const count = {};
 	const ordered = [...fields.values()].filter(f=>tm < f.end)
 		.sort((x,y) => Number(y.pid === game.me) - Number(x.pid === game.me));
-	if (front !== false) {
+	if (front === true || front === undefined) {
 		const flights = ordered.filter(f=>f.id==='pin-doll' && f.pid===game.me);
 		drawLinks(ctx,renderer.sprites,game,flights.length);
 	}
@@ -673,7 +711,7 @@ export function drawBossFields(ctx, renderer, game, front) {
 		ctx.globalAlpha *= !v.pid || v.pid === game.me ? 1 : .5;
 		count[id] = (count[id] ?? 0) + 1;
 		if (id === 'pin-doll' && v.pid === game.me && count[id] > 6) { ctx.restore(); continue; }
-		if (count[id] > 3 && BOSS_ITEMS[id] && id !== 'pin-doll' && id !== 'catcher-glove') stamp(ctx, renderer.sprites, 'bi_icons', bossItemFrame[BOSS_ITEMS[id].cell], x, y, 18);
+		if (count[id] > 3 && BOSS_ITEMS[id] && id !== 'pin-doll' && id !== 'catcher-glove' && id !== 'coffin-nail') stamp(ctx, renderer.sprites, 'bi_icons', bossItemFrame[BOSS_ITEMS[id].cell], x, y, 18);
 		else drawAction(ctx, renderer.sprites, game, v, tm);
 		ctx.restore();
 	}

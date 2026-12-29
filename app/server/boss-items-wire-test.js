@@ -370,9 +370,10 @@ test('Семь новых действий читаются в первый ак
 for(const key of [false,true]) test('Кукла и Гвоздь в очереди снимков напарника: конец нити, край цели и повтор, ключ '+key,async()=>{
 	const {tickBossFields}=await import('./boss-items.js');
 	const room=new Room('ITEMS',()=>{},{smithy:true,forgeItems:true,forgeLevels:true});
-	room.addPlayer(1,'1','ranger');room.addPlayer(2,'2','smith');room.start();
+	room.addPlayer(1,'1','ranger');room.addPlayer(2,'2','smith');room.addPlayer(3,'3','witch');room.start();
 	room.time=10;
-	const [h,ally]=[...room.heroes.values()];
+	const [h,ally,viewer]=[...room.heroes.values()];
+	room.downHero(viewer,'offline');
 	Object.assign(h,{x:99950,y:0});Object.assign(ally,{x:99900,y:0});
 	h.bossItems.ids.push('pin-doll','coffin-nail');
 	const twin=room.spawnBoss('twin',[h],1);Object.assign(twin,{x:99800,y:0,hp:1e4,maxHp:1e4});
@@ -380,13 +381,14 @@ for(const key of [false,true]) test('Кукла и Гвоздь в очеред�
 	const dead=foe(99850), stays=foe(99890), escaped=foe(99930);
 	tickBossFields(room,.03);
 	const enc=new SnapshotEncoder({e:6,g:4,z:4,tr:6,it:4}),decoder=new SnapshotDecoder();
-	const open=()=>{const g=new Game({});g.me=2;g.begin(room.startMsg());g.setVisual({numbers:'all'});return g;};
+	const open=()=>{const g=new Game({});g.me=viewer.pid;g.begin(room.startMsg());g.setVisual({numbers:'all'});return g;};
 	const client=open();
 	function feed(g,dec,msg) {
 		const value=dec.decode(JSON.parse(JSON.stringify(msg)));
 		if(value)g.onSnapshot(value);
 	}
 	feed(client,decoder,enc.encode(room.snapshot()).key());
+	assert.ok(client.spectateStep(1));assert.equal(client.spectate,h.pid);
 	room.time=10.01;twin.immuneT=11;
 	room.hurtEnemy(twin,1,h,room.srcOf(h.startWeapon));
 	assert.ok(!h.bossItems.ready['coffin-nail']);
@@ -407,13 +409,16 @@ for(const key of [false,true]) test('Кукла и Гвоздь в очеред�
 	const paint=tm=>{
 		Object.assign(client.view,{a,b,tm,t:(tm-a.tm)/(b.tm-a.tm),et:.5});client.applyEffects();
 		const calls=[];
-		const ctx={...soft,save(){},restore(){},rotate(){},translate(){},globalAlpha:1,drawImage:id=>calls.push(id)};
+		const ctx={...soft,save(){},restore(){},rotate(){},translate(){},globalAlpha:1,drawImage(id,sx){
+			calls.push(id==='bi_thread_knot' ? id+'-'+sx/384 : id);
+		}};
 		drawBossFields(ctx,{sprites:{get:id=>({img:id,cw:384,ch:32})}},client);
 		return calls;
 	};
-	assert.ok(!paint(10.009).includes('bi_thread_knot'));
+	assert.ok(!paint(10.009).some(id=>id.startsWith('bi_thread_knot')));
 	assert.ok(paint(10.04).includes('bi_nail'));const before=client.numbers.length;
-	assert.ok(paint(10.08).includes('bi_thread_knot'));assert.equal(client.numbers.length,before+1);
+	assert.ok(!paint(10.079).includes('bi_thread_knot-3'));
+	assert.ok(paint(10.08).includes('bi_thread_knot-3'));assert.equal(client.numbers.length,before+1);
 	assert.ok(!paint(10.091).includes('bi_nail'));
 	const count=client.numbers.length;
 	feed(client,decoder,next);paint(10.091);assert.equal(client.numbers.length,count);
@@ -434,7 +439,7 @@ test('Все семь новых предметов имеют рисунок в
 		const sprites={get:()=>null};
 		for(const id of ['lamp','strange-hide','coffin-nail','pin-doll','catcher-glove','duo-chain','cursed-crown']){
 			drawn.length=0;
-			drawBossGear(ctx,sprites,{ids:[id],ready:{},flames:4,hide:{kind:'leech',end:30},pack:25},0,0,20,-30,true,2);
+			drawBossGear(ctx,sprites,{ids:[id],ready:{},flames:4,hide:{kind:'leech',start:1,end:30},pack:25},0,0,20,-30,true,2);
 			assert.ok(drawn.length,id);
 		}
 		for(const id of ['lamp','strange-hide','coffin-nail','pin-doll','catcher-glove']) {

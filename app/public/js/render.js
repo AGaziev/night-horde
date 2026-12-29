@@ -503,6 +503,8 @@ export class Renderer {
 			this.drawEffects(ctx, game);
 			this.drawHordeCombatFx(ctx, game);
 			this.drawReactions(ctx, game);
+			const pinned = view.a?.bossFields?.some(f=>f.id==='coffin-nail') || view.b?.bossFields?.some(f=>f.id==='coffin-nail');
+			if (pinned && !this.lordFrame) this.bossFields?.(ctx, this, game, 'nail');
 			// The own hero, alone or in a squad: over every friendly effect, companion and number, under whatever hurts.
 			if (this.apart) {
 				this.drawPlayers(ctx, game, now, true);
@@ -526,6 +528,7 @@ export class Renderer {
 					this.drawBoss(ctx, boss.x, boss.y, now, boss.type, boss.st, boss.id, boss.dx);
 					ctx.restore();
 				}
+				if (pinned) this.bossFields?.(ctx, this, game, 'nail');
 				this.drawWarnEdges(ctx, game, now);
 				// Keep the local silhouette above the wall and effects.
 				this.drawPlayers(ctx, game, now, true);
@@ -5042,7 +5045,7 @@ export class Renderer {
 				}
 				if (kit.ids.includes('cursed-crown') && name.right > crownX-19 && name.left < crownX+19
 					&& name.bottom > crownTop-29 && name.top < crownTop) crownTop=Math.min(crownTop,name.top-2);
-				this.bossGear(ctx,this.sprites,kit,x,y,name.right,ny,me,game.view.tm,crownTop,crownX);
+				this.bossGear(ctx,this.sprites,kit,x,y,name.right,ny,me,game.view.tm,crownTop,crownX,fx);
 			}
 			ctx.textAlign = 'center';
 			if (!down) {

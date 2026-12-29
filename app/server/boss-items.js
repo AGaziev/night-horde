@@ -877,6 +877,14 @@ function chainPartners(room) {
 	return result;
 }
 
+// При быстром подъёме следующий такт уже видит живого героя.
+export function breakHeroChains(room, hero) {
+	for (const h of room.heroes.values()) {
+		const b=h.bossItems;
+		if (b?.partner && (h===hero || b.partner===hero.pid)) linkPartner(room,h,null);
+	}
+}
+
 function linkPartner(room,h,ally) {
 	const b=h.bossItems;
 	if (b.partner && ally?.pid!==b.partner) {

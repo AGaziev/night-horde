@@ -7,9 +7,10 @@ import { nextMoment } from './evolution-moment.js';
 import { tickBossFields } from './boss-items.js';
 
 const dt = 1 / 30;
-function party(...items) {
+function party(...items) { return makeParty('knight',items); }
+function makeParty(hero,items) {
 	const room = new Room('TEST', () => {}, { smithy:true, forgeLevels:true, forgeItems:true });
-	room.addPlayer(1, '1', 'knight');
+	room.addPlayer(1, '1', hero);
 	room.addPlayer(2, '2', 'witch');
 	room.start();
 	room.spawn = () => {};
@@ -211,4 +212,92 @@ test('Подтверждение Троса действует один раз �
 	assert.ok(ferry.ferry);
 	room.handle(h.pid,second);
 	assert.equal(h.dash,ferry);
+});
+
+for (const item of ['lamp','pin-doll','catcher-glove','duo-chain','strange-hide']) {
+	for (const firstKind of ['bloater','volatile']) test(item+' — две ступени взрыва, первая '+firstKind,()=>{
+		const {room,h,ally}=makeParty('stormcaller',[item,'debt','lantern','ward','pipes']);
+		room.moveEnemies=()=>null;
+		ally.x=item==='duo-chain'?240:570;
+		const kit=h.bossItems;
+		const x=item==='catcher-glove'?290:item==='lamp'?150:95;
+		const first=enemy(room,h,firstKind==='bloater'?'bloater':'brute',x,0,1000);
+		first.hp=1;
+		// Кукла выбирает элиту. Предметный удар добивает её в пределах бюджета.
+		if (firstKind==='volatile') first.elite='volatile';
+		else if (item==='pin-doll') first.elite='armored';
+		room.rebuildGrid();
+		if (item==='lamp') {
+			kit.flames=3;
+			h.weapons.get(h.startWeapon).t=0;
+		} else if (item==='catcher-glove') {
+			room.hostile.push({id:room.nextId++,x:35,y:0,vx:0,vy:0,r:3,life:2,dmg:1,from:'spitter'});
+			dash(room,h);
+		} else if (item==='pin-doll' || item==='strange-hide') {
+			const fodder=enemy(room,h,'ghoul',x-36,0,1);
+			if (item==='strange-hide') kit.hide={kind:'volatile',start:0,end:25};
+			room.step(dt);
+			room.hurtEnemy(fodder,2,item==='pin-doll'?ally:h);
+		}
+		for (let i=0;i<30 && !first.dead;i++) room.step(dt);
+		assert.ok(first.dead,'первичный удар');
+		assert.ok(h.dmgBy[item==='lamp'?h.startWeapon:item]>0);
+		h.weapons.get(h.startWeapon).t=Infinity;
+		const beyond=d=>item==='lamp'?[x+d,0]:[x,d];
+		const second=enemy(room,h,firstKind==='bloater'?'brute':'bloater',...beyond(55),1);
+		if (firstKind==='bloater') second.elite='volatile';
+		const last=enemy(room,h,'ghoul',...beyond(110),1);
+		const witness=enemy(room,h,'brute',...beyond(111),1000);
+		// Только взрывы достают за пределы рывка, кукольной связи и шнура.
+		const kills=h.kills, souls=kit.souls ?? 0, pipes=kit.pipes ?? 0;
+		ally.bossItems.ids.push('ward');
+		[ally.x,ally.y]=beyond(12);
+		ally.iframes=0;
+		const taken=ally.taken;
+		kit.debts=[{paid:6,kills:9,end:room.time+3}];
+		for (let i=0;i<52;i++) room.step(dt);
+		assert.ok(second.dead && last.dead);
+		assert.equal(h.kills,kills+2);
+		assert.equal(witness.maxHp-witness.hp,ENEMIES.bloater.blastEnemyDmg);
+		assert.equal(h.dmgBy.blast,2+ENEMIES.bloater.blastEnemyDmg);
+		assert.equal(kit.souls ?? 0,souls);
+		assert.equal(kit.debts[0]?.kills,9);
+		assert.equal(kit.pipes ?? 0,pipes);
+		assert.ok(ally.taken>taken,'взрыв задел носителя Оберега');
+		assert.equal(ally.bossItems.runes,0);
+	});
+}
+
+for (const item of ['duo-chain','strange-hide']) for (const reason of ['взлёт','падение','обрыв']) test(item+' при прерывании рывка — '+reason,()=>{
+	const {room,h,ally}=party(item);
+	const chainOwner=item==='duo-chain'?h:ally, partner=chainOwner===h?ally:h;
+	if (chainOwner===ally) ally.bossItems.ids.push('duo-chain');
+	ally.x=170;
+	if (reason==='взлёт') {
+		room.handle(h.pid,{t:'evolution-ready'});
+		room.time=nextMoment(room,h)-3*dt;
+	}
+	if (item==='strange-hide') h.bossItems.hide={kind:'blink',start:room.time,end:room.time+25};
+	room.step(dt);
+	dash(room,h);
+	room.step(dt);
+	assert.ok(h.dash && chainOwner.bossItems.partner===partner.pid);
+	const x=h.x, end=h.bossItems.hide?.end;
+	if (reason==='взлёт') {
+		room.step(dt); assert.ok(h.flight);
+		room.handle(h.pid,{t:'evolution-pick',id:h.flight.id,i:0});
+	} else {
+		if (reason==='падение') room.hurtPlayer(h,1e6,'boss:shot');
+		else { room.setOffline(h.pid,true); room.setOffline(h.pid,false); }
+		assert.equal(h.st,1);
+		room.manualRevive(h,[ally]);
+	}
+	room.step(dt);
+	assert.equal(h.dash,null);
+	assert.equal(h.x,x);
+	assert.ok(!chainOwner.bossItems.partner);
+	const key=room.snapshot().bossItems[h.pid];
+	assert.equal(key.hide?.end,end);
+	for (let i=0;i<62;i++) room.step(dt);
+	assert.equal(chainOwner.bossItems.partner,partner.pid);
 });

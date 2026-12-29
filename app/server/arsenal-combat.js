@@ -83,6 +83,7 @@ function build(room, h, source, scale = 1) {
 	const factor = h.mods.dmgMul * scale * lane[n] * lamp;
 	const src = {
 		...source,
+		...(lamp > 1 ? { lampBoost: true } : {}),
 		smithy: {
 			// Four-player waves can bury ranged attacks under the mob count.
 			// Keep the extra clear off both boss budgets.

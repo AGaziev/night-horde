@@ -18,6 +18,7 @@ const hook = registerHooks({resolve(id,context,next) {
 const { Game } = await import('../public/js/game.js');
 const { Net } = await import('../public/js/net.js');
 hook.deregister();
+const nativeFetch = globalThis.fetch;
 const path = name => fileURLToPath(new URL(name,import.meta.url));
 
 async function until(read) {
@@ -53,7 +54,6 @@ async function server(t) {
 
 async function connect(srv, kind, delay, session, attempt=1) {
 	const {origin} = srv;
-	const nativeFetch = globalThis.fetch;
 	const {sid,tab} = session ?? await (await nativeFetch(origin+'/api/session')).json();
 	const net = Object.assign(Object.create(Net.prototype),{
 		sid,tab,attempt,transport:kind,connected:true,outbox:[],handlers:new Map(),snapDec:new SnapshotDecoder(),
@@ -168,5 +168,50 @@ for (const kind of ['WS','SSE']) {
 		steer(next);
 		await until(async ()=>(await srv.inspect()).spirit.dx===1);
 		assert.ok((await srv.inspect({ticks:1})).spirit.x > before.spirit.x);
+	});
+}
+
+for (const kind of ['WS','SSE']) for (const replace of [false,true]) {
+	test(kind+' — семь предметов, ответ 430 мс, '+(replace?'смена вкладки':'обрыв'),async t=>{
+		const srv=await server(t);
+		const first=await connect(srv,kind,430);
+		await srv.inspect({equipment:true,ticks:1});
+		assert.ok(first.game.requestDash({dashSource:'key',vector:()=>({x:1,y:0})}));
+		await until(async ()=>(await srv.inspect()).request===1);
+		await srv.inspect({ticks:1});
+		const original=await until(()=>{
+			const kits=first.game.latest()?.bossItems;
+			return kits?.[first.game.me]?.glove?.count===1 && kits;
+		});
+		const owner=original[first.game.me];
+		assert.equal(owner.flames,3);
+		assert.ok(owner.partner && owner.threads.length && owner.ready['coffin-nail']);
+		assert.ok(original[owner.partner].pack>=5);
+		let session=first;
+		if (replace) {
+			session=await (await nativeFetch(srv.origin+'/api/session?sid='+first.sid)).json();
+			assert.ok(session.tab>first.tab);
+		} else {
+			await first.disconnect();
+			await until(async ()=>(await srv.inspect()).offline);
+			await srv.inspect({ticks:1});
+		}
+		const next=await connect(srv,kind,430,session,2);
+		const key=next.received.find(m=>m.t==='s' && m.K===1);
+		const kit=key.bossItems[next.game.me];
+		assert.deepEqual(kit.ids,owner.ids);
+		assert.deepEqual(key.bossItems[owner.partner].ids,['cursed-crown']);
+		assert.ok(key.bossItems[owner.partner].pack>=5);
+		assert.deepEqual(kit.hide,owner.hide);
+		assert.deepEqual(kit.ready,owner.ready);
+		assert.equal(kit.flames,owner.flames);
+		assert.equal(kit.partner,replace?owner.partner:null);
+		assert.equal(kit.glove?.count ?? 0,replace?1:0);
+		assert.equal(kit.threads.length,replace?owner.threads.length:0);
+		assert.ok(key.bossFields.some(f=>f.id==='coffin-nail'));
+		await pause(430);
+		const state=await srv.inspect({ticks:16});
+		assert.equal(state.request,1);
+		assert.equal(state.x,replace?180:40);
 	});
 }
