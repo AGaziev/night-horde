@@ -13,7 +13,7 @@ import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
 import { LIVING_PROTOCOL } from '../public/js/snapshot-codec.js';
 import { plainItemClients } from './boss-item-snapshot.js';
-import { PROTO, EVENT_RESUME_PROTO, clientProto } from './snapshot-codec.js';
+import { PROTO, EVENT_RESUME_PROTO, clientProto, legacyGemClients } from './snapshot-codec.js';
 import { TICK_HZ, GAME_VERSION, MAX_PLAYERS, smithyEnabled, forgeItemsEnabled, forgeLevelsEnabled } from '../public/shared/content.js';
 import { ProgressStore, vibeBackend, bitrixUid, progressMsg, progressJson, unlockedOf, isoWeek, hatMsg } from './storage.js';
 import { shopError, utcDay, OG_DAY_CAP } from '../public/shared/shop.js';
@@ -279,6 +279,7 @@ function scheduleRemoval(s, ms) {
 		if (s.uid) store.release(s.uid);
 		clientProto.delete(s.pid);
 		plainItemClients.delete(s.pid);
+		legacyGemClients.delete(s.pid);
 		hub.removePlayer(s.pid);
 	}, ms);
 }
@@ -335,6 +336,8 @@ function attach(s, conn, url) {
 	clientProto.set(s.pid, proto);
 	if (url.searchParams.get('kit') === '1') plainItemClients.delete(s.pid);
 	else plainItemClients.add(s.pid);
+	if (url.searchParams.get('gp') === '1') legacyGemClients.delete(s.pid);
+	else legacyGemClients.add(s.pid);
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid, protocolChanged);
 	conn.send(progressJson(progressMsg(store, s.uid ? store.record(s.uid) : null), proto), false);

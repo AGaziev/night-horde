@@ -99,6 +99,7 @@ const MAX_HORDE_FX = 80;
 const FALL_LIMIT = { full: 24, lite: 8 };
 const GEM_REVEAL_DELAY = .150;
 export const GEM_EMERGE_TIME = .10;
+export const GEM_FLASH_TIME = .22;
 // Enemies are flat records of E_STRIDE: [id, type, x, y, hpPct, stateBits].
 export const E_STRIDE = 6;
 const LORD_TYPE = ENEMY_TYPES.indexOf('boss');
@@ -208,6 +209,55 @@ function trackHuntChest(snap, previous) {
 	} else {
 		if (chest && !snap.fin) snap.huntChest = chest;
 		if (previous?.huntGift && snap.tm < previous.huntGift.at+1.2) snap.huntGift = previous.huntGift;
+	}
+}
+
+const MAGNET_ITEM = ITEM_TYPES.indexOf('magnet');
+
+export function groundCallAt({ a, b, tm }) {
+	if (tm >= b.tm || !a) return b.groundCall;
+	if (tm >= b.callTakenAt) return null;
+	return a.groundCall;
+}
+
+function prepareGroundPicks(snap, last) {
+	for (let i = 0; i < snap.it.length; i += 4) {
+		if (snap.it[i + 1] !== MAGNET_ITEM) continue;
+		snap.groundCall = { id: snap.it[i], x: snap.it[i + 2], y: snap.it[i + 3] };
+		snap.callArrived = snap.groundCall.id !== last?.groundCall?.id;
+		break;
+	}
+	const item = snap.fx.findIndex(ev => ev?.[0] === 'item' && ev[2] === MAGNET_ITEM);
+	let oldCall;
+	if (item >= 0) {
+		// В прежнем пакете шаг того же такта мог уже содержать весь запас до события предмета.
+		const ownStep = ev => ev?.[0] === 'footgem' && !ev[8] && ev[1] === snap.fx[item][1];
+		oldCall = snap.fx.slice(item + 1).find(ownStep) ?? snap.fx.slice(0, item).findLast(ownStep);
+	}
+	for (const ev of snap.fx) {
+		if (ev?.[0] !== 'footgem') continue;
+		const [, pid, x, y, ms, tier, cool, ids, kind] = ev;
+		const start = ms / 1000;
+		const call = kind === 2 || (!kind && ev === oldCall);
+		if (call) snap.callTakenAt = start;
+		const points = [];
+		let best = kind ? { x, y, tier } : null;
+		for (const id of ids) {
+			const j = last?.gIdx.get(id);
+			if (j === undefined || snap.gIdx.has(id)) continue;
+			const reveal = last.gemReveal?.get(id);
+			if (reveal >= start) continue;
+			(snap.gemTaken ??= new Map()).set(id, start);
+			if (reveal !== undefined) (snap.gemReveal ??= new Map()).set(id, reveal);
+			const row = last.g.slice(j, j + 4);
+			(snap.groundBeforePickup ??= snap.g.slice()).push(...row);
+			snap.beforeBreakGems?.push(...row);
+			const point = { x: row[1], y: row[2], tier: row[3] & 3 };
+			if (call) points.push(point);
+			if (!best || point.tier > best.tier) best = point;
+		}
+		if (best && (!call || !points.some(p => p.x === best.x && p.y === best.y))) points.push(best);
+		(snap.gemPicks ??= []).push({ pid, start, call, points, count: ids.length, tier, cool });
 	}
 }
 
@@ -1071,11 +1121,6 @@ export class Game {
 		this.trackSpearRams(snap, prevTm === null ? null : last);
 		if (this.ruleset === 'living' && snap.fin && prevTm !== null && !this.frozen && !this.awaitingSnapshot
 			&& tm - prevTm <= MAX_LORD_HIT_DELAY && snap.fx.some(ev => ev?.[0] === 'lcontact')) splitLordHits(snap, last);
-		if (this.forgeLevels && snap.fx.some(ev => ev?.[0] === 'footgem')) {
-			this.hasGroundPicks = true;
-			snap.gemSteps = snap.fx.filter(ev => ev?.[0] === 'footgem');
-			snap.fx = snap.fx.filter(ev => ev?.[0] !== 'footgem');
-		}
 		// Молот может попасть между снимками, а к концу снимка железо уже стоит в другом месте.
 		if (this.forgeLevels && snap.fx.some(datedAnvilHit)) {
 			snap.anvilHits = snap.fx.filter(datedAnvilHit);
@@ -1184,19 +1229,11 @@ export class Game {
 			}
 		}
 		if (this.forgeLevels && prevTm !== null) prepareStormBreak(last, snap, msg.stormDrops, this.players);
-		// Клиент уже получил снятие кристалла, пока ещё показывает предыдущий шаг.
-		// Сохраняем только подтверждённые ID, видимые в предыдущем снимке.
-		if (last && prevTm !== null && snap.gemSteps) for (const ev of snap.gemSteps) {
-			for (const id of ev[7]) {
-				const j = last.gIdx.get(id);
-				if (j === undefined || snap.gIdx.has(id)) continue;
-				const until = ev[4] / 1000, reveal = last.gemReveal?.get(id);
-				if (reveal >= until) continue;
-				(snap.gemTaken ??= new Map()).set(id, until);
-				if (reveal !== undefined) (snap.gemReveal ??= new Map()).set(id, reveal);
-				const row = last.g.slice(j, j + 4);
-				(snap.groundBeforePickup ??= snap.g.slice()).push(...row);
-				snap.beforeBreakGems?.push(...row);
+		if (this.forgeLevels) {
+			prepareGroundPicks(snap, prevTm === null ? null : last);
+			if (snap.gemPicks) {
+				this.hasGroundPicks = true;
+				snap.fx = snap.fx.filter(ev => ev?.[0] !== 'footgem');
 			}
 		}
 
@@ -2077,7 +2114,7 @@ export class Game {
 
 	applyEffects() {
 		const rt = this.view.tm;
-		compact(this.gemFlashes, flash => rt - flash.start < 0.22);
+		compact(this.gemFlashes, flash => rt - flash.start < GEM_FLASH_TIME);
 		const n = this.snaps.length;
 		if (this.findField) {
 			this.findEffects = this.findEffects.filter(ev => findEffectLive(ev,rt));
@@ -2092,14 +2129,15 @@ export class Game {
 		}
 		for (let i = 0; i < n; i++) {
 			const s = this.snaps[i];
-			if (s.gemSteps?.length) compact(s.gemSteps, ev => {
-				const start = ev[4] / 1000;
+			if (s.gemPicks?.length) compact(s.gemPicks, pick => {
+				const { start, pid, call } = pick;
 				if (rt < start) return true;
-				if (rt - start < 0.22) {
-					if (!this.gemFlashes.some(f => f.pid === ev[1] && start - f.start < .1)) {
-						this.gemFlashes.push({ pid: ev[1], x: ev[2], y: ev[3], start });
+				if (rt - start < GEM_FLASH_TIME) {
+					for (const point of pick.points) {
+						if (!call && this.gemFlashes.some(f => f.pid === pid && start - f.start < .1)) break;
+						this.gemFlashes.push({ ...point, pid, start, call });
 					}
-					if (ev[1] === this.me && this.sound?.ready()) this.sound.gem(ev[7].length, ev[5] === 3, !!ev[6]);
+					if (pid === this.me && this.sound?.ready()) this.sound.gem(pick.count, pick.tier === 3, !!pick.cool);
 				}
 				return false;
 			});
@@ -2133,6 +2171,7 @@ export class Game {
 			}
 			if (wait) continue;
 			s.applied = true;
+			if (s.callArrived && rt - s.tm < .3) this.onEvent('groundcall');
 			this.fxTm = s.tm;
 			for (const ev of s.fx) if (Array.isArray(ev)) {
 				if (rescueEvent(ev)) this.rescueEffect(ev, s);

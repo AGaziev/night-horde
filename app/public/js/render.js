@@ -22,7 +22,7 @@ const saltPreview = typeof Image === 'function' ? Object.assign(new Image(), {
 }) : null;
 // #157: the team mark in the world is its pixel icon (sprites/marks.png), not a caption; `ready` only after the load.
 const markStrip = typeof Image === 'function' ? Object.assign(new Image(), { src: MARK_STRIP_FILE }) : null;
-import { P, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE, GEM_EMERGE_TIME } from './game.js';
+import { P, groundCallAt, displayHealth, wardCharges, lerpEnemy, E_STRIDE, TR_STRIDE, ZK_FIRE, ZK_CLOUD, ZK_LIGHT, ZK_FURROW, COAL_LIFE, GEM_EMERGE_TIME, GEM_FLASH_TIME } from './game.js';
 import { drawRamSpear, drawRamTurf, ramPose } from './evo-spearmaiden.js';
 import { airPose, drawEvolutionLanding, drawEyeFlares, drawFlightPlume, flightAt, flightMotion, stamp } from './evo-sprites.js';
 import { statueSheet, glassSheet, flask as drawFlask, puddle as drawMixture } from './evo-alchemist.js';
@@ -439,6 +439,9 @@ export class Renderer {
 			if (game.enemyFalls?.length || (!view.b.applied && view.b.fallBodies?.size)) this.drawEnemyFalls(ctx, game, now);
 			this.drawItemZones(ctx, game, now);
 			const bossKits = view.b?.bossItems ?? view.a?.bossItems;
+			const call = groundCallAt(view);
+			const drawCall = call && this.visible(call.x, call.y);
+			const groundPickArt = game.gemFlashes?.length || drawCall;
 			const itemWarnings = bossKits && Object.values(bossKits).some(kit => kit.ids?.some(id => gearAboveCrowd.has(id)));
 			const swarm = bossKits && Object.values(bossKits).some(kit => kit.bats != null);
 			if (view.a?.bossFields?.length || view.b?.bossFields?.length || bossKits) this.bossFields?.(ctx, this, game, false);
@@ -461,7 +464,6 @@ export class Renderer {
 				this.drawGems(ctx, view, now);
 				findGround(ctx, this, game);
 			}
-			if (game.gemFlashes?.length) this.drawGemFlashes(ctx, game);
 			this.drawWarns(ctx, game, now);
 			if (game.lordCasts?.length) drawLordGround(ctx, this.sprites, game);
 			this.drawTraps(ctx, view.b, now, game);
@@ -490,7 +492,7 @@ export class Renderer {
 				this.bossCompanions?.(ctx, this, game);
 			}
 			if (this.guard) this.drawGuards(ctx, this.guard);
-			if (!this.lordFrame && !game.findField && !swarm && !itemWarnings) this.drawWarnEdges(ctx, game, now);
+			if (!this.lordFrame && !game.findField && !swarm && !itemWarnings && !groundPickArt) this.drawWarnEdges(ctx, game, now);
 			if (game.lordCasts?.length) drawLordCasts(ctx, this.sprites, game);
 			this.drawPlayers(ctx, game, now);
 			if (!this.apart) this.drawWaltzHeroes(ctx, game, now);
@@ -514,11 +516,17 @@ export class Renderer {
 				this.drawPlayers(ctx, game, now, true);
 				this.drawWaltzHeroes(ctx, game, now); // the snare on his feet stays over him
 			}
+			if (drawCall) {
+				const hearth = this.sprites?.get('ground_call');
+				if (hearth) blit(ctx, hearth, 0, call.x, call.y + 12, 1, false);
+				else drawItem(ctx, 'magnet', call.x, call.y, now, 0, this.sprites?.get('item_magnet'));
+			}
+			if (game.gemFlashes?.length) this.drawGemFlashes(ctx, game);
 			if (swarm) this.bossSwarm?.(ctx, this, game);
 			if (game.findField) {
 				findHeroes(ctx, this, game);
 			}
-			if (!this.lordFrame && (game.findField || swarm || itemWarnings)) this.drawWarnEdges(ctx, game, now);
+			if (!this.lordFrame && (game.findField || swarm || itemWarnings || groundPickArt)) this.drawWarnEdges(ctx, game, now);
 			this.drawHostile(ctx, game, now); // #701: over every friendly effect and damage number
 			this.drawFinale(ctx, game, now, vx0, vy0, vx1, vy1);
 			this.drawMidnight(ctx, game, now, vx0, vy0, vx1, vy1);
@@ -1001,9 +1009,11 @@ export class Renderer {
 		if (!sheet) return;
 		for (const flash of game.gemFlashes) {
 			if (!this.visible(flash.x, flash.y)) continue;
-			const age = (game.view.tm - flash.start) / 0.22;
+			const age = (game.view.tm - flash.start) / GEM_FLASH_TIME;
 			const frame = Math.min(2, Math.max(0, Math.floor(age * 3)));
-			blit(ctx, sheet, frame, flash.x + 11, flash.y + 20, 1, false);
+			const scale = (flash.call ? .50 : .90) + .13 * flash.tier;
+			const strip = flash.tier >= 2 && sheet.frames === 6 ? 3 : 0;
+			blit(ctx, sheet, strip + frame, flash.x, flash.y, scale, false);
 		}
 	}
 
@@ -3662,6 +3672,7 @@ export class Renderer {
 		for (let i = 0; i + 4 <= it.length; i += 4) {
 			const x = it[i + 2], y = it[i + 3];
 			if (!this.visible(x, y)) continue;
+			if (it[i] === snap.groundCall?.id) continue;
 			const ti = it[i + 1] | 0;
 			if (ti >= ITEM_TYPES.length) { this.drawRelicDrop(ctx, RELIC_IDS[ti - ITEM_TYPES.length], x, y + Math.sin(now * 3 + it[i]) * 2); continue; }
 			const type = ITEM_TYPES[ti];
@@ -5823,6 +5834,12 @@ export class Renderer {
 			const s = this.toScreen(o.x, o.y, this.tmp);
 			if (!this.onScreen(s)) add(s, { id: `item${o.x},${o.y}`, pulse, color: '#ffd54f', name: o.kind === 'chest' ? 'Сундук' : 'Осколок', icon: '★' });
 		}
+		const call = groundCallAt(game.view);
+		if (call) {
+			const s = this.toScreen(call.x, call.y, this.tmp);
+			if (!this.onScreen(s)) add(s, { id: 'groundcall', pulse, color: '#ffc16a', icon: '◆',
+				name: `Зов углей · ${Math.round(Math.hypot(call.x - this.camX, call.y - this.camY))} ед.` });
+		}
 		// Off-screen event spot (altar, cursed chest, golden shade) gets a gold arrow; the star shard has its item arrow.
 		const ev = game.event();
 		if (ev && !((ev.def.id === 'fog' && !b.slotSmall) || ev.def.id === 'streak' || (ev.def.id === 'cursed' && ev.phase === 1) || (ev.def.id === 'star' && ev.phase === 1))) {
@@ -6276,6 +6293,16 @@ export class Renderer {
 			if (kind !== 'chest' && kind !== 'star') continue;
 			at(it[i + 2], it[i + 3], p);
 			ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
+		}
+		const call = groundCallAt(game.view);
+		if (call) {
+			at(call.x, call.y, p);
+			const hearth = this.sprites?.get('ground_call');
+			if (hearth) blit(ctx, hearth, 0, p.x, p.y + 7, .36, false);
+			else {
+				ctx.fillStyle = '#ffc16a';
+				ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+			}
 		}
 		if (b.route) for (const point of b.route.points) {
 			at(point.x,point.y,p);

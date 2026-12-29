@@ -67,7 +67,7 @@ import { smithyClock, initSmithy, sendSmithy, grantOwnCard, smithyAction, smithy
 import { mailMul, strikeHp, liftSpeed, liftHp, shareCup } from './forge-vitals.js';
 import { projectControlPoint, projectControlSeparation, controlPointDiffers, controlScale as observedControlScale, lockDelivered } from './control-observation.js';
 import { newSupport, supportStats, activeWardGift, expireWardGift, canReceiveWardGift, deferWardGift, healSupport, controlTick, timedControl, resolveControl } from './support.js';
-import { SnapshotEncoder, PROTO, EVENT_RESUME_PROTO, BOSS_ITEM_PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
+import { SnapshotEncoder, packFx, packGroundSteps, legacyGemClients, PROTO, EVENT_RESUME_PROTO, BOSS_ITEM_PROTO, clientProto, isLegacy, needsLegacyRows, isCompatible } from './snapshot-codec.js';
 import { HordeMode } from './horde-mode.js';
 import { HORDE_ARENA, HORDE_LIMITS, HORDE_MAX_HEROES, HORDE_RULESET, HORDE_SECONDS, HORDE_BOSS_AT, HORDE_BOSS_TYPE, HORDE_COMBAT, clampHordePosition } from '../public/shared/horde-content.js';
 import { sanitizeCosmetic } from '../public/shared/cosmetics.js';
@@ -6321,6 +6321,7 @@ export class Room {
 			case 'magnet':
 				if (this.forgeLevels) {
 					for (const g of this.gems) this.collectGem(h, g.xp, g.cool, g);
+					if (this.gems.length) h.gemStep[8] = 2;
 					this.gems.length = 0;
 				} else for (const g of this.gems) g.pull = h;
 				break;
@@ -8951,13 +8952,18 @@ export class Room {
 	collectGem(h, xp, cool = false, gem = null) {
 		if (this.forgeLevels && gem) {
 			const at = Math.round(this.time * 1000);
+			const tier = gemTier(gem.base ?? xp, gem.gold);
 			let ev = h.gemStep;
 			if (!ev || ev[4] !== at) {
-				ev = ['footgem', h.pid, Math.round(h.x), Math.round(h.y), at, 0, 1, []];
+				ev = ['footgem', h.pid, Math.round(gem.x), Math.round(gem.y), at, tier, 1, [], 1];
 				this.fx.push(ev);
 				h.gemStep = ev;
 			}
-			if (gem.gold) ev[5] = 3;
+			if (tier > ev[5]) {
+				ev[2] = Math.round(gem.x);
+				ev[3] = Math.round(gem.y);
+				ev[5] = tier;
+			}
 			if (!cool) ev[6] = 0;
 			ev[7].push(gem.id);
 		}
@@ -9371,7 +9377,7 @@ export class Room {
 			tr.push(t.id, Math.round(t.x), Math.round(t.y), kind, t.owner.pid, Math.round(t.r));
 		}
 		const it = [];
-		for (const i of this.items) if (visible(i.x, i.y)) it.push(i.id, i.type, Math.round(i.x), Math.round(i.y));
+		for (const i of this.items) if (i.groundCall || visible(i.x, i.y)) it.push(i.id, i.type, Math.round(i.x), Math.round(i.y));
 		// #151 wave 2: a dropped item rides the item channel as type ITEM_TYPES.length + its index in RELIC_IDS.
 		for (const g of this.relicDrops ?? []) if (visible(g.x, g.y)) it.push(g.id, ITEM_TYPES.length + RELIC_IDS.indexOf(g.relic), Math.round(g.x), Math.round(g.y));
 		const boss = this.bosses.find((x) => !x.dead);
@@ -9503,7 +9509,15 @@ export class Room {
 		if (!compact) this.itemSnapshot = null;
 		const world = items ? {...msg} : msg;
 		if (items) { delete world.bossItems; delete world.bossFields; }
-		const out = this.snapCodec.encode(world);
+		const steps = this.forgeLevels && world.fx.some(ev => ev[0] === 'footgem')
+			? world.fx.filter(ev => ev[0] === 'footgem') : null;
+		const out = this.snapCodec.encode(steps ? { ...world, fx: world.fx.filter(ev => ev[0] !== 'footgem'),
+			gp: packGroundSteps(steps, world.tm) } : world);
+		let legacyFx, legacyDelta, legacyKey;
+		const oldGemWire = wire => {
+			const { gp, ...base } = wire;
+			return JSON.stringify({ ...base, ...legacyFx });
+		};
 		let delta = null, key = null, plain = null;
 		// #135: the Horde director never receives the heroes' team marks. `mk` is a raw field, not a codec
 		// channel, so dropping it for one recipient leaves the shared delta state intact.
@@ -9515,6 +9529,16 @@ export class Room {
 			const v = pid === hideFrom ? blind : null;
 			let json;
 			const keyFrame = out.isKey || this.needKey.has(pid);
+			const legacyGems = steps && legacyGemClients.has(pid);
+			if (legacyGems && !legacyFx) {
+				// Старая вкладка рисует одну искру у подобравшего, в том числе при сборе всего поля.
+				const fx = world.fx.map(ev => {
+					if (ev[0] !== 'footgem') return ev;
+					const hero = world.p.find(p => p[0] === ev[1]);
+					return ['footgem', ev[1], hero?.[1] ?? ev[2], hero?.[2] ?? ev[3], ev[4], ev[5] === 3 ? 3 : 0, ev[6], ev[7]];
+				});
+				legacyFx = packFx(fx, Math.round(world.tm * 1000));
+			}
 			if (needsLegacyRows(pid)) {
 				const shortTraps = clientProto.get(pid) < 42;
 				const format = shortTraps ? 'plain5' : 'plain6';
@@ -9532,8 +9556,10 @@ export class Room {
 					if (active.length) full.emberTimes = [...(msg.emberTimes ?? []), ...active.flatMap(z => [z.id, z.emberBorn, z.emberUntil])];
 					return full;
 				};
-				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
-			} else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
+				if (legacyGems) json = legacyKey ??= oldGemWire(make());
+				else json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
+			} else if (legacyGems) json = legacyDelta ??= oldGemWire(out.delta);
+			else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
 			let message = v?.msg ?? world;
 			if (items) {
 				const extra = items(pid, keyFrame, plainItemClients.has(pid) || needsLegacyRows(pid));

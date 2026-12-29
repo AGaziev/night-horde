@@ -11,6 +11,7 @@ export const KEY_EVERY = 10;
 
 // pid -> protocol the client announced on connect; absent means the current one (tests, bots).
 export const clientProto = new Map();
+export const legacyGemClients = new Set();
 export const isLegacy = (pid) => (clientProto.get(pid) ?? PROTO) < PROTO;
 // 44 reads the current key/delta channels. Its FX reader skips the optional author.
 // Keep the stricter version gates for daily, Horde and wallet commands.
@@ -84,6 +85,26 @@ class TokenWriter {
 }
 
 const same = (a, b) => a === b || (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b));
+
+// Каждая строка содержит точку одного подбора и ID снятых кристаллов.
+// Время относительно снимка, ID после первого — относительно предыдущего.
+export function packGroundSteps(steps, tm) {
+	const w = new TokenWriter();
+	for (const [, pid, x, y, at, tier, cool, ids, kind] of steps) {
+		w.uint(pid);
+		w.int(at - tmMilliOf(tm));
+		w.int(x);
+		w.int(y);
+		w.uint(tier + 4 * cool + (kind === 2 ? 8 : 0));
+		w.uint(ids.length);
+		let prev = 0;
+		for (const id of ids) {
+			w.int(id - prev);
+			prev = id;
+		}
+	}
+	return w.s;
+}
 
 export function packFx(fx, tmMilli) {
 	const side = [];

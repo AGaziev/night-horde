@@ -1090,6 +1090,10 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg === state.me) ui.banner(`${RELICS.totem.icon} Тотем спас от гибели`);
 			else ui.toast(`${game.meta(arg).name}: тотем спас от гибели`, 'info');
 			break;
+		case 'groundcall':
+			ui.toast('Зов углей! Подберите очаг, чтобы собрать весь опыт на поле.', 'info');
+			sound.ui();
+			break;
 		case 'item': {
 			const def = ITEMS[arg2];
 			if (!def) break;
