@@ -603,3 +603,53 @@ test('#867 Два камня дают один гром, его радиус р�
 		assert.equal(a.stat('path'),rank === 3 ? 1 : 0);
 	}
 });
+
+test('#867 Громовая стрела III хранит силу от поджигания до взрыва', () => {
+	const { a, g, reach } = stone(['stormcallerArrow']);
+	a.h.smithy.paths = { stormcallerArrow: 3 };
+	Object.assign(a.h.bossItems, { ids: ['lamp'], flames: 2, nextFlame: Infinity });
+	reach();
+	const power = a.h.arsenalPower;
+	const e = a.foe(g.x - a.h.x, g.y - a.h.y);
+	e.speed = 0;
+	a.h.bossItems.flames = 0;
+	a.h.mods.dmgMul *= 2;
+	const hits = [], hurt = a.room.hurtEnemy;
+	a.room.hurtEnemy = function(target, amount, owner, src, ...rest) {
+		if (target === e && owner === a.h) hits.push({ amount, src });
+		return hurt.call(this, target, amount, owner, src, ...rest);
+	};
+	a.go(ARROW.fuse + .2);
+	const thunder = hits.find(hit => hit.src.arsenalEffect === 'stormcallerArrow');
+	assert.ok(thunder?.src.lampBoost);
+	assert.equal(thunder.amount, power * THUNDER[0].power);
+	const child = hits.find(hit => hit.src.arsenalHit);
+	assert.ok(child?.src.lampBoost);
+	assert.equal(child.src.arsenalHit.power, power);
+});
+
+test('#867 Туча III сохраняет силу рывка, включая три дочерние грозы', () => {
+	const a = arena(['stormcallerPet']);
+	a.h.smithy.paths = { stormcallerPet: 3 };
+	calm(a);
+	for (const x of [95, 335]) for (let i = -2; i <= 2; i++) a.foe(x, i * 38).speed = 0;
+	a.go(dt);
+	a.h.arsenalState.stormcallerPet.n = FULL;
+	Object.assign(a.h.bossItems, { ids: ['lamp'], flames: 2, nextFlame: Infinity });
+	a.dash();
+	const power = a.h.arsenalPower;
+	a.h.bossItems.flames = 0;
+	a.h.mods.dmgMul *= 2;
+	const hits = [], hurt = a.room.hurtEnemy;
+	a.room.hurtEnemy = function(e, amount, owner, src, ...rest) {
+		if (owner === a.h && src.weapon === 'lightning') hits.push(src);
+		return hurt.call(this, e, amount, owner, src, ...rest);
+	};
+	a.go(2.7);
+	assert.equal(a.stat('path'), 3);
+	assert.ok(hits.some(src => src.arsenalHit) && hits.some(src => src.arsenalEffect === 'stormcallerPet'));
+	for (const src of hits) {
+		assert.ok(src.lampBoost);
+		assert.equal(src.arsenalHit?.power ?? src.emberPower, power);
+	}
+});

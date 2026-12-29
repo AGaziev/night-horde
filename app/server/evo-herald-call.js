@@ -61,7 +61,7 @@ function leg(c, v) {
 }
 
 export function begin(c, v, damage, src) {
-	v.call = { bend: bendAt(c, v), part: 0, born: c.room.time, leg: 0, legs: c.b.heraldPeal ? 6 : 2, damage, src, half: width(c) };
+	v.call = { cast: c, bend: bendAt(c, v), part: 0, born: c.room.time, leg: 0, legs: c.b.heraldPeal ? 6 : 2, damage, src, half: width(c) };
 	leg(c, v);
 	count(c.h, 'heraldCall');
 }
@@ -104,11 +104,11 @@ export function step(c, v, rang, ringAt) {
 	if (q.bend && !q.part) {
 		q.part = 1;
 		leg(c, v);
-		if (h.smithy.paths.heraldCall === 3) ringAt(q.bend);
+		if (h.smithy.paths.heraldCall === 3) ringAt(q.bend, q.cast, q.damage);
 		return;
 	}
 	q.part = 0;
-	if (back && h.smithy?.paths?.heraldCall === 3) ringAt(v.bell);
+	if (back && h.smithy?.paths?.heraldCall === 3) ringAt(v.bell, q.cast, q.damage);
 	if (++q.leg >= q.legs) { v.call = null; return; }
 	// He has run off beyond the reach of the bell: the sound does not stretch after him, the bell comes to him.
 	if (distance(v.bell, h) > FAR) { v.call = null; return; }

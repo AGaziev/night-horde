@@ -22,6 +22,10 @@ const reason = c => anyone(c.room, c.h, NEAR) || !!anvil(c);
 // Standing: the usual throw gives way to the blow from above.
 export const busy = c => !!c.b.smithBlow && (!!c.s.smithSlam || c.s.still >= STOP && reason(c));
 
+function hotCast(c) {
+	return c.h.weapons.get('orbit')?.anvilT > c.room.time ? { ...c, power: c.power * 1.6 } : c;
+}
+
 function begin(c) {
 	const { room, h, s } = c, now = room.time, chase = s.smithRun?.a ?? null;
 	const look = { near: 66, lean: chase === null ? null : chase + Math.PI };
@@ -32,7 +36,8 @@ function begin(c) {
 	const from = i >= 0 ? s.evo.splice(i, 1)[0].head : w ? w.head : position(h);
 	s.smithWhirl = null;
 	const at = goal ? position(goal) : point(h, (chase ?? 0) + Math.PI, 50);
-	s.smithSlam = { lamp: c.lamp, at: now, hit: now + LIFT, x: at.x, y: at.y, from: { x: from.x - h.x, y: from.y - h.y } };
+	const cast = h.smithy?.paths ? hotCast(c) : null;
+	s.smithSlam = { cast, lamp: c.lamp, at: now, hit: now + LIFT, x: at.x, y: at.y, from: { x: from.x - h.x, y: from.y - h.y } };
 }
 
 function hurt(c, e, power, src, dx, dy) {
@@ -44,8 +49,8 @@ function hurt(c, e, power, src, dx, dy) {
 
 function blow(c, api) {
 	const { room, h, s, b } = c, now = room.time, q = s.smithSlam;
-	c = castLamp(c, q.lamp);
-	const hot = h.weapons.get('orbit')?.anvilT > now, power = c.power * (hot ? 1.6 : 1);
+	c = q.cast ?? castLamp(c, q.lamp);
+	const power = q.cast ? c.power : hotCast(c).power;
 	const rank = h.smithy?.paths?.smithBlow ?? 0;
 	const r = (rank ? 135 : R) * Math.sqrt(c.area), src = api.sourceFor(c), under = new Set();
 	s.smithSlam = null;
@@ -78,7 +83,7 @@ function blow(c, api) {
 	}
 	if (!b.smithCrack) return;
 	const a = distance(h, q) > 12 ? angle(h, q) : (s.smithRun?.a ?? 0) + Math.PI, to = point(q, a, LONG * Math.sqrt(c.area));
-	s.smithCrack = { at: now, from: position(q), to, head: position(q), power, src: splash(c, 'smithCrack'), hit: under, long: distance(q, to) };
+	s.smithCrack = { cast: h.smithy?.paths ? c : null, at: now, from: position(q), to, head: position(q), power, src: splash(c, 'smithCrack'), hit: under, long: distance(q, to) };
 	room.fx.push(['forgefx', h.pid, 31, round(q.x), round(q.y), round(to.x), round(to.y)]);
 	count(h, 'smithCrack');
 }
@@ -87,6 +92,7 @@ function blow(c, api) {
 function split(c, api) {
 	const { room, s } = c, q = s.smithCrack, before = q.head, k = Math.min(1, (room.time - q.at) * SPEED / q.long);
 	q.head = { x: q.from.x + (q.to.x - q.from.x) * k, y: q.from.y + (q.to.y - q.from.y) * k };
+	c = q.cast ?? c;
 	const src = q.src, half = HALF * Math.sqrt(c.area);
 	for (const e of api.nearLine(room, before, q.head, half)) {
 		if (e.dead || q.hit.has(e.id) || api.edge(before, q.head, e) > e.r * .5 + half) continue;

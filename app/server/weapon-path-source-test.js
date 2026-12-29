@@ -102,3 +102,105 @@ test('Вторичный удар предмета сохраняет источ
 	assert.equal(hit.bossItem, true);
 	assert.equal(hit.raw, true);
 });
+
+function moveRoom(hero, move, flames) {
+	const r = new Room('MOVE', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	r.addPlayer(1, '1', hero);
+	r.addPlayer(2, '2', 'knight');
+	r.handle(1, { t: 'weapon-paths', enabled: true });
+	assert.ok(r.start());
+	r.spawn = () => {};
+	r.moveEnemies = () => null;
+	const [h, ally] = r.heroes.values();
+	h.x = h.y = ally.y = 0;
+	ally.x = -450;
+	for (const p of [h, ally]) for (const w of p.weapons.values()) w.t = Infinity;
+	h.smithy.items.push(move);
+	h.arsenal = { [move]: 1 };
+	h.smithy.paths[move] = 3;
+	Object.assign(h.bossItems, { ids: ['lamp', 'lantern', 'debt'], flames, nextFlame: 100,
+		souls: 0, debts: [{ paid: 6, kills: 8, end: 4 }] });
+	const enemy = (type, x, hp) => {
+		const e = r.spawnEnemy(type, [h, ally], 1, [x, 0]);
+		e.hp = e.maxHp = hp;
+		return e;
+	};
+	const cast = () => {
+		r.rebuildGrid();
+		castArsenal(r, h, h.startWeapon, { t: 0 }, dt, 1, r.srcOf(h.startWeapon));
+	};
+	return { r, h, ally, enemy, cast };
+}
+
+for (const flames of [2, 0]) test('Наковальня III наследует бросок · языков при запуске ' + flames, () => {
+	const { r, h, ally, cast, enemy } = moveRoom('smith', 'smithAnvil', flames);
+	h.x = 150;
+	r.step(dt);
+	r.handle(1, { t: 'dash', run: r.runLog.id, request: 1, expiresAt: Date.now() + 1000, x: -1, y: 0 });
+	for (let i = 0; i < 5; i++) r.step(dt);
+	enemy('brute', 200, 1e6);
+	cast();
+	const [parent] = h.arsenalState.evo;
+	if (flames) r.hurtPlayer(h, 10, 'ghoul');
+	else h.bossItems.nextFlame = r.time + 2 * dt;
+	h.hp = 40;
+	h.mods.regen = 0;
+	let child;
+	for (let i = 0; i < 20 && !child; i++) {
+		r.step(dt);
+		child = h.arsenalState.evo.find(q => q.anvilCast);
+	}
+	assert.ok(child);
+	assert.equal(h.bossItems.flames, flames ? 0 : 1);
+	assert.equal(child.damage, parent.damage);
+	assert.equal(!!child.src.lampBoost, !!flames);
+	h.x = -10;
+	const bloater = enemy('bloater', 275, 1);
+	let finisher, other, blastHit;
+	const hurt = r.hurtEnemy;
+	r.hurtEnemy = function(e, damage, owner, src, ...rest) {
+		const dealt = hurt.call(this, e, damage, owner, src, ...rest);
+		if (e === bloater && dealt > 0) finisher = { owner, src };
+		if (e === other && dealt > 0) blastHit = { owner, src };
+		return dealt;
+	};
+	for (let i = 0; i < 10 && !bloater.dead; i++) r.step(dt);
+	assert.ok(bloater.dead);
+	assert.equal(finisher.owner, h);
+	assert.equal(finisher.src, child.src);
+	const blast = r.blasts.find(b => b.kind === 1);
+	assert.equal(blast.owner, h);
+	assert.equal(!!blast.src.bossItem, !!flames);
+	h.x = 65;
+	while (r.time + 2 * dt < blast.t) r.step(dt);
+	other = enemy('ghoul', blast.x, 1);
+	other.y = blast.y + blast.r - 4;
+	for (let i = 0; i < 24; i++) r.step(dt);
+	assert.ok(other.dead);
+	assert.equal(blastHit.owner, h);
+	assert.equal(blastHit.src, blast.src);
+	assert.equal(ally.kills, 0);
+	assert.deepEqual([h.bossItems.souls, h.hp, h.bossItems.debts.length], flames ? [1, 40, 1] : [2, 46, 0]);
+});
+
+test('Перекличка III сохраняет силу начального звона на всех трёх ответах', () => {
+	const { r, h, cast, enemy } = moveRoom('herald', 'heraldCall', 0);
+	enemy('brute', 110, 1e6);
+	cast();
+	for (let i = 0; i < 65; i++) { h.x += 4; r.step(dt); }
+	h.bossItems.flames = 2;
+	cast();
+	const call = h.arsenalState.evo.call;
+	assert.ok(call.bend && call.src.lampBoost);
+	r.hurtPlayer(h, 10, 'ghoul');
+	const waves = new Set();
+	for (let i = 0; i < 90; i++) {
+		r.step(dt);
+		for (const w of h.arsenalState.evo.waves) waves.add(w);
+	}
+	assert.equal(waves.size, 4);
+	for (const w of waves) {
+		assert.equal(w.damage, call.damage);
+		assert.ok(w.src.lampBoost);
+	}
+});

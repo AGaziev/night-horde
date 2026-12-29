@@ -176,8 +176,9 @@ export function step(c, len, api) {
 	}
 	if (!q) return;
 	q.lamp ??= c.lamp;
-	c = castLamp(c, q.lamp);
+	c = q.cast ?? castLamp(c, q.lamp);
 	q.power ??= c.power * (q.hot ? 1.6 : 1);
+	if (h.smithy?.paths) c = q.cast ??= { ...c, power: q.power };
 	q.src ??= api.sourceFor(c);
 	if (!q.out) {
 		// One corner of the keys is one turn, though the path rounds it over a few steps.

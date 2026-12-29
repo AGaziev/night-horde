@@ -884,3 +884,27 @@ test('#867 Сплеча расширяет удар и повторяет его
 		assert.equal(f.stat('path'),rank===3 ? 1 : 0);
 	}
 });
+
+for (const move of ['smithBlow', 'whirl']) test('#867 Бросок из приёма сохраняет силу замаха · ' + move, () => {
+	const f = fight([move]);
+	f.h.smithy.paths = { [move]: 3 };
+	f.quiet();
+	for (const e of pack(f, 150, 60, 12, 1e5)) e.speed = 0;
+	f.foe(60, 0, 1e6).speed = 0;
+	f.foe(380, 150, 1e6).speed = 0;
+	Object.assign(f.h.bossItems, { ids: ['lamp'], flames: 2, nextFlame: Infinity });
+	if (move === 'whirl') f.go(.4, 0, -1);
+	let launchPower, child;
+	f.go(2.5, move === 'whirl' ? 1 : 0, move === 'whirl' ? -1 : 0, () => {
+		const s = f.h.arsenalState;
+		if (launchPower === undefined && (s.smithSlam || s.smithWhirl)) {
+			launchPower = f.h.arsenalPower;
+			f.h.bossItems.flames = 0;
+			f.h.mods.dmgMul *= 2;
+		}
+		child ??= s.evo?.find(q => !q.main && !q.hand);
+	});
+	assert.ok(child && launchPower > 0);
+	assert.equal(child.damage, launchPower);
+	assert.ok(child.src.lampBoost);
+});

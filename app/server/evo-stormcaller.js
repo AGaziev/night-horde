@@ -17,9 +17,9 @@ export function fire(c, src, api) {
 }
 
 // Called with the dash accepted, she still stands at its start.
-export function dash(room, h) {
+export function dash(room, h, cast) {
 	const s = h.arsenalState;
-	if (s && live(room, h)) s.stormDashed = true;
+	if (s && live(room, h)) s.stormDashed = cast ?? true;
 }
 
 export function step(c, dt, old, api) {
@@ -35,7 +35,7 @@ export function step(c, dt, old, api) {
 	run.y += (Math.max(-1, Math.min(1, (h.y - old.y) / dt / speed)) - run.y) * u;
 	cloud.hang(c);
 	hold.step(c, api);
-	if (s.stormDashed) cloud.launch(c);
+	if (s.stormDashed) cloud.launch(s.stormDashed === true ? c : s.stormDashed);
 	s.stormDashed = false;
 	cloud.step(c, dt, api);
 	arrow.step(c, old, run, api);

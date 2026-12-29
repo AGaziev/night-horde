@@ -51,7 +51,7 @@ function ringIron(c, a, b, once, power, pad, boss, q) {
 	if (!q || once?.irons?.has(q) || now - q.rang < PAUSE || edge(a, b, q) > pad + CLOSE) return false;
 	if (once) (once.irons ??= new Set()).add(q);
 	if (h.smithy?.paths?.smithAnvil === 3 && !once?.anvilCast && now >= (q.castAt ?? 0)) {
-		q.cast = true;
+		q.cast = c;
 		q.castAt = now + .8;
 	}
 	const n = gear.smithHeat ? heat(q, now) : 0;
@@ -70,8 +70,8 @@ function ringIron(c, a, b, once, power, pad, boss, q) {
 export function step(c, api) {
 	const { room, h, s } = c, now = room.time;
 	for (const q of [s.smithAnvil, ...(s.oldAnvils ?? [])]) if (q?.cast) {
-		q.cast = false;
-		api.fire(c, q, 'anvil');
+		api.fire(q.cast, q, 'anvil', q.cast.mul);
+		q.cast = null;
 	}
 	if (!s.smithWaves?.length) return;
 	for (const w of s.smithWaves) {

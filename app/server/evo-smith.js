@@ -61,6 +61,7 @@ export function fire(c, src, api) {
 		}
 		throws.push({
 			at: room.time, finale: room.fin, start: position(p), end, head: position(p), hand, main, area,
+			cast: h.smithy?.paths ? c : null,
 			out: Math.max(.22, length / 811), damage: power * mul * (count === 4 ? .5 : count === 2 ? .71 : 1),
 			heavyHammer, longChain, hidden: side && thin, anvilCast: kind === 'anvil',
 			src: side ? api.sourceFor(c) : src, special: !side && !!b.special,
@@ -177,7 +178,7 @@ function advance(c, q, api) {
 			room.fx.push(fx);
 		}
 	}
-	if (!q.src.bossItem) anvil.struck({ ...c, src: q.src }, before, head, q, q.damage, (land ? 40 : 24) * q.area);
+	if (!q.src.bossItem) anvil.struck({ ...(q.cast ?? c), src: q.src }, before, head, q, q.damage, (land ? 40 : 24) * q.area);
 	if (land && q.special) {
 		const r = 60 * q.area;
 		room.fx.push(['forgefx', h.pid, 3, round(head.x), round(head.y), round(r)]);

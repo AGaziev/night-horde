@@ -112,6 +112,7 @@ export function legs(c, src, api) {
 export function launch(c) {
 	const k = c.s.stormcallerPet, now = c.room.time;
 	if (!home(k) || k.n < LEAST) return;
+	if (c.h.smithy?.paths) k.cast = c;
 	Object.assign(k, { mode: MODE.hunt, lamp: c.lamp, from: k.n, second: false, travel: false, casts: 0, next: now + .12, idle: now + HUNT.idle, left: HUNT.stay, goal: null });
 	tell(c, FX.launch, k.x, k.y, k.n);
 	count(c.h, 'stormcallerPet');
@@ -214,13 +215,14 @@ function farewell(c, k) {
 
 function turn(c, k) {
 	k.mode = MODE.back;
+	k.cast = null;
 	k.goal = null;
 }
 
 export function step(c, dt, api) {
 	const { h, s, room } = c, k = s.stormcallerPet;
 	if (!k) return;
-	if (k.mode === MODE.hunt) return hunt(castLamp(c, k.lamp), k, dt, api);
+	if (k.mode === MODE.hunt) return hunt(k.cast ?? castLamp(c, k.lamp), k, dt, api);
 	const a = room.time * 1.1, to = { x: h.x + Math.cos(a) * 58, y: h.y + Math.sin(a) * 26 }, d = distance(k, to);
 	if (k.mode === MODE.back) {
 		const go = Math.min(d, BACK * dt);

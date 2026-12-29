@@ -24,6 +24,7 @@ function heading(v, run) {
 
 function light(c, v, g, run, remote) {
 	const { h } = c;
+	if (h.smithy?.paths) g.cast = c;
 	g.lamp = c.lamp;
 	g.lit = c.room.time + ARROW.fuse;
 	if (g.step === 1) {
@@ -69,10 +70,10 @@ export function step(c, old, run, api) {
 		if (g.lit) {
 			if (now < g.lit) continue;
 			g.gone = true;
-			strike(castLamp(c, g.lamp), g, api);
+			strike(g.cast ?? castLamp(c, g.lamp), g, api);
 		} else if (now >= g.until) g.gone = true;
 		else if (g === touched) light(c, v, g, run, false);
-		else if (!touched && k?.mode === MODE.hunt && distance(k, g) < ARROW.cloud) light(c, v, g, run, true);
+		else if (!touched && k?.mode === MODE.hunt && distance(k, g) < ARROW.cloud) light(k.cast ?? c, v, g, run, true);
 	}
 	const had = v.list.length;
 	v.list = v.list.filter(g => !g.gone);

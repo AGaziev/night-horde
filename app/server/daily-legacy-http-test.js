@@ -297,3 +297,34 @@ for (const transport of ['WS', 'SSE']) {
 		});
 	}
 }
+
+for (const transport of ['WS', 'SSE']) test('#867: хост видит возврат гостя с прежней версии по ' + transport, { timeout: 15000 }, async t => {
+	const { url, connection, events } = await openServer(t);
+	const session = async () => (await fetch(url + '/api/session')).json();
+	const host = await connection((await session()).sid, PROTO);
+	await host.until(m => m.t === 'welcome');
+	host.send({ t: 'create', hero: 'smith' });
+	const { code } = await host.until(m => m.t === 'lobby');
+	host.send({ t: 'weapon-paths', enabled: true });
+	await host.until(m => m.t === 'lobby' && m.weaponPaths);
+	const { sid, tab } = await session();
+	const connect = (version, stream) => transport === 'WS' ? connection(sid, version, tab) : events(sid, tab, stream, version);
+	const old = await connect(PROTO - 1, 1);
+	const { pid } = await old.until(m => m.t === 'welcome');
+	await old.send({ t: 'join', code, hero: 'herald' });
+	await host.until(m => m.t === 'lobby' && m.players.length === 2 && !m.weaponPaths);
+	await old.send({ t: 'ready', v: true });
+	await host.until(m => m.t === 'lobby' && m.players.some(p => p.pid === pid && p.ready));
+	const mark = host.messages.length;
+	const back = await connect(PROTO, 2);
+	assert.equal((await back.until(m => m.t === 'welcome')).pid, pid);
+	const restored = await host.until(m => m.t === 'lobby' && m.weaponPaths, mark);
+	assert.ok(restored.players.every(p => !p.ready));
+	assert.ok((await back.until(m => m.t === 'lobby')).weaponPaths);
+	host.send({ t: 'weapon-paths', enabled: false });
+	await host.until(m => m.t === 'lobby' && !m.weaponPaths, mark);
+	await back.send({ t: 'ready', v: true });
+	await host.until(m => m.t === 'lobby' && m.players.some(p => p.pid === pid && p.ready), mark);
+	host.send({ t: 'start' });
+	assert.equal((await host.until(m => m.t === 'start')).weaponPaths, undefined);
+});

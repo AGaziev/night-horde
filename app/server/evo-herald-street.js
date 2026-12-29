@@ -13,11 +13,11 @@ const OPEN = 2, TOUCH = .4, BEAT = .5, SQUARE = .8, AGAIN = .6, OVER = 34;
 const REAR = 110, SLAM = 70;            // one dashes away from a crowd: its first rows at his heels are thrown back
 const KNOCK = 40, SWAY = .15;          // a stroke of the bell moves those at the wall that far, in that time
 
-export function dash(room, h, v) {
+export function dash(room, h, v, cast) {
 	if (!h.dash || !takeDashMove(room, h)) return;
 	const a = Math.atan2(h.dash.y, h.dash.x), from = point(h, a, -BACK);
 	const rank = h.smithy?.paths?.heraldStreet ?? 0, base = rank ? 120 : HALF;
-	v.street = { base, lamp: lampPower(h), ...position(from), a, start: room.time, until: room.time + (rank >= 2 ? 8 : LIFE), steps: 0, was: base, beat: room.time, rung: 0, hit: new Map(), guests: new Set(), opened: new Set(), heels: new Map() };
+	v.street = { base, cast, lamp: lampPower(h), ...position(from), a, start: room.time, until: room.time + (rank >= 2 ? 8 : LIFE), steps: 0, was: base, beat: room.time, rung: 0, hit: new Map(), guests: new Set(), opened: new Set(), heels: new Map() };
 	if (rank === 3) {
 		const middle = point(from, a, LONG / 2);
 		v.street.towers = [-1, 1].map(side => ({ ...point(middle, a + side * Math.PI / 2, base), born: room.time, strike: room.time }));
@@ -55,7 +55,7 @@ export function step(c, v, dt, ringAt) {
 	const { room, h } = c, now = room.time, q = v.street;
 	if (!q) return;
 	if (now >= q.until) { v.street = null; return; }
-	c = castLamp(c, q.lamp);
+	c = q.cast ?? castLamp(c, q.lamp);
 	if (q.towers && now >= q.next) {
 		q.next = now + 1;
 		for (const tower of q.towers) { tower.strike = now; ringAt(tower, c); }

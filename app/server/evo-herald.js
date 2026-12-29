@@ -208,9 +208,9 @@ function advance(c, v, q) {
 	q.done = q.r === q.radius;
 }
 
-export function dash(room, h) {
+export function dash(room, h, cast) {
 	const s = h.arsenalState;
-	if (h.arsenal?.heraldStreet && s && usable(room, h)) street.dash(room, h, state({ room, h, s }));
+	if (h.arsenal?.heraldStreet && s && usable(room, h)) street.dash(room, h, state({ room, h, s }), cast);
 }
 
 export function step(c, dt, old) {
@@ -220,15 +220,15 @@ export function step(c, dt, old) {
 	v.last = position(h);
 	if (moved > .5 && moved <= LEAP) v.moved = now;
 	const rang = (n = 1) => street.rang(c, v, n);
-	const ringAt = (at, cast = c) => {
-		const damage = cast.power * 1.2, radius = reach(cast, cast.k.range);
+	const ringAt = (at, cast, damage = cast.power * 1.2) => {
+		const radius = reach(cast, cast.k.range);
 		bellGroup(cast, v, at, now, radius, damage, cast.src, false);
 	};
 	if (b.heraldCall) call.step(c, v, rang, ringAt);
 	if (v.alarmBell && now >= v.alarmBell.next) {
 		const bell = v.alarmBell;
 		bell.strike = now;
-		ringAt(bell);
+		ringAt(bell, bell.cast);
 		bell.next = now + c.k.tempo * h.mods.cdMul / c.k.rate;
 		if (++bell.beat === 3) bell.until = now + .65;
 	}
@@ -237,8 +237,8 @@ export function step(c, dt, old) {
 		if (now >= v.alarmBell.until) v.alarmBell = null;
 	}
 	if (b.heraldAlarm && moved <= LEAP) toll.step(c, v, moved, {
-		rang, tower: () => { v.alarmBell = { ...tower(h, now), next: now }; },
-		ring: (at, wait, r, power, n) => pulse(v, at, now + wait, r, TOLL + n, power, effectSource(c.src, 'heraldAlarm')),
+		rang, tower: () => { v.alarmBell = { ...tower(h, now), next: now, cast: c }; },
+		ring: (cast, at, wait, r, power, n) => pulse(v, at, now + wait, r, TOLL + n, power, effectSource(cast.src, 'heraldAlarm')),
 	});
 	if (v.street) street.step(c, v, dt, ringAt);
 	// A contact can enqueue a fork. Always finish the original pass first.

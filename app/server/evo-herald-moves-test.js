@@ -475,3 +475,51 @@ test('#867 Улица держит ширину 240, продлевается д
 		assert.equal(beats.size,rank===3 ? 3 : 0);
 	}
 });
+
+test('#867 Набат III оставляет три волны с силой и огнём удара при остановке', () => {
+	const s = scene(['heraldAlarm', 'heraldStrikes']);
+	s.h.smithy.paths = { heraldAlarm: 3 };
+	quiet(s);
+	s.go(250 / s.h.speed, 1);
+	s.enemy(s.h.x + 80);
+	Object.assign(s.h.bossItems, { ids: ['lamp'], flames: 2, nextFlame: Infinity });
+	for (let i = 0; i < 30 && !s.v()?.alarmBell; i++) s.go(dt);
+	assert.ok(s.v().alarmBell);
+	const expected = s.h.arsenalPower * 1.2;
+	s.room.hurtPlayer(s.h, 10, 'ghoul');
+	const waves = new Set(), answers = new Set();
+	s.go(4, 0, 0, () => {
+		for (const w of s.v().waves) {
+			if (w.kind === 1) waves.add(w);
+			if (w.kind > 5) answers.add(w);
+		}
+	});
+	assert.equal(answers.size, 2);
+	for (const w of answers) assert.ok(w.src.lampBoost);
+	assert.equal(waves.size, 3);
+	for (const w of waves) {
+		assert.equal(w.damage, expected);
+		assert.ok(w.src.lampBoost);
+	}
+});
+
+test('#867 Обе стороны Улицы III сохраняют силу рывка до последующих звонов', () => {
+	const s = scene(['heraldStreet']);
+	s.h.smithy.paths = { heraldStreet: 3 };
+	quiet(s);
+	s.go(dt);
+	Object.assign(s.h.bossItems, { ids: ['lamp'], flames: 2, nextFlame: Infinity });
+	s.dash(1);
+	const expected = s.h.arsenalPower * 1.2;
+	s.h.bossItems.flames = 0;
+	s.h.mods.dmgMul *= 2;
+	const waves = new Set();
+	s.go(2.3, 0, 0, () => {
+		for (const w of s.v().waves) if (w.kind === 1) waves.add(w);
+	});
+	assert.equal(waves.size, 6);
+	for (const w of waves) {
+		assert.ok(w.src.lampBoost);
+		assert.equal(w.damage, expected);
+	}
+});

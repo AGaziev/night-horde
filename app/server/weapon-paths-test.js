@@ -308,3 +308,66 @@ test('Вкладка 72 возвращается в обычную Кузню с
 		} finally { clientProto.delete(1); }
 	}
 });
+
+test('При медленном наборе опыта герой получает десять ступеней к 28-му уровню с интервалом в 2–3 уровня', () => {
+	const { h, r, level, tick, pick } = start();
+	const earned = [];
+	for (let n = 2; n <= 28; n++) {
+		tick((n - 1) * 19);
+		if (h.smithyChoice?.kind === 'evolution') { pick(); tick(r.time + 1); }
+		level();
+		if (h.smithyChoice) {
+			assert.equal(h.smithyChoice.kind, 'path');
+			earned.push(n);
+			pick();
+		}
+	}
+	assert.equal(earned.length, 10);
+	assert.ok(earned.slice(1).every((n, i) => n - earned[i] >= 2 && n - earned[i] <= 3));
+	assert.ok(r.time < 540);
+});
+
+test('Смена условий на отсчёте, уход прежнего хоста и вход старой вкладки', async () => {
+	const { Hub } = await import('./game.js');
+	const { PROTO, clientProto } = await import('./snapshot-codec.js');
+	const messages = [];
+	const hub = new Hub((pid, msg) => { if (msg.t === 'lobby') messages.push({ pid, msg }); }, flags);
+	for (const pid of [1, 2, 3]) hub.addPlayer(pid, String(pid));
+	hub.handle(1, { t: 'create', hero: 'smith' });
+	const room = hub.players.get(1).room, code = room.code;
+	hub.handle(2, { t: 'join', code, hero: 'herald' });
+	hub.handle(1, { t: 'weapon-paths', enabled: true });
+	hub.handle(2, { t: 'ready', v: true });
+	try {
+		assert.ok(hub.scheduleStart(room, 1, 10000));
+		clientProto.set(3, PROTO - 1);
+		hub.handle(3, { t: 'join', code, hero: 'knight' });
+		const last = pid => messages.findLast(m => m.pid === pid).msg;
+		for (const pid of [1, 2, 3]) {
+			assert.equal(last(pid).startsAt, null);
+			assert.equal(last(pid).weaponPaths, undefined);
+			assert.ok(last(pid).players.every(p => !p.ready));
+		}
+		hub.tick(0, 10000);
+		assert.equal(room.state, 'lobby');
+		hub.handle(1, { t: 'leave' });
+		assert.equal(last(2).host, 2);
+		hub.handle(3, { t: 'ready', v: true });
+		assert.ok(hub.scheduleStart(room, 2, 20000));
+		clientProto.set(3, PROTO);
+		hub.welcome(3, true);
+		for (const pid of [2, 3]) {
+			assert.ok(last(pid).weaponPaths);
+			assert.equal(last(pid).startsAt, null);
+			assert.ok(last(pid).players.every(p => !p.ready));
+		}
+		hub.tick(0, 20000);
+		assert.equal(room.state, 'lobby');
+		clientProto.set(3, PROTO - 1);
+		hub.welcome(3, true);
+		hub.handle(3, { t: 'leave' });
+		assert.ok(last(2).weaponPaths);
+		hub.handle(2, { t: 'weapon-paths', enabled: false });
+		assert.equal(last(2).weaponPaths, undefined);
+	} finally { clientProto.delete(3); }
+});

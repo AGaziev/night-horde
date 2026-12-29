@@ -331,11 +331,12 @@ function attach(s, conn, url) {
 	clearTimeout(s.timer);
 	s.timer = null;
 	if (old) old.close('replaced');
+	const protocolChanged = clientProto.get(s.pid) !== proto;
 	clientProto.set(s.pid, proto);
 	if (url.searchParams.get('kit') === '1') plainItemClients.delete(s.pid);
 	else plainItemClients.add(s.pid);
 	hub.setOffline(s.pid, false);
-	hub.welcome(s.pid);
+	hub.welcome(s.pid, protocolChanged);
 	conn.send(progressJson(progressMsg(store, s.uid ? store.record(s.uid) : null), proto), false);
 	if (proto === PROTO) for (const msg of s.bundleQueue ?? []) conn.send(JSON.stringify(msg), false);
 	if (proto !== PROTO && !resumeEvents) conn.send(JSON.stringify({ t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть дальше' }), false);

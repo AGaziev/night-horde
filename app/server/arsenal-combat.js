@@ -95,7 +95,7 @@ function build(room, h, source, scale = 1) {
 	};
 	const area = k.area * h.mods.areaMul * lamp,
 		power = k.harm * factor;
-	if (h.bossItems?.ids?.includes('lamp')) {
+	if (h.smithy?.paths || h.bossItems?.ids?.includes('lamp')) {
 		src.emberPower = power;
 		src.emberArea = area;
 	}
@@ -630,8 +630,8 @@ export function shotImpacts(room, shot, radius, start, step, ox, oy, events) {
 	}
 }
 
-export function afterVerbDash(room, h) {
-	weapons[h.hero]?.dash?.(room, h);
+export function afterVerbDash(room, h, cast) {
+	weapons[h.hero]?.dash?.(room, h, h.smithy?.paths ? cast : undefined);
 }
 
 export function arsenalDash(room, h) {
@@ -642,6 +642,7 @@ export function arsenalDash(room, h) {
 		plant(c);
 		fire(c, h, 'buckle', 0.35);
 	}
+	return c;
 }
 
 export function arsenalGem(room, h, g) {

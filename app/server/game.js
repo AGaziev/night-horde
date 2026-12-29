@@ -452,6 +452,7 @@ export class Room {
 		this.inviteRevision = 0;
 		this.open = true; // #133: a closed room takes no new players, neither in the lobby nor in the run
 		this.weaponPaths = false;
+		this.announcedPaths = false;
 		this.lateJoin = true; // #134: the host may forbid joining the running game (#9); the lobby stays as it is
 		this.members = new Map(); // pid -> {pid, name, hero, ready, color}
 		this.host = null;
@@ -854,6 +855,13 @@ export class Room {
 	}
 
 	sendLobby() {
+		const paths = this.weaponPaths && this.forgeLevels;
+		if (paths !== this.announcedPaths) {
+			this.announcedPaths = paths;
+			for (const member of this.members.values()) member.ready = false;
+			// Отмена сама рассылает лобби с новым правилом и снятой готовностью.
+			if (this.cancelStart()) return;
+		}
 		const back = sandboxSweep(this);
 		this.broadcast(this.lobbyMsg());
 		// The bundles at the fire come after the lobby, as on a reconnect.
@@ -909,14 +917,15 @@ export class Room {
 	}
 
 	// Re-sends current state to a reconnected player.
-	resync(pid) {
+	resync(pid, protocolChanged = false) {
 		if (this.daily && isLegacy(pid)) { this.send(pid, { t: 'err', msg: 'Обновите страницу, чтобы участвовать в испытании дня' }); return; }
 		if (this.isHorde && !isCompatible(pid)) {
 			this.send(pid, { t: 'err', msg: 'Игра обновилась — обновите страницу (F5), чтобы играть за орду' });
 			return;
 		}
 		if (this.state === 'lobby') {
-			this.send(pid, this.lobbyMsg());
+			if (protocolChanged) this.sendLobby();
+			else this.send(pid, this.lobbyMsg());
 			this.sendChat(pid);
 			this.send(pid, this.circle.msg());
 			this.sandboxes.get(pid)?.resync(pid);
@@ -1113,7 +1122,6 @@ export class Room {
 			case 'weapon-paths':
 				if (this.state === 'lobby' && this.startsAt == null && pid === this.host && this.forgeLevels && typeof msg.enabled === 'boolean') {
 					this.weaponPaths = msg.enabled;
-					for (const member of this.members.values()) member.ready = false;
 					this.sendLobby();
 				}
 				break;
@@ -5853,10 +5861,10 @@ export class Room {
 	}
 	onDashStart(h) {
 		if (this.isLiving) return livingDash(this,h);
-		if (h.arsenal) arsenalDash(this, h);
+		const cast = h.arsenal && arsenalDash(this, h);
 		startFireDash(this, h);
 		verbDash(this, h); // #232 the dash is the hero's button
-		if (h.arsenal) afterVerbDash(this, h);
+		if (h.arsenal) afterVerbDash(this, h, cast);
 	}
 
 	// «Громовые вешки» (#231): a short stun from an arc — no reactions (unlike root), bosses are immune.
@@ -9477,7 +9485,7 @@ export class Hub {
 	}
 
 	// Called on every (re)connection.
-	welcome(pid) {
+	welcome(pid, protocolChanged = false) {
 		const p = this.players.get(pid);
 		if (!p) return;
 		const log = p.room?.runLog;
@@ -9486,7 +9494,7 @@ export class Hub {
 		const previous = clientProto.get(pid);
 		const v = p.room?.canResumeEvents(pid, previous) ? previous : PROTO;
 		this.send(pid, { t: 'welcome', at, v, pid, name: p.name, room: p.room?.code ?? null, ...(this.smithy ? { smithy: true } : {}), ...(this.forgeItems ? { forgeItems: true } : {}), ...(this.forgeLevels ? { forgeLevels: true } : {}) });
-		if (p.room) p.room.resync(pid);
+		if (p.room) p.room.resync(pid, protocolChanged);
 	}
 
 	removePlayer(pid) {
