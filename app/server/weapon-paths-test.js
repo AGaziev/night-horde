@@ -95,8 +95,8 @@ for (const mode of ['lunch', 'night']) test('Десять улучшений, т
 	assert.deepEqual(levels, PATH_LEVELS);
 	assert.equal(h.smithy.stage, 10);
 	assert.equal(h.smithy.items.length, 4);
-	assert(Math.abs(h.maxHp - h.baseHp * 1.33) < 1e-8);
-	assert(Math.abs(h.mods.dmgMul - 2.155) < 1e-8);
+	assert(Math.abs(h.maxHp - h.baseHp * 1.088) < 1e-8);
+	assert(Math.abs(h.mods.dmgMul - 3.97) < 1e-8);
 	assert.equal(h.mods.cdMul, cd);
 	r.finish(false);
 	assert.deepEqual(r.overMsg.card.players[0].smithy.paths, h.smithy.paths);
@@ -173,11 +173,11 @@ test('Соло продолжает бой на выборе ступени, д�
 	grantOwnCard(r, h);
 	assert.equal(h.smithyChoice.level, 0); pick();
 	Object.assign(h.smithy.paths, { chainStorm: 3, thunderclap: 2, forkedStorm: 2 });
-	assert.equal(h.mods.dmgMul, 1 + .035);
+	assert.equal(h.mods.dmgMul, 1 + .09);
 	h.hp = 1;
 	grantOwnCard(r, h);
 	assert.equal(h.pathDraft.bonusGrowth, 1);
-	assert.equal(h.mods.dmgMul, 1 + 2 * .035);
+	assert.equal(h.mods.dmgMul, 1 + 2 * .09);
 	assert(h.hp > h.maxHp * .1);
 	grantOwnCard(r, h);
 	assert.equal(h.pathDraft.bonusGrowth, 1);
@@ -193,7 +193,8 @@ test('Опоздавшему приходят догоняющий уровен�
 	assert(late.smithy.paths && h.smithy.paths);
 	assert.equal(late.pathDraft.queue.length, 3);
 	assert.equal(late.smithy.stage, missed - 3);
-	assert.equal(late.maxHp, late.baseHp * (1 + .01 * (late.level - 1)));
+	const steps = late.level - 1;
+	assert.equal(late.maxHp, late.baseHp + late.baseHp * .16 * steps / (steps + 12));
 });
 
 test('Все десять уровней до первой эволюции оставляют два окна, долг автовыбора погашается после эволюции', () => {

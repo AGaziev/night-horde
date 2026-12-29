@@ -93,6 +93,10 @@ function build(room, h, source, scale = 1) {
 			lord: (lord[n] / lane[n]) * (n === 0 && id === 'aura' ? 1.25 : 1),
 		},
 	};
+	if (h.mods.pathBossMul) {
+		src.smithy.boss *= h.mods.pathBossMul;
+		src.smithy.lord *= h.mods.pathBossMul;
+	}
 	const area = k.area * h.mods.areaMul * lamp,
 		power = k.harm * factor;
 	if (h.smithy?.paths || h.bossItems?.ids?.includes('lamp')) {

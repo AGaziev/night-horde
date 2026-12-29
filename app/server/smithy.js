@@ -361,8 +361,22 @@ export function smithyMods(h, m) {
 		m.magnetMul *= reach / BASE_MAGNET;
 		if (h.pathDraft) {
 			const steps = h.level - 1 + h.pathDraft.bonusGrowth;
-			m.dmgMul += steps * .035;
-			m.maxHp += h.baseHp * steps * .01;
+			if (h.hero === 'stormcaller') {
+				m.dmgMul += .09 * steps;
+				// Веер распределяет молнии по толпе. Добавка против одной крупной цели
+				// догоняет поздние повторы обычной Кузни, не ускоряя сбор опыта.
+				const late = Math.min(16, Math.max(0, steps - 16));
+				m.pathBossMul = 1 + .025 * Math.min(16, steps) + .008 * late ** 2;
+			} else if (h.hero === 'smith') {
+				m.dmgMul += .125 * steps + .075 * Math.max(0, steps - 18);
+			} else {
+				// Начальный звон уже перекрывает обычный. Основной рост — после босса I.
+				m.dmgMul += .004 * steps + .073 * Math.min(14, Math.max(0, steps - 6))
+					+ .048 * Math.max(0, steps - 20);
+			}
+			const vitality = h.hero === 'herald' ? .16 : .12;
+			m.maxHp += h.baseHp * vitality * steps / (steps + 12);
+			m.regen += h.baseHp * .000025 * Math.min(24, steps);
 		}
 		m.dmgMul += h.smithyPower; // Explicit chest, altar, caravan or outpost rewards only.
 		return;
