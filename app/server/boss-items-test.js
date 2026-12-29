@@ -119,7 +119,7 @@ test('Аегис защищает две секунды, поднимает то
 	r.hurtPlayer(h, 1e5);
 	assert.equal(h.st, 0);
 	r.time = 2;
-	r.updatePlayers(0, [h]);
+	tickRise(r, h);
 	assert.equal(h.hp, h.maxHp * .6);
 	r.hurtPlayer(h, 1e5);
 	assert.equal(h.st, 1);
@@ -419,15 +419,43 @@ for (const seconds of [12, 8]) test('Меню в соло держит оста�
 	boss(room);
 	calm(room);
 	for (let i = 0; i < 31; i++) room.step(DT);
-	const { hand } = h.bossItems, { left } = hand, at = room.time;
+	const { hand } = h.bossItems, { left, index } = hand, at = room.time;
 	room.handle(1, { t: 'pause', v: true });
 	for (let i = 0; i < 30 * 20; i++) room.step(DT);
 	assert.equal(room.time, at);
 	assert.equal(h.bossItems.hand, hand);
 	assert.equal(hand.left, left);
+	room.handle(1, { t: 'boss-focus', id: hand.id, i: (index + 1) % 3 });
+	pick(room, h, 1);
+	assert.equal(hand.index, index, 'под меню карточка не переключается');
+	assert.deepEqual(h.bossItems.ids, [], 'под меню предмет не выбирается');
 	room.handle(1, { t: 'pause', v: false });
 	for (let i = 0; i < 30; i++) room.step(DT);
 	assert.ok(Math.abs(left - hand.left - 1) < .05);
+	pick(room, h, 1);
+	assert.deepEqual(h.bossItems.ids, [hand.options[1]]);
+});
+
+for (const evolution of [false, true]) test('Выстрел в миг конца Аегиса не роняет героя, эволюция ' + evolution, () => {
+	const room = party(1), h = room.heroes.get(1);
+	if (evolution) room.handle(1, { t: 'evolution-ready' });
+	room.time = evolution ? nextMoment(room, h) - .5 : 20;
+	h.bossItems.ids.push('aegis');
+	h.iframes = 0;
+	calm(room);
+	room.hurtPlayer(h, 1e4, 'ghoul');
+	const { riseAt } = h.bossItems;
+	while (room.time + DT < riseAt) room.step(DT);
+	assert.equal(h.hp, 1);
+	h.iframes = 0;
+	const shot = { id: 901, x: h.x, y: h.y, vx: 0, vy: 0, r: 8, life: 1, dmg: 10, kind: 'spit' };
+	room.hostile.push(shot);
+	room.step(DT);
+	assert.ok(room.time >= riseAt);
+	assert.notEqual(h.st, 1);
+	assert.ok(h.hp > h.maxHp * .4);
+	assert.equal(!!h.flight, evolution, 'взлёт не ждёт лишнего такта');
+	if (!evolution) assert.ok(h.hp < h.maxHp * .6, 'выстрел попал уже после подъёма');
 });
 
 test('Аегис успевает вернуть здоровье до взлёта и после посадки', () => {

@@ -13,15 +13,18 @@ export function bossPicker(net, game) {
 	const timer = panel.querySelector('time');
 	let hand, clock;
 	const pick = (i, id = hand?.id) => {
+		if (game.menuPause) return false;
 		if (!hand || hand.id !== id || !Number.isInteger(i) || !hand.options[i]) return false;
 		if (net.connected) net.send({ t: 'boss-pick', id: hand.id, i });
 		return true;
 	};
+	const menu = () => { panel.inert = !!game.menuPause; };
 	function show(next) {
 		clearInterval(clock);
 		hand = next;
 		game.bossHand = next;
 		panel.hidden = !next;
+		menu();
 		if (!next) return;
 		options.replaceChildren(...next.options.map((id, i) => {
 			const item = BOSS_ITEMS[id], button = document.createElement('button');
@@ -37,7 +40,7 @@ export function bossPicker(net, game) {
 			key.textContent = String(i + 1);
 			button.append(pic, key, name, line);
 			button.onfocus = () => {
-				if (!net.connected || hand?.id !== next.id || hand.index === i) return;
+				if (game.menuPause || !net.connected || hand?.id !== next.id || hand.index === i) return;
 				hand.index = i;
 				for (const card of options.children) card.classList.toggle('automatic', card === button);
 				net.send({ t:'boss-focus', id:hand.id, i });
@@ -55,7 +58,7 @@ export function bossPicker(net, game) {
 		update();
 		clock = setInterval(update, 125);
 	}
-	return { show, pick };
+	return { show, pick, menu };
 }
 
 export const bossSheets = Object.fromEntries(Object.entries({
