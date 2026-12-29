@@ -1035,6 +1035,17 @@ export class Game {
 				(snap.pathTimes ??= new Map()).set(source, ev[3] / 1000);
 			}
 		}
+		// Взмах и отрыв волны начинаются внутри интервала снимков.
+		// Искры подтверждения остаются в пакете вместе с числами урона.
+		if (this.forgeLevels) {
+			const timedKnight = ev => ev?.[0] === 'forgefx' && this.players.get(ev[1])?.hero === 'knight' &&
+				((ev[2] === 1 && ev.length === 11) || (ev[2] === 3 && ev.length === 10) ||
+				(ev[2] === 2 && Array.isArray(ev[5]) && Number.isFinite(ev[6])));
+			if (snap.fx.some(timedKnight)) {
+				snap.knightEffects = snap.fx.filter(timedKnight);
+				snap.fx = snap.fx.filter(ev => !timedKnight(ev));
+			}
+		}
 		if (this.findField) {
 			snap.findLive = msg.findLive ?? null;
 			snap.findField = msg.findField;
@@ -2070,6 +2081,12 @@ export class Game {
 			const s = this.snaps[i];
 			if (s.bossHits?.length) compact(s.bossHits, ev => {
 				if (rt < ev[6]) return true;
+				this.effect(ev, s);
+				return false;
+			});
+			if (s.knightEffects?.length) compact(s.knightEffects, ev => {
+				const at = ev[2] === 2 ? ev[6] : ev[3] / 100;
+				if (rt < at) return true;
 				this.effect(ev, s);
 				return false;
 			});

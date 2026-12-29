@@ -367,6 +367,10 @@ export function smithyMods(h, m) {
 				// догоняет поздние повторы обычной Кузни, не ускоряя сбор опыта.
 				const late = Math.min(16, Math.max(0, steps - 16));
 				m.pathBossMul = 1 + .025 * Math.min(16, steps) + .008 * late ** 2;
+			} else if (h.hero === 'knight') {
+				// Повторы обычной Кузни накапливаются к поздним шеренгам и боссам.
+				const late = Math.min(24, Math.max(0, steps - 8));
+				m.dmgMul += .065 * steps + .018 * late ** 2;
 			} else if (h.hero === 'smith') {
 				m.dmgMul += .125 * steps + .075 * Math.max(0, steps - 18);
 			} else {

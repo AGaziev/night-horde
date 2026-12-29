@@ -255,3 +255,25 @@ test('Карты пути получают URL своей группы. Отло
 		assert.equal(requests.filter(src => src === url).length, 1);
 	}
 });
+
+test('При отказе PNG обоих путей у Рыцаря загружены запасные клинок и волна', async t => {
+	const { atlas, requests } = scene(t);
+	const decode = atlas.decode;
+	atlas.decode = async (id, m, url) => {
+		if (url === '/sprites/path_knight_blade.png' || url === '/sprites/path_knight_cut.png') {
+			requests.push(url);
+			throw Error('404');
+		}
+		return decode(id,m,url);
+	};
+	atlas.warm('hero:knight');
+	atlas.warm('move:whip');
+	await atlas.load();
+	await settle();
+	for (const id of ['path_knight_blade','path_knight_cut']) {
+		assert.ok(requests.includes('/sprites/' + id + '.png'));
+		assert.equal(atlas.get(id),null);
+	}
+	assert.ok(atlas.get('evo_knight_sword'));
+	assert.ok(atlas.get('blade_steel'));
+});

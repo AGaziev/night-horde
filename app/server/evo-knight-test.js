@@ -2,6 +2,7 @@ import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { tickArsenal } from './arsenal-combat.js';
+import { tickBossFields } from './boss-items.js';
 import { row, extraRow, shot, step, aim, fire } from './evo-knight.js';
 import { requestDash } from './mobility.js';
 import { gearOf, generator } from '../public/shared/arsenal.js';
@@ -666,4 +667,93 @@ test('#687 early wave of ordinary enemies: the moves happen, every set of four c
 		for (const id of set) total[id] = (total[id] ?? 0) + b.n(id);
 	}
 	for (const id of all) assert.ok(total[id] >= 5, `${id}: ${total[id]}`);
+});
+
+for (const rank of [1, 2, 3]) test('Рассечение ' + rank + ' · полёт от кончика и края веера', () => {
+	const { h, foe, cast, wait, events } = arena();
+	h.smithy.paths = { cleave: rank };
+	foe(65);
+	const near = foe(285), far = foe(419), side = foe(370, 171), behind = foe(-148);
+	cast(); wait(3);
+	assert.equal(near.hp, near.maxHp);
+	wait(11);
+	assert.ok(near.hp < near.maxHp);
+	assert.equal(far.hp < far.maxHp, rank >= 2);
+	assert.equal(side.hp < side.maxHp, rank === 3);
+	assert.equal(behind.hp, behind.maxHp);
+	const waves = events(3);
+	assert.equal(waves.length, rank === 3 ? 3 : 1);
+	assert.ok(waves.every(f => f[7] === 149 && f[9] === (rank === 1 ? 155 : 300)));
+});
+
+for (const rank of [1, 2, 3]) test('Длинный клинок ' + rank + ' · досягаемость и толчок', () => {
+	const { h, foe, cast, wait, events } = arena();
+	h.smithy.paths = { longBlade: rank };
+	const near = foe(195), far = foe(249), back = foe(-100, 160);
+	// Не даём цели позади стать ближайшей и развернуть весь сектор.
+	foe(54);
+	cast(); wait(9);
+	assert.equal(events(1)[0][5], rank === 1 ? 200 : 260);
+	assert.ok(near.hp < near.maxHp);
+	assert.equal(far.hp < far.maxHp, rank >= 2);
+	assert.equal(near.x, rank === 3 ? 305 : 195);
+	assert.equal(back.hp, back.maxHp);
+});
+
+test('В пробной комнате Рыцарь получает обычную руку до выхода третьего пути', () => {
+	const r = new Room('PATH', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
+	r.addPlayer(1, 'Герой', 'knight');
+	r.handle(1, { t: 'weapon-paths', enabled: true });
+	assert.ok(r.start());
+	const h = r.heroes.get(1);
+	r.addXp(h, r.xpNeed(h));
+	assert.deepEqual(h.smithyChoice.options, ['cord', 'spring', 'flag']);
+	assert.equal(h.pathDraft, undefined);
+});
+
+test('Личина сохраняет ранг, место, силу Лампады и источник своей волны', () => {
+	const { h, room, foe, cast, wait } = arena();
+	h.smithy.paths = {cleave:2, longBlade:1};
+	h.bossItems.ids = ['face','lamp','lantern'];
+	h.bossItems.flames = 2;
+	foe(55);
+	cast(); wait(14);
+	h.smithy.paths = {cleave:3, longBlade:2};
+	h.bossItems.flames = 0;
+	h.x = -80;
+	const far = foe(435);
+	const damage = [], hurt = room.hurtEnemy.bind(room);
+	room.hurtEnemy = (e, amount, owner, src, ...rest) => {
+		const dealt = hurt(e,amount,owner,src,...rest);
+		if (dealt > 0 && e === far) damage.push({owner,src});
+		return dealt;
+	};
+	room.time += 1.5;
+	tickBossFields(room,dt);
+	const copy = h.arsenalState.evo.swings[0];
+	assert.equal(copy.cleave,2);
+	assert.equal(copy.origin.x,0);
+	assert.ok(Math.abs(copy.reach - (200*1.24 + 7*.24)) < 1e-8);
+	wait(11);
+	assert.equal(damage.length,1);
+	assert.equal(damage[0].owner,h);
+	const {raw,bossItem,lampBoost,weapon,arsenalEffect} = damage[0].src;
+	assert.deepEqual([raw,bossItem,lampBoost,weapon,arsenalEffect],[true,true,true,'face','cleave']);
+});
+
+test('Волна отделяется в середине такта движения у края поля', () => {
+	const { h, room, foe, cast, events } = arena();
+	h.x = 99990;
+	h.smithy.paths = {cleave:1};
+	foe(99900);
+	cast();
+	room.time = 10.08;
+	tickArsenal(room,.08);
+	room.onPos(1,{x:100007,y:0,fx:1,fy:0});
+	assert.equal(h.x,100000);
+	room.time = 10.12;
+	tickArsenal(room,.04);
+	const [wave] = events(3);
+	assert.equal(wave[3],1010);
+	assert.equal(wave[4],99995);
 });

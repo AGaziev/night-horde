@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { Room } from './game.js';
+import { initPaths } from './path-draft.js';
 import { sendSmithy } from './smithy.js';
 import { EventSlots } from './event-slots.js';
 import { nextMoment, stepMoment } from './evolution-moment.js';
@@ -712,4 +713,29 @@ test('Срок прежнего запроса не отпускает след�
 	hud.stop();
 	clock.tick(3000);
 	assert.equal(hud.pending, null);
+});
+
+test('Карты двух путей Рыцаря · шесть рисунков и выбор второй карты клавишей', t => {
+	const { hud, key, sent } = scene(t, { ...start, players: [{pid:1, hero:'knight'}] });
+	const room = new Room('CARD', (pid, m) => {
+		if (pid === 1 && m.t === 'smithy') hud.receive(structuredClone(m));
+	}, {smithy:true, forgeItems:true, forgeLevels:true});
+	room.addPlayer(1, 'Герой', 'knight');
+	assert.ok(room.start());
+	const h = room.heroes.get(1);
+	for (const [y, path] of ['cleave', 'longBlade'].entries()) for (let rank = 1; rank <= 3; rank++) {
+		const option = hud.option({choice:{id:'step'}}, path + ':' + rank, 1);
+		const art = option.children.find(n => n.className === 'path-card-art');
+		assert.equal(art.style.backgroundSize, '300% 200%');
+		assert.equal(art.style.backgroundPosition, (rank-1)*50 + '% ' + y*100 + '%');
+		assert.equal(option['aria-keyshortcuts'], '2');
+	}
+	initPaths(room,h);
+	room.addXp(h,room.xpNeed(h));
+	const index = h.smithyChoice.options.indexOf('cleave:1');
+	assert.equal(index,1);
+	key('Digit2');
+	assert.equal(sent.length,1);
+	room.handle(1,sent[0]);
+	assert.equal(h.smithy.paths.cleave,1);
 });

@@ -3,7 +3,9 @@
 import { takeDashMove } from './mobility.js';
 import { BLADE_MEND } from '../public/shared/content.js';
 import { angle, distance, point, position, round } from './smithy-native.js';
-import { count, usable } from './arsenal-effects.js';
+import { KNIGHT_CUT } from '../public/shared/weapon-paths.js';
+import { ordinary } from './evo-common.js';
+import { count, effectSource, usable } from './arsenal-effects.js';
 import { releaseAll } from './evo-puppet.js';
 import { bodyRow } from './evo-knight-body.js';
 import { gateRow, gateShot, gateStep, kickAhead } from './evo-knight-gate.js';
@@ -24,10 +26,21 @@ const forward = h => Math.atan2(h.mvy || 0, h.mvx || 0);
 const onMove = (c, kind) => kind === 'main' && c.room.time - c.h.movedT < .14;
 const valid = c => c.room.forgeLevels && c.h.hero === 'knight' && c.h.arsenal && c.id === 'whip';
 
+function bladeReach(c, range) {
+	return range + KNIGHT_CUT.extension[(c.knightPaths ?? c.h.smithy?.paths)?.longBlade ?? 0] * (c.lamp ?? 1) + 7 * (c.area - 1);
+}
+
+export function targetReach(c, range) {
+	const cleave = c.h?.smithy?.paths?.cleave;
+	if (cleave) return bladeReach(c, range) + KNIGHT_CUT.travel[cleave];
+	if (c.h?.smithy?.paths?.longBlade) return bladeReach(c, range) + (c.b.special ? 155 + 17 * c.area : 0);
+	return range + (c.b.special ? 155 + 17 * c.area : 7 * (c.area - 1));
+}
+
 export function aim(c, p, kind, range) {
 	if (!valid(c)) return;
-	const { room, h, area, b } = c;
-	const reach = range + (b.special ? 155 + 17 * area : 7 * (area - 1));
+	const { room, h } = c;
+	const reach = targetReach(c, range);
 	const moving = onMove(c, kind), dir = forward(h);
 	let best = Infinity, target = null;
 	for (const e of room.grid.query(p.x, p.y, reach + room.maxEnemyR, [])) {
@@ -49,8 +62,10 @@ export function fire(c, src, api) {
 	if (riposte) h.verb.riposte = false;
 	const dir = forward(h);
 	// A distant target is reachable only by the narrow wave, not the broad cut.
-	const swordRange = c.range + 7 * (area - 1);
-	const ranged = b.special && distance(p, c.target) > swordRange + c.target.r;
+	const { cleave = 0, longBlade = 0 } = c.knightPaths ?? h.smithy?.paths ?? {};
+	const path = !!(longBlade || cleave);
+	const swordRange = bladeReach(c, c.range);
+	const ranged = (b.special || cleave) && distance(p, c.target) > swordRange + c.target.r;
 	const facing = !ranged && onMove(c, kind) && Math.cos(dir - a) > .38 ? dir : a;
 	const reach = swordRange * (riposte ? 1.22 : 1);
 	const sign = v.turn;
@@ -64,19 +79,33 @@ export function fire(c, src, api) {
 			damage: power * mul * (back ? .68 : (riposte ? 1.55 : 1.07) * (b.teeth ? .88 : 1)),
 			main: main && !back, hits: 0, seen: new Set(), progress: 0,
 		};
-		if (!back && b.special) q.wave = { width: 17 * area, src: api.sourceFor(c) };
+		if (path) {
+			q.path = true;
+			q.shove = longBlade === 3 && !back;
+			if (cleave && !back) {
+				q.cleave = cleave;
+				q.previousHand = position(q.origin);
+				q.waveSrc = effectSource(src, 'cleave');
+			}
+		}
+		if (!back && b.special && !cleave) q.wave = { width: 17 * area, src: api.sourceFor(c) };
 		v.swings.push(q);
 		// 1: clock, axis, reach, handedness, bit flags, fixed origin for remote casts.
 		const flags = +back | (+hand << 1) | (+riposte << 2) | (+main << 3);
-		room.fx.push(['forgefx', h.pid, 1, round(at * 100), round(q.a * 100), round(reach), q.sign, flags, round(p.x), round(p.y)]);
+		room.fx.push(['forgefx', h.pid, 1, round(at * 100), round(q.a * 100), round(reach), q.sign, flags, round(p.x), round(p.y), ...(path ? [1] : [])]);
 	}
 	return true;
 }
 
-function contact(c, q, e) {
+function contact(c, q, e, spot) {
 	q.seen.add(e.id);
 	const { room, h } = c;
-	if (!(room.hurtEnemy(e, q.damage, h, q.src) > 0)) return false;
+	const damage = q.shove && ordinary(e, room.time) ? q.damage * 1.3 : q.damage;
+	if (!(room.hurtEnemy(e, damage, h, q.src) > 0)) return false;
+	if (q.path) {
+		(q.contacts ??= []).push([e.id, round(spot.x), round(spot.y)]);
+		return true;
+	}
 	// One visible spark per short beat even if the wave contains hundreds of bats.
 	const v = c.s.evo;
 	if (!(room.time < v.sparkAt)) {
@@ -93,6 +122,49 @@ function segment(c, q, from, to, width, api, onHit) {
 	}
 }
 
+function showContacts({ room, h }, q) {
+	if (!q.contacts?.length) return;
+	const contacts = q.contacts;
+	q.contacts = null;
+	const [, x, y] = contacts[0];
+	const spark = ['forgefx', h.pid, 2, x, y, contacts];
+	// Число урона Личины приходит с точным временем и играет до границы снимка.
+	if (q.src.bossItem) spark.push(room.time);
+	room.fx.push(spark,
+		['pathContact', h.pid, 2, round(room.time * 1000), contacts.map(([id]) => id)]);
+}
+
+function releaseWaves({ room, h }, q, origin) {
+	const angles = q.cleave === 3 ? [0, -KNIGHT_CUT.spread, KNIGHT_CUT.spread] : [0];
+	q.waves = angles.map(offset => {
+		const a = q.a + offset, tip = point(origin, a, q.reach);
+		const len = KNIGHT_CUT.travel[q.cleave], at = q.at + SWING / 2;
+		room.fx.push(['forgefx', h.pid, 3, round(at * 100), round(origin.x), round(origin.y),
+			round(a * 100), round(q.reach), KNIGHT_CUT.width, len]);
+		return { at, a, tip, len, last: 0, seen: new Set(), path: true, src: q.waveSrc,
+			damage: q.damage * .72 * (offset ? .6 : 1) };
+	});
+}
+
+function sweepWave(c, w, api) {
+	const part = Math.min(1, (c.room.time - w.at) / KNIGHT_CUT.duration);
+	const next = w.len * part, dx = Math.cos(w.a), dy = Math.sin(w.a);
+	const from = point(w.tip, w.a, w.last), to = point(w.tip, w.a, next);
+	for (const e of api.nearLine(c.room, from, to, KNIGHT_CUT.width * 1.5)) {
+		if (e.dead || w.seen.has(e.id)) continue;
+		const x = e.x - w.tip.x, y = e.y - w.tip.y;
+		const across = Math.max(-KNIGHT_CUT.width, Math.min(KNIGHT_CUT.width, y * dx - x * dy));
+		// Заострённые края гребня на полширины отстают от его середины.
+		const setback = .5 * KNIGHT_CUT.width * Math.abs(across / KNIGHT_CUT.width) ** 3;
+		const along = Math.max(w.last - setback, Math.min(next - setback, x * dx + y * dy));
+		const spot = { x: w.tip.x + along * dx - across * dy, y: w.tip.y + along * dy + across * dx };
+		if (distance(spot, e) <= e.r) contact(c, w, e, spot);
+	}
+	showContacts(c, w);
+	w.last = next;
+	return part < 1;
+}
+
 function swing(c, q, api) {
 	const { h, room } = c, t = room.time - q.at;
 	if (t < 0) return true;
@@ -107,19 +179,38 @@ function swing(c, q, api) {
 			const da = angle(p, e) - q.a;
 			const delta = q.sign * Math.atan2(Math.sin(da), Math.cos(da));
 			const pad = Math.asin(Math.min(1, (e.r + 6) / Math.max(1, d)));
-			if (delta < from - pad || delta > to + pad || !contact(c, q, e)) continue;
+			if (delta < from - pad || delta > to + pad) continue;
+			let spot;
+			if (q.path) {
+				const phase = Math.max(from, Math.min(to, delta));
+				spot = point(p, q.a + q.sign * phase, Math.max(0, Math.min(q.reach, d * Math.cos(delta - phase))));
+				if (distance(spot, e) > e.r + 6) continue;
+			}
+			if (!contact(c, q, e, spot)) continue;
+			if (q.shove && ordinary(e, room.time)) room.knock(e, p.x, p.y, KNIGHT_CUT.shove);
 			if (q.main) mend(h, room, ++q.hits);
 		}
 		if (q.progress < .5 && f >= .5) {
 			const mid = point(p, q.a, q.reach / 2);
 			room.breakAround(mid.x, mid.y, q.reach / 2, h);
+			if (q.cleave) {
+				const u = (.5 - q.progress) / (f - q.progress), old = q.previousHand;
+				releaseWaves(c, q, { x: old.x + u * (p.x - old.x), y: old.y + u * (p.y - old.y) });
+			}
 			if (q.wave) {
 				Object.assign(q.wave, { origin: position(p), last: position(p), seen: new Set(), damage: q.damage * .56 });
 				room.fx.push(['forgefx', h.pid, 3, round(room.time * 100), round(p.x), round(p.y), round(q.a * 100), round(q.reach), round(q.wave.width)]);
 				count(h, 'special');
 			}
 		}
+		if (q.cleave && f < .5) q.previousHand = position(p);
+		showContacts(c, q);
 		q.progress = f;
+	}
+	if (q.waves) {
+		let flying = false;
+		for (const w of q.waves) if (sweepWave(c, w, api)) flying = true;
+		return flying || f < 1;
 	}
 	if (!q.wave?.origin) return f < 1;
 	// The leading edge leaves the tip when the sword crosses the centre line.
