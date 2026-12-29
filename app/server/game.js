@@ -5526,7 +5526,7 @@ export class Room {
 	}
 
 	// The single damage entry point: mark → crit → reactions → armor → hp → burn.
-	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt, timedFall = false) {
+	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt) {
 		this.lastCrit = false;
 		if (e.dead || dmg <= 0) return 0;
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
@@ -5664,6 +5664,13 @@ export class Room {
 		if (e.boss) this.runLog?.bossHit(this, e, dealt, h);
 		if (e.finLord && h) e.by.set(h.pid, (e.by.get(h.pid) ?? 0) + dealt);
 		this.lastCrit = crit;
+		// Момент контакта принадлежит удару, даже когда в пакете нет места для числа.
+		const itemContact = !src.dot && (src.bossItem || h?.bossItems?.arc?.start === now ||
+			(e.nail?.field?.start === now && e.nail.field.pid === h?.pid));
+		const hitAt = contactAt ?? (itemContact ? now : undefined);
+		const pathKill = e.hp <= 0 && hitAt !== undefined && h?.smithy?.paths &&
+			(src.weapon === h.startWeapon || src.weapon === 'face') && Object.keys(h.smithy.paths).length;
+		const fallAt = pathKill ? hitAt : contactAt;
 		if (src.living) {
 			const batch = h.liveHits ??= new Map();
 			const hit = batch.get(e);
@@ -5674,7 +5681,7 @@ export class Room {
 		} else if (crit && this.critFx < MAX_CRIT_FX) {
 			this.critFx++;
 			const hit = ['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 1, h.pid];
-			if (contactAt !== undefined) hit.push(contactAt, src.weapon);
+			if (fallAt !== undefined) hit.push(fallAt, src.weapon);
 			this.fx.push(hit);
 		} else if (this.hitFx < MAX_HIT_FX) {
 			this.hitFx++;
@@ -5682,9 +5689,7 @@ export class Room {
 			if (src.dot) this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 2]);
 			else {
 				const hit = ['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg))];
-				if (contactAt !== undefined || src.bossItem) hit.push(0, h.pid, contactAt ?? this.time, src.weapon);
-				else if (h?.bossItems?.arc?.start === this.time || e.nail?.field.start === this.time && e.nail.field.pid === h?.pid)
-					hit.push(0,h.pid,this.time,src.weapon);
+				if (hitAt !== undefined) hit.push(0, h.pid, hitAt, src.weapon);
 				this.fx.push(hit);
 			}
 		}
@@ -5694,7 +5699,7 @@ export class Room {
 				fallX = e.x - h.x;
 				fallY = e.y - h.y;
 			}
-			this.killEnemy(e, h, src, fallX, fallY, timedFall ? contactAt : undefined);
+			this.killEnemy(e, h, src, fallX, fallY, fallAt, reaction.statueShards);
 			if (burning && !src.bossItem) this.spreadAsh(e, ashHeat);
 			if (!src.bossItem && e.heat > 0) this.jumpHeat(e);
 			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage, src)) this.spreadAsh(e);
@@ -5813,7 +5818,7 @@ export class Room {
 			dmg *= REACT.shatterMul;
 			e.frozenT = now;
 			e.thawT = now + FREEZE_IMMUNE;
-			breakStatue(this, e); // #231 «Ледяная крепость»: anyone's physical hit shatters the statue
+			reaction.statueShards = breakStatue(this, e); // #231 «Ледяная крепость»: anyone's physical hit shatters the statue
 			this.reacted('shatter', e.x, e.y, REACT.shatterR);
 			this.splash(e.x, e.y, REACT.shatterR, dmg * REACT.shatterFrac, h, this.reactionSource(e, SRC_R.shatter, src, dmg), e);
 		}
@@ -5973,10 +5978,14 @@ export class Room {
 		timedControl(e, 'slow', slow, dur, owner, this.time);
 	}
 
-	killEnemy(e, h, src = SRC_NONE, fallX = 0, fallY = 0, fallAt) {
-		breakStatue(this, e);
+	killEnemy(e, h, src = SRC_NONE, fallX = 0, fallY = 0, fallAt, statueShards) {
+		statueShards ??= breakStatue(this, e);
 		if (e.dead) return;
 		e.dead = true;
+		if (fallAt !== undefined) {
+			statueShards?.push(fallAt);
+			if (e.glass) e.glass.fallAt = fallAt;
+		}
 		if (e.nail?.end > this.time) e.nail.field.end = this.time;
 		if (this.forgeLevels) { skinOnDeath(this, h, e, src); dollDeath(this, e, src); }
 		if (h?.arsenal?.ash && !src.bossItem) leaveEmbers(this, h, e, src);
@@ -5993,8 +6002,7 @@ export class Room {
 			else if (((h.smithy?.picks ?? h.smithy?.items)?.length ?? h.smithy?.stage) >= 2 && src.weapon === h.startWeapon) h.smithyKills++;
 			this.countStreak(h);
 		}
-		if (this.dieFx < MAX_DIE_FX) {
-			this.dieFx++;
+		if (this.dieFx < MAX_DIE_FX || fallAt !== undefined) {
 			const ev = ['die', Math.round(e.x), Math.round(e.y), e.type];
 			if ((fallX || fallY) && !e.boss && !e.def.special && !e.elite) {
 				const scale = 127 / Math.hypot(fallX, fallY);
@@ -6003,8 +6011,19 @@ export class Room {
 			if (fallAt !== undefined) {
 				if (ev.length === 4) ev.push(0, 0);
 				ev.push(fallAt, e.id);
+				// Облик мог измениться уже после предыдущего снимка.
+				if (statueShards || e.glass || e.goldUntil > this.time) ev.push(1);
 			}
-			this.fx.push(ev);
+			if (this.dieFx < MAX_DIE_FX) {
+				this.dieFx++;
+				this.fx.push(ev);
+			} else {
+				// После сорока отдельных die сохраняем обязательные контакты пачкой.
+				// Граница пачки сохраняет порядок раскола статуи и соседних смертей.
+				const last = this.fx.at(-1);
+				if (last?.[0] === 'pathFalls') last.push(ev);
+				else this.fx.push(['pathFalls', ev]);
+			}
 		}
 		const luck = h ? h.mods.luck : 0;
 		const gold = Math.random() < GOLD_GEM_CHANCE * (1 + luck);
@@ -8856,7 +8875,7 @@ export class Room {
 						const glassDebt = first ? (e.glass?.owed.length ?? 0) : 0;
 						const hp = e.hp;
 						const dealt = this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src,
-							z.brew ? z.x - e.x : undefined, z.brew ? z.y - e.y : undefined, z.brew ? round3(this.time) : undefined, !!z.brew);
+							z.brew ? z.x - e.x : undefined, z.brew ? z.y - e.y : undefined, z.brew ? round3(this.time) : undefined);
 						// Невредимый босс может выйти из защиты до тика соседней лужи.
 						if (z.brew && e.boss && e.immuneT > this.time) e.mixtureTicks.delete(z.owner.pid);
 						// Захват возвращает принятый урон, свежее Стекло записывает его в долг.

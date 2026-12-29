@@ -772,8 +772,9 @@ test('Гребень веера отшатывает рядового и нап�
 	assert.equal(walker.x,318);
 	assert.ok(elite.hp < elite.maxHp && elite.x === 306);
 	assert.ok(boss.hp < boss.maxHp && boss.x === 307);
-	assert.deepEqual(room.fx.find(ev=>ev[0]==='die' && ev[1]===304)?.slice(4),[127,0]);
 	const contacts = events(2).flatMap(ev => ev[5] ?? []);
+	const at = contacts.find(([id]) => id === fallen.id)[4];
+	assert.deepEqual(room.fx.find(ev=>ev[0]==='die' && ev[1]===304)?.slice(4),[127,0,at,fallen.id]);
 	assert.ok(held.hold.owed.length > 0 && held.hp === held.maxHp && held.x === 305);
 	assert.ok(contacts.every(([id]) => id !== held.id));
 	for (const e of [walker,fallen,elite,boss]) assert.equal(contacts.filter(([id])=>id===e.id).length,1);

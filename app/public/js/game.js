@@ -135,34 +135,34 @@ function atLord(snap, x, y) {
 	return false;
 }
 
-// В die есть координаты и вид, но нет id. Ищем только среди выбывших в соседнем
-// снимке: идущий рядом живой враг никогда не станет источником позы.
+// Датированная гибель указывает точное тело. Для старого die ищем ближайшее выбывшее.
 function matchEnemyFalls(previous, snap) {
 	if (!previous || snap.tm <= previous.tm || snap.tm - previous.tm > .25 || !snap.fx.some(ev => ev?.[0] === 'die')) return;
 	const e = previous.e, gone = [];
 	for (let i = 0; i < e.length; i += E_STRIDE) {
-		if (!snap.eIdx.has(e[i])) gone.push(i);
+		if (!snap.eIdx.has(e[i]) && !snap.deathTimes?.has(e[i])) gone.push(i);
 	}
 	const matches = new Map();
 	for (const ev of snap.fx) {
 		if (ev?.[0] !== 'die') continue;
 		const [, x, y, ty] = ev;
-		let best = -1, distance = 64 ** 2;
-		for (let j = 0; j < gone.length; j++) {
-			const i = gone[j];
-			if (e[i + 1] !== ty) continue;
-			if (Number.isFinite(ev[6])) {
-				if (e[i] === ev[7]) { best = j; break; }
-				continue;
+		let i;
+		if (Number.isFinite(ev[6])) {
+			i = previous.eIdx.get(ev[7]);
+			if (i === undefined || e[i + 1] !== ty || snap.eIdx.has(ev[7])) continue;
+		} else {
+			let best = -1, distance = 64 ** 2;
+			for (let j = 0; j < gone.length; j++) {
+				const row = gone[j];
+				if (e[row + 1] !== ty) continue;
+				const d2 = (e[row + 2] - x) ** 2 + (e[row + 3] - y) ** 2;
+				if (d2 < distance) { best = j; distance = d2; }
 			}
-			if (snap.deathTimes?.has(e[i])) continue;
-			const d2 = (e[i + 2] - x) ** 2 + (e[i + 3] - y) ** 2;
-			if (d2 < distance) { best = j; distance = d2; }
+			if (best < 0) continue;
+			i = gone[best];
+			gone[best] = gone[gone.length - 1];
+			gone.pop();
 		}
-		if (best < 0) continue;
-		const i = gone[best];
-		gone[best] = gone[gone.length - 1];
-		gone.pop();
 		const type = ENEMY_TYPES[ty], def = ENEMIES[type], st = e[i + 5];
 		if (!def || def.boss || def.special) continue;
 		matches.set(ev, { id: e[i], type, x, y, fromX: e[i + 2], fromY: e[i + 3], st,
@@ -334,6 +334,13 @@ function indexFlat(arr, stride) {
 
 const SHOT_STEP = 1 / 60;
 const MIN_SHOT_VISIBLE = 0.08;
+
+// Необязательные даты смертельного контакта в секундах (PROTO 74).
+function deathEffectTime(ev) {
+	if (ev?.[0] === 'die') return ev[6];
+	if (ev?.[0] === 'icesh') return ev[4];
+	if (ev?.[0] === 'forgefx' && ev[2] === 41) return ev[7];
+}
 
 const datedAnvilHit = ev => ev?.[0] === 'forgefx' && ev[2] === 30 && Number.isFinite(ev[7]);
 const rescueEvent = ev => ev?.[0] === 'rhold' || (ev?.[0] === 'up' && ev[2] === 'rescue');
@@ -1114,6 +1121,9 @@ export class Game {
 			pla: Array.isArray(msg.pla) ? msg.pla : EMPTY, // their arcs [ownerPid, a, b]: a/b > 0 a rod id, < 0 minus a hero pid
 			applied: false,
 		};
+		if (snap.fx.some(ev => ev?.[0] === 'pathFalls')) {
+			snap.fx = snap.fx.flatMap(ev => ev?.[0] === 'pathFalls' ? ev.slice(1) : [ev]);
+		}
 		// Wave 4: a phase step of the event (the cursed chest opened) gets its own banner.
 		const pe = this.snaps.length ? this.snaps[this.snaps.length - 1].ev : null;
 		if (snap.ev && pe && pe[0] === snap.ev[0] && pe[2] !== snap.ev[2]) this.onEvent('evphase', this.eventDefs[snap.ev[0]], snap.ev[2]);
@@ -1213,9 +1223,14 @@ export class Game {
 		}
 		snap.eIdx = indexFlat(snap.e, E_STRIDE);
 		// Внутри пакета число урона и падение выходят по одним часам.
-		for (const ev of snap.fx) if (ev?.[0] === 'die' && Number.isFinite(ev[6])) {
-			(snap.deathTimes ??= new Map()).set(ev[7], ev[6]);
+		for (const ev of snap.fx) {
+			const at = deathEffectTime(ev);
+			if (!Number.isFinite(at)) continue;
 			(snap.timedDeaths ??= []).push(ev);
+			if (ev[0] === 'die') {
+				(snap.deathTimes ??= new Map()).set(ev[7], at);
+				if (ev[8]) (snap.shatteredDeaths ??= new Set()).add(ev);
+			}
 		}
 		snap.fallBodies = matchEnemyFalls(last, snap);
 		let statues;
@@ -1223,7 +1238,7 @@ export class Game {
 			const ev = snap.fx[i];
 			if (!Array.isArray(ev)) continue;
 			if (ev[0] === 'statue') (statues ??= new Set()).add(ev[1]);
-			if (ev[0] === 'icesh') {
+			if (ev[0] === 'icesh' && ev[4] === undefined) {
 				// Раскол и гибель приходят с одними координатами. Если между ними
 				// есть другие удары, сверяем id статуи, чтобы сохранить падение соседа.
 				for (let j = i + 1; j < snap.fx.length; j++) {
@@ -1293,8 +1308,6 @@ export class Game {
 			}
 		}
 
-		if (snap.timedDeaths) snap.fx = snap.fx.filter(ev => !(ev[0] === 'die' && Number.isFinite(ev[6])));
-
 		if (prevTm === null && snap.fin) this.resumeLordPose(snap);
 		if (this.ruleset === 'pve') {
 			const previous = prevTm === null ? null : last;
@@ -1303,6 +1316,7 @@ export class Game {
 				? previous.slotHunt.at : snap.slotHunt.end - SLOT_HUNTS.find(h => h.id === snap.slotHunt.id).dur};
 			if (snap.route || snap.slotFlashes.length || previous?.routeArt) prepareRouteArt(snap, previous);
 		}
+		if (snap.timedDeaths) snap.fx = snap.fx.filter(ev => !Number.isFinite(deathEffectTime(ev)));
 		this.snaps.push(snap);
 		this.trackMarks(snap);
 		this.syncSpectate(snap);
@@ -2208,7 +2222,7 @@ export class Game {
 				return false;
 			});
 			if (s.timedDeaths?.length) compact(s.timedDeaths, ev => {
-				if (rt < ev[6]) return true;
+				if (rt < deathEffectTime(ev)) return true;
 				this.effect(ev, s);
 				return false;
 			});
@@ -2538,8 +2552,9 @@ export class Game {
 				if (!this.forgeFx.has(pid)) this.forgeFx.set(pid, []);
 				const list = this.forgeFx.get(pid);
 				if (list.length >= 48) list.shift();
+				const contact = snap?.pathTimes?.get(ev) ?? deathEffectTime(ev);
 				let start = this.fxTm ?? snap.tm;
-				if (snap?.pathTimes?.has(ev)) start = snap.pathTimes.get(ev);
+				if (contact !== undefined) start = contact;
 				else if (ev[2] === 1 && ev.length === 7 && Number.isFinite(ev[6])) start = ev[6] / 1000;
 				else if (ev[2] === 4 && ev[6] === 1 && Number.isFinite(ev[7])) start = ev[7] / 1000;
 				else if (datedAnvilHit(ev)) start = ev[7] / 1000;
@@ -2552,7 +2567,7 @@ export class Game {
 						if (at > 0 && Math.abs(start - at) <= 1 / SNAPSHOT_HZ + .005) start = at;
 					}
 				}
-				list.push({ data: ev.slice(2), start, age: snap?.pathTimes?.has(ev) ? Math.max(0, this.view.tm - start) : 0, fixed: snap?.pathTimes?.has(ev) });
+				list.push({ data: ev.slice(2), start, age: contact !== undefined ? Math.max(0, this.view.tm - start) : 0, fixed: contact !== undefined });
 				break;
 			}
 			case 'living':
@@ -2872,7 +2887,8 @@ export class Game {
 				break;
 			}
 			case 'icesh': // a statue shatters or crumbles: [x, y, big]
-				this.duoFx.push({ kind: 'icesh', x: +ev[1], y: +ev[2], big: ev[3] | 0, t: 0, life: 0.34 });
+				this.duoFx.push({ kind: 'icesh', x: +ev[1], y: +ev[2], big: ev[3] | 0, born: ev[4],
+					t: ev[4] === undefined ? 0 : Math.max(0, this.view.tm - ev[4]), life: 0.34 });
 				break;
 			case 'dashcut': // [pid, x0, y0, x1, y1]: the burning cut along the whole dash
 				this.duoFx.push({ kind: 'cut', pid: ev[1], x0: +ev[2], y0: +ev[3], x1: +ev[4], y1: +ev[5], t: 0, life: 0.45 });
@@ -3097,7 +3113,7 @@ export class Game {
 		});
 		compact(this.wireFx, (w) => (w.t += dt) < w.life);
 		compact(this.trapSnaps, (w) => (w.t += dt) < w.life);
-		compact(this.duoFx, (f) => (f.t += dt) < f.life);
+		compact(this.duoFx, f => (f.t = f.born === undefined ? f.t + dt : Math.max(0, this.view.tm - f.born)) < f.life);
 		compact(this.coldWaves, (w) => (w.t += dt) < w.life);
 		// Telegraphs count down the server's windups on the telegraph clock (teleClock); those added without it count
 		// frame time, and the server stands still while paused.
@@ -3200,6 +3216,7 @@ function prepareStormBreak(previous, snap, drops, players) {
 			rows[after + 5] = previous.e[before + 5];
 		}
 	};
+	if (snap.deathTimes) for (const id of snap.deathTimes.keys()) keep(id);
 	for (const row of snap.p) {
 		if (players.get(row[P.pid])?.hero !== 'herald') continue;
 		const waves = row[P.arsenal]?.[8]?.[1];

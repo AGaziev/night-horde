@@ -248,7 +248,9 @@ export function breakStatue(room, e) {
 	if (!(e.statueUntil > 0)) return;
 	e.statueUntil = 0;
 	e.statueOwner = null;
-	room.fx.push(['icesh', Math.round(e.x), Math.round(e.y), e.r > 18 ? 1 : 0]);
+	const shards = ['icesh', Math.round(e.x), Math.round(e.y), e.r > 18 ? 1 : 0];
+	room.fx.push(shards);
+	return shards;
 }
 
 // ---------- «Огненный рывок» ----------
