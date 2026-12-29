@@ -101,7 +101,7 @@ test('За толпой остаётся один общий запас. Зов 
 	assert.equal(room.gems.length, 1);
 });
 
-for (const key of [false, true]) test('Отклик по часам боя, владелец и запасной рисунок · ' + (key ? 'ключ' : 'дельта'), () => {
+for (const key of [false, true]) test('Отклик по часам боя, владелец и запасной рисунок · ' + (key ? 'ключ' : 'дельта'), t => {
 	const { room, heroes } = battle();
 	const [own, partner] = heroes;
 	own.x = 99700; partner.x = 99970;
@@ -134,7 +134,10 @@ for (const key of [false, true]) test('Отклик по часам боя, вл
 	assert.ok(statue.statueUntil > room.time && !statue.dead);
 	room.onPos(partner.pid, { x: 100002, y: 0 });
 	assert.equal(partner.x, 100000);
+	// Добыча убитого не должна случайно затмить обычный кристалл в (99999, 0).
+	const random = t.mock.method(Math, 'random', () => .5);
 	room.killEnemy(target, own);
+	random.mock.restore();
 	room.hurtEnemy(boss, 9999, own);
 	assert.ok(!boss.dead);
 	room.updateGems(1/30, heroes);
