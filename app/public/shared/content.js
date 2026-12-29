@@ -814,6 +814,7 @@ export function passiveDesc(id, v) {
 // target's heat at once × boltMul.
 export const EMBER = { dur: 3, fireMul: 1.5, jumpFrac: 0.8, jumpR: 110, minJump: 2, maxJumps: 40, hotFrac: 0.35, boltMul: 1.5 };
 export const BASE_MAGNET = 60;
+export const GROUND_PARTY_REACH_BONUS = 36;
 export const GROUND_CALL_EVERY = 45;
 export const GEM_PULL_SPEED = 420;
 // #156 «Хвост кометы»: a gem left `after` s outside every magnet cools once (xp × mul, now 1: no discount; a gold one × goldMul) and crawls to

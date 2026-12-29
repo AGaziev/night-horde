@@ -15,7 +15,7 @@ import {
 	TICK_HZ, SNAPSHOT_HZ, MAX_PLAYERS, BLADE_MEND, RUN_SECONDS, MAX_ENEMIES, MAX_GEMS, PLAYER_RADIUS,
 	REVIVE_RADIUS, REVIVE_SECONDS, REVIVE_HP_FRACTION, reviveSpeedMul, PLAYER_IFRAMES, MAX_LEVEL,
 	MAX_WEAPONS, MAX_PASSIVES, BOSS_TIMES, xpForNext, forgeXpForNext, PLAYER_COLORS, HEROES, START_HEROES, HERO_VERBS, WEAPONS, PASSIVES,
-	BASE_MAGNET, GROUND_CALL_EVERY, GEM_PULL_SPEED, GEM_COOL, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
+	BASE_MAGNET, GROUND_PARTY_REACH_BONUS, GROUND_CALL_EVERY, GEM_PULL_SPEED, GEM_COOL, ENEMIES, ENEMY_TYPES, PROJECTILE_KINDS, WEAPON_IDS, PASSIVE_IDS,
 	WAVES, enemyHpScale, spawnRateScale, SPAWN_DISTANCE, orbitAngle, NO_TRAIT, heroTrait, enemyDmgScale, INVASION, invasionCount, ELITE_EVERY_LATE,
 	passiveValue, baseMods, REROLLS_START, SKIP_XP, RARE_CHANCE, CHEST_RARE_CHANCE, CLOVER_FLOOR_LEVEL, HEAL_OFFER_HP, ST,
 	ELITE_START, ELITE_EVERY, ELITE_HP_MUL, ELITE_R_MUL, ELITE_CHEST_CHANCE, ELITE_AFFIXES,
@@ -8579,6 +8579,7 @@ export class Room {
 		if (!alive.length) return;
 		if (this.isLiving || this.forgeLevels) {
 			const forge = this.forgeLevels;
+			const partyBonus = forge && alive.filter(h => h.st === 0 && !h.offline).length >= 2 ? GROUND_PARTY_REACH_BONUS : 0;
 			let kept = 0;
 			for (const g of this.gems) {
 				const catcher = forge && (g.caught?.st === 0 && !g.caught.offline ? g.caught : g.pull);
@@ -8589,7 +8590,7 @@ export class Room {
 				let closest = null, best = Infinity;
 				for (const h of alive) {
 					if (h.st !== 0 || h.offline) continue;
-					const radius = (forge ? BASE_MAGNET : 36) * h.mods.magnetMul;
+					const radius = (forge ? BASE_MAGNET : 36) * h.mods.magnetMul + partyBonus;
 					const d = dist2(h.x, h.y, g.x, g.y);
 					if (d <= radius * radius && d < best) { closest = h; best = d; }
 				}

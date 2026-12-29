@@ -42,6 +42,30 @@ test('Остывший опыт лежит на месте. Магнит рас�
 	assert.equal(ally.xp, h.xp);
 });
 
+test('Двое в сети собирают с края полосы, за Магнитом остаётся ещё 22 единицы', () => {
+	const { room, heroes } = battle();
+	const [guard, witch] = heroes;
+	guard.x = -500;
+	guard.offline = true;
+	room.dropGem(96, 0, 1);
+	room.dropGem(97, 0, 1);
+	room.dropGem(118, 0, 1);
+	room.dropGem(119, 0, 1);
+	const step = () => room.updateGems(1 / 30, heroes);
+	step();
+	assert.equal(room.gems.length, 4);
+	guard.offline = false;
+	step();
+	assert.deepEqual(room.gems.map(g => g.x), [97, 118, 119]);
+	assert.equal(room.fx.find(e => e[0] === 'footgem')[1], witch.pid);
+	witch.arsenal.reach = 1;
+	room.recalcMods(witch);
+	step();
+	assert.deepEqual(room.gems.map(g => g.x), [119]);
+	assert.equal(witch.xp, 3 * room.xpMul);
+	assert.equal(guard.xp, witch.xp);
+});
+
 test('За толпой остаётся один общий запас. Зов требует похода и забирает его один раз', () => {
 	const { room, heroes } = battle();
 	for (let i = 0; i < MAX_GEMS + 15; i++) room.dropGem(2600 + i, 0, 1);
