@@ -2,8 +2,7 @@ import { disableEvents } from './test-support/events.js';
 // v19 checks (audit of v18.1): dropped connections, a player leaving mid-run, the cursed chest wave, warning times,
 // the Knight's time, spawn with a downed ally. node server/v19-test.js
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { startTestServer } from './test-support/start-server.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -172,22 +171,11 @@ console.log('leave rescale: OK');
 // --- 2 on the real server: a dropped player lies down, comes back to the same run under either rule set ---
 for (const smithy of [true, false]) {
 	const dir = mkdtempSync(join(tmpdir(), 'horde-v19-'));
-	const port = 3900 + Math.floor(Math.random() * 90);
-	const env = { ...process.env, PORT: String(port), VIBE_APP_KEY: '', HORDE_RUNS_DIR: dir };
+	const env = { ...process.env, VIBE_APP_KEY: '', HORDE_RUNS_DIR: dir };
 	if (smithy === SMITHY_DEFAULT) delete env.HORDE_SMITHY;
 	else env.HORDE_SMITHY = smithy ? '1' : '0';
-	const srv = spawn(process.execPath, ['--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname, new URL('./server.js', import.meta.url).pathname], {
-		env, stdio: 'ignore',
-	});
-	const exited = once(srv, 'exit');
-	const base = `http://127.0.0.1:${port}`;
-	const session = async () => {
-		for (let i = 0; i < 50; i++) {
-			try { return await (await fetch(`${base}/api/session`)).json(); } catch { await new Promise((ok) => setTimeout(ok, 100)); }
-		}
-		throw new Error('server did not start');
-	};
-	const client = (sid, version = PROTO) => new Promise((ok) => {
+	const { child: srv, ready, closed } = startTestServer(env);
+	const client = (port, sid, version = PROTO) => new Promise((ok) => {
 		const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?sid=${sid}&v=${version}`);
 		const c = { ws, msgs: [], send: (m) => ws.send(JSON.stringify(m)), wait: async (pred, ms = 4000) => {
 			const t0 = Date.now();
@@ -206,8 +194,11 @@ for (const smithy of [true, false]) {
 		ws.on('open', () => ok(c));
 	});
 	try {
+		const { port } = await ready;
+		const base = `http://127.0.0.1:${port}`;
+		const session = async () => (await fetch(base + '/api/session')).json();
 		const [s1, s2] = [await session(), await session()];
-		const a = await client(s1.sid), b = await client(s2.sid);
+		const a = await client(port, s1.sid), b = await client(port, s2.sid);
 		const wb = await b.wait((m) => m.t === 'welcome');
 		a.send({ t: 'create', hero: 'knight', mode: 'night' });
 		const lobby = await a.wait((m) => m.t === 'lobby');
@@ -218,7 +209,7 @@ for (const smithy of [true, false]) {
 		assert.equal(!!lobby.smithy, smithy);
 		assert.equal(!!(await b.wait((m) => m.t === 'start')).smithy, smithy);
 		for (const version of [10, PROTO - 1]) {
-			const old = await client(s2.sid, version);
+			const old = await client(port, s2.sid, version);
 			await old.wait(m => m.t === 'err' && /обновите страницу/.test(m.msg));
 			assert.ok(!old.msgs.some(m => m.t === 'start' || m.t === 's'));
 			assert.equal(b.ws.readyState, WebSocket.OPEN);
@@ -231,7 +222,7 @@ for (const smithy of [true, false]) {
 		b.ws.close();
 		const down = await a.wait((m) => m.t === 's' && m.p.some((r) => r[0] === wb.pid && r[8] === 1));
 		assert.ok(down, 'the dropped hero lies down for the others');
-		const b2 = await client(s2.sid);
+		const b2 = await client(port, s2.sid);
 		const back = await b2.wait((m) => m.t === 'welcome');
 		assert.equal(back.room, lobby.code, 'back into the same room');
 		await b2.wait((m) => m.t === 'start');
@@ -239,7 +230,7 @@ for (const smithy of [true, false]) {
 		// #662: a compatible solo session has private build state. An old tab may open a
 		// classic run of its own (daily-legacy-http-test), but must not take over this one.
 		const s3 = await session();
-		const solo = await client(s3.sid);
+		const solo = await client(port, s3.sid);
 		solo.send({ t: 'create', hero: 'knight', mode: 'night' });
 		await solo.wait(m => m.t === 'lobby');
 		solo.send({ t: 'start' });
@@ -248,11 +239,11 @@ for (const smithy of [true, false]) {
 			const initial = await solo.wait(m => m.t === 'smithy');
 			solo.send({ t: 'pause', v: true });
 			await solo.wait(m => m.t === 'pause' && m.menu);
-			const legacy = await client(s3.sid, PROTO - 1);
+			const legacy = await client(port, s3.sid, PROTO - 1);
 			await legacy.wait(m => m.t === 'err');
 			assert.ok(!legacy.msgs.some(m => ['s', 'start', 'smithy'].includes(m.t)));
 			assert.equal(solo.ws.readyState, WebSocket.OPEN);
-			const current = await client(s3.sid);
+			const current = await client(port, s3.sid);
 			assert.equal((await current.wait(m => m.t === 'start')).menu, true);
 			await current.wait(m => m.t === 's' && m.p.length === 1);
 			const restored = await current.wait(m => m.t === 'smithy');
@@ -261,7 +252,7 @@ for (const smithy of [true, false]) {
 			current.ws.close();
 		} else {
 			// A rollback preserves classic solo reconnects from the previous release.
-			const legacy = await client(s3.sid, PROTO - 1);
+			const legacy = await client(port, s3.sid, PROTO - 1);
 			await legacy.wait(m => m.t === 'start');
 			await legacy.wait(m => m.t === 's');
 			assert.ok(!legacy.msgs.some(m => m.t === 'smithy'));
@@ -272,7 +263,7 @@ for (const smithy of [true, false]) {
 		console.log('offline on the server, ' + (smithy ? 'smithy' : 'classic') + ': OK');
 	} finally {
 		srv.kill();
-		await exited;
+		await closed;
 		rmSync(dir, { recursive: true, force: true });
 	}
 }

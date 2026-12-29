@@ -5,29 +5,20 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { startTestServer } from './test-support/start-server.js';
 import { setTimeout as wait } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { Hub } from './game.js';
 import { PROTO, clientProto } from './snapshot-codec.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-return-'));
-const preload = path.join(dir, 'listen.mjs');
-fs.writeFileSync(preload, `import { Server } from 'node:http';
-const listen = Server.prototype.listen;
-Server.prototype.listen = function (...args) {
- if (typeof args[0] === 'number') { args[0] = 0; this.once('listening', () => console.log('TEST_LISTENING:' + this.address().port)); }
- return listen.apply(this, args);
-};`);
-const server = spawn(process.execPath, ['--import', new URL('../../pm/test-runtime.mjs', import.meta.url).pathname, '--import', preload, new URL('./server.js', import.meta.url).pathname], {
-	env: { ...process.env, PORT: '3000', HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, stdio: ['ignore', 'pipe', 'inherit'],
+const { child: server, closed, ready } = startTestServer({ ...process.env, HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' });
+const { port } = await ready.catch(async error => {
+	server.kill(); await closed;
+	fs.rmSync(dir, { recursive: true, force: true });
+	throw error;
 });
-let output = '';
-server.stdout.on('data', (data) => { output += data; });
-for (let i = 0; i < 100 && !/TEST_LISTENING:\d+/.test(output); i++) await wait(100);
-if (!/TEST_LISTENING:\d+/.test(output)) { server.kill(); throw new Error('the server did not start: ' + output); }
-const host = `127.0.0.1:${output.match(/TEST_LISTENING:(\d+)/)?.[1]}`;
+const host = `127.0.0.1:${port}`;
 
 // The browser around net.js. Net reads the tab's storage and transport when it is created or connects.
 const request = globalThis.fetch;
@@ -79,7 +70,7 @@ test('#724 return to the run from a new tab', { timeout: 60_000 }, async (t) => 
 	t.after(async () => {
 		for (const x of tabs) await closeTab(x);
 		server.kill();
-		if (server.exitCode === null && server.signalCode === null) await once(server, 'exit');
+		await closed;
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
 

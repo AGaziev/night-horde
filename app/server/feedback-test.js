@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { startTestServer } from './test-support/start-server.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { setTimeout } from 'node:timers/promises';
 import { test } from 'node:test';
 
 test('отзывы принимают комментарий, переживают рестарт и читаются только администратором', async (t) => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'horde-feedback-'));
-	const port = 20_000 + Math.floor(Math.random() * 10_000);
-	const url = 'http://127.0.0.1:' + port;
+	let url;
 	const admin = {
 		'X-Vibe-User-Id': '7654321', 'X-Vibe-User-Role': 'ADMIN',
 		'X-Vibe-Authorization': 'Bearer vibe_session_' + 'x'.repeat(43),
@@ -22,16 +19,11 @@ test('отзывы принимают комментарий, переживаю
 	});
 
 	async function start() {
-		const child = spawn(process.execPath, [new URL('./server.js', import.meta.url).pathname], {
-			env: { ...process.env, PORT: String(port), HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, stdio: 'ignore',
-		});
-		const exited = once(child, 'exit');
-		stop = async () => { child.kill(); await exited; };
-		for (let i = 0; i < 50; i++) {
-			if (await fetch(url + '/health').then((r) => r.ok, () => false)) return;
-			await setTimeout(50);
-		}
-		assert.fail('сервер не запустился');
+		const { child, ready, closed } = startTestServer({ ...process.env, HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' });
+		stop = async () => { child.kill(); await closed; };
+		const { port } = await ready;
+		url = 'http://127.0.0.1:' + port;
+		assert.ok((await fetch(url + '/health')).ok);
 	}
 	const session = async () => (await (await fetch(url + '/api/session')).json()).sid;
 	const post = (body) => fetch(url + '/api/feedback', {
@@ -69,8 +61,7 @@ test('отзывы принимают комментарий, переживаю
 
 test('оценка сложности — только своего забега, одна на игрока и забег; гость оставляет лишь комментарий', async (t) => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'horde-feedback-'));
-	const port = 20_000 + Math.floor(Math.random() * 10_000);
-	const url = 'http://127.0.0.1:' + port;
+	let url;
 	const owner = '7654321', stranger = '87654321';
 	const run = {
 		id: 'Z00001', at: '2026-11-12T10:00:00.000Z', v: 'v38', mode: 'lunch', win: false, grade: 0, time: 300,
@@ -86,16 +77,11 @@ test('оценка сложности — только своего забега
 	});
 
 	async function start() {
-		const child = spawn(process.execPath, [new URL('./server.js', import.meta.url).pathname], {
-			env: { ...process.env, PORT: String(port), HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' }, stdio: 'ignore',
-		});
-		const exited = once(child, 'exit');
-		stop = async () => { child.kill(); await exited; };
-		for (let i = 0; i < 50; i++) {
-			if (await fetch(url + '/health').then((r) => r.ok, () => false)) return;
-			await setTimeout(50);
-		}
-		assert.fail('сервер не запустился');
+		const { child, ready, closed } = startTestServer({ ...process.env, HORDE_RUNS_DIR: dir, VIBE_APP_KEY: '' });
+		stop = async () => { child.kill(); await closed; };
+		const { port } = await ready;
+		url = 'http://127.0.0.1:' + port;
+		assert.ok((await fetch(url + '/health')).ok);
 	}
 	const as = (uid) => (uid ? { 'X-Vibe-User-Id': uid } : {});
 	const session = async (uid) => {
