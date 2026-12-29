@@ -1295,7 +1295,8 @@ export class Renderer {
 		if (b?.fallBodies && !b.applied) {
 			for (const body of b.fallBodies.values()) {
 				if (room <= 0) break;
-				if (body.special || body.transformed || b.knifeFallAt?.has(body.id)) continue;
+				// Строка до контакта уже рисуется в drawEnemies.
+				if (b.deathTimes?.has(body.id) || body.special || body.transformed) continue;
 				const x = body.fromX + (body.x - body.fromX) * t, y = body.fromY + (body.y - body.fromY) * t;
 				if (!this.visible(x, y, VIEW_PAD)) continue;
 				const s = enemyArt(this.sprites, body.type);
@@ -1316,7 +1317,7 @@ export class Renderer {
 		const elites = this.elites;
 		elites.length = 0;
 		for (let i = 0; i + E_STRIDE <= e.length; i += E_STRIDE) {
-			if (view.tm >= b.knifeFallAt?.get(e[i])) continue;
+			if (view.tm >= b.deathTimes?.get(e[i])) continue;
 			const type = e[i + 1] | 0;
 			if (type < 0 || type >= TYPE_COUNT) continue;
 			lerpEnemy(view, i, p, e);
@@ -3821,11 +3822,12 @@ export class Renderer {
 		const vt = game.view.tm;
 		for (const l of game.lobs.values()) {
 			if (brewOnly !== undefined && !!l.brew !== brewOnly) continue;
-			const k = (vt - l.st) / l.fuse;
-			if (l.brew && l.fuse === brewTiming.bottle && k >= 1) {
-				drawBottleBreak(ctx, this.sprites, l, vt);
+			const end = l.landAt ?? l.st + l.fuse;
+			if (l.brew && vt >= end) {
+				if (l.fuse === brewTiming.bottle) drawBottleBreak(ctx, this.sprites, l, vt);
 				continue;
 			}
+			const k = (vt - l.st) / (l.landAt === undefined ? l.fuse : end - l.st);
 			if (k < 0 || k > 1.05) continue;
 			const kk = Math.min(1, k);
 			if (l.kind >= 4 && l.kind <= 6 && drawFlask(ctx, this.sprites, l, kk)) continue;

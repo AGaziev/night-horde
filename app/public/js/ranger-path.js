@@ -16,7 +16,7 @@ export function drawRicochet(ctx, sprites, rows, time) {
 			if (age < 0 || age >= 0.17) continue;
 			knives.add(e[6]);
 			if (e[5]) continue;
-			const size = 36 * Math.sqrt(1 - age / 0.17);
+			const size = 27 * Math.sqrt(1 - age / 0.17);
 			stamp(ctx, knife, 0, e[3], e[4] + age * 55, size, size, 1, 0.8 + age * 7);
 		} else if (e[0] === 'knifeTravel') {
 			const start = e[1] / 1000,
@@ -32,18 +32,17 @@ export function drawRicochet(ctx, sprites, rows, time) {
 					y = e[i + 3],
 					dx = e[i + 4] - x,
 					dy = e[i + 5] - y;
-				// На обратном пути остриё смотрит к руке, после рикошета клинок кувыркается.
+				// На отскоке нож кувыркается. На возврате к ладони обращена рукоять.
 				const heading = Math.atan2(dy, dx);
-				const spin = stage === 5 ? 0.13 * Math.sin(time * 21) : stage ? time * 24 + id * 1.7 : 0;
+				const spin = stage === 5 ? Math.PI : stage ? time * 24 + id * 1.7 : 0;
 				const angle = heading + spin;
-				const size = stage === 0 ? 44 : stage === 5 ? 56 : 62 - 2 * Math.min(stage, 3);
+				const size = stage === 0 ? 27 : 34;
 				stamp(ctx, knife, stage ? spinFrame : 0, x + dx * u, y + dy * u, size, size, 1, angle);
 			}
 		} else {
 			const age = time - e[3] / 1000;
-			if (age < 0 || age >= 0.14) continue;
-			const full = e[6] === 0 ? 72 : e[6] === 5 ? 54 : 67 - e[6] * 4;
-			const size = full * Math.sqrt(1 - age / 0.14);
+			if (age < 0 || time >= e[3] / 1000 + 0.12) continue;
+			const size = 29 * Math.sqrt(1 - age / 0.12);
 			const id = e[4][0], previous = contacts.get(id);
 			if (!previous || e[3] > previous.at || (e[3] === previous.at && size > previous.size)) {
 				contacts.set(id, { at: e[3], size, point: e[5], angle: Math.sin(e[7] + e[6]) * 0.8 });

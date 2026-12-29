@@ -472,6 +472,30 @@ test('Одно лезвие в кадре поворота и возврата, 
 	}
 });
 
+test('Возврат идёт ручкой вперёд, а сноп меньше ножа и гаснет к 120 мс', () => {
+	for (const [dx, dy] of [[40, 0], [-40, 0], [15, 30], [-15, -30]]) {
+		const draws = [];
+		let angle;
+		const ctx = {
+			save() { angle = 0; }, restore() {}, translate() {}, rotate(r) { angle = r; },
+			drawImage(img, sx, sy, sw, sh, x, y, width) { draws.push({ cell: sx / sw, angle, width }); },
+		};
+		const atlas = { get: () => ({ img: { width: 192 }, cw: 48, ch: 48 }) };
+		const travel = stage => ['knifeTravel', 100, 200, 7, stage, 0, 0, dx, dy];
+		const hit = ['pathContact', 1, 'ricochet', 110, [4], [dx, dy], 5, 7];
+		drawRicochet(ctx, atlas, [travel(0)], .15);
+		drawRicochet(ctx, atlas, [travel(5), hit], .15);
+		const [thrown, back, spark] = draws;
+		assert.deepEqual(draws.map(d => d.cell), [0, 3, 1]);
+		assert.ok(back.width / thrown.width >= 1.2 && back.width / thrown.width <= 1.3);
+		assert.ok(Math.cos(back.angle) * dx + Math.sin(back.angle) * dy < -.99 * Math.hypot(dx, dy));
+		assert.ok(spark.width < back.width);
+		drawRicochet(ctx, atlas, [hit], .229);
+		drawRicochet(ctx, atlas, [hit], .230);
+		assert.equal(draws.length, 4);
+	}
+});
+
 test('Новый удар по тому же телу переносит искры к своему острию', () => {
 	const hits = [
 		['pathContact', 1, 'ricochet', 100, [7], [45, 50], 0, 3],

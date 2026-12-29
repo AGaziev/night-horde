@@ -63,7 +63,7 @@ export function brewGround(ctx, art, snap, time) {
 }
 
 export function drawBottleBreak(ctx, art, bottle, time) {
-	const left = 1 - (time - bottle.st - bottle.fuse) / brewTiming.drop;
+	const left = 1 - (time - (bottle.landAt ?? bottle.st + bottle.fuse)) / brewTiming.drop;
 	if (left <= 0) return;
 	liquid(ctx, art, 2, bottle.x1, bottle.y1-10*left, 38*Math.sqrt(left), 32*left, .94);
 }

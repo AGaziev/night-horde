@@ -5527,7 +5527,7 @@ export class Room {
 	}
 
 	// The single damage entry point: mark → crit → reactions → armor → hp → burn.
-	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt, dateFall = false) {
+	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt, timedFall = false) {
 		this.lastCrit = false;
 		if (e.dead || dmg <= 0) return 0;
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
@@ -5695,7 +5695,7 @@ export class Room {
 				fallX = e.x - h.x;
 				fallY = e.y - h.y;
 			}
-			this.killEnemy(e, h, src, fallX, fallY, dateFall ? contactAt : undefined);
+			this.killEnemy(e, h, src, fallX, fallY, timedFall ? contactAt : undefined);
 			if (burning && !src.bossItem) this.spreadAsh(e, ashHeat);
 			if (!src.bossItem && e.heat > 0) this.jumpHeat(e);
 			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage, src)) this.spreadAsh(e);
@@ -5994,23 +5994,21 @@ export class Room {
 			else if (((h.smithy?.picks ?? h.smithy?.items)?.length ?? h.smithy?.stage) >= 2 && src.weapon === h.startWeapon) h.smithyKills++;
 			this.countStreak(h);
 		}
-		if (this.dieFx < MAX_DIE_FX || fallAt !== undefined) {
+		if (this.dieFx < MAX_DIE_FX || (fallAt !== undefined && src.weapon === 'knives')) {
 			const ev = ['die', Math.round(e.x), Math.round(e.y), e.type];
 			if ((fallX || fallY) && !e.boss && !e.def.special && !e.elite) {
 				const scale = 127 / Math.hypot(fallX, fallY);
 				ev.push(Math.round(fallX * scale), Math.round(fallY * scale));
 			}
-			// В плотной стае два тела одного вида могут стоять в одной точке.
 			if (fallAt !== undefined) {
-				ev[4] ??= 0;
-				ev[5] ??= 0;
-				ev.push(e.id, fallAt);
+				if (ev.length === 4) ev.push(0, 0);
+				ev.push(fallAt, e.id);
 			}
 			if (this.dieFx < MAX_DIE_FX) {
 				this.dieFx++;
 				this.fx.push(ev);
 			} else {
-				// Лимит отдельных die исчерпан. Поза уедет с подтверждением этого ножа.
+				// Последний нож передаст ту же позу в своём подтверждении.
 				e.knifeFall = ev;
 			}
 		}
@@ -8866,13 +8864,15 @@ export class Room {
 							src = z.firstTick.src;
 							if (!z.brew) z.firstTick.seen.add(e.id);
 						}
+						const glassDebt = first ? (e.glass?.owed.length ?? 0) : 0;
 						const hp = e.hp;
 						const dealt = this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src,
-							z.brew ? z.x - e.x : undefined, z.brew ? z.y - e.y : undefined, z.brew ? round3(this.time) : undefined);
+							z.brew ? z.x - e.x : undefined, z.brew ? z.y - e.y : undefined, z.brew ? round3(this.time) : undefined, !!z.brew);
 						// Невредимый босс может выйти из защиты до тика соседней лужи.
 						if (z.brew && e.boss && e.immuneT > this.time) e.mixtureTicks.delete(z.owner.pid);
+						// Захват возвращает принятый урон, свежее Стекло записывает его в долг.
+						if (z.brew && first && (dealt > 0 || e.glass?.owed.length > glassDebt)) z.firstTick.seen.add(e.id);
 						if (z.brew && dealt > 0 && (e.dead || e.hp < hp)) {
-							if (first) z.firstTick.seen.add(e.id);
 							(stained ??= []).push(e.id);
 							(points ??= []).push(Math.round(e.x), Math.round(e.y));
 						}
