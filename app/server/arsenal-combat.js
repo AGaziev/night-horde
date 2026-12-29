@@ -313,8 +313,9 @@ function flask(c, spot, small) {
 }
 
 // Reach of the weapons that count the body of a target. 0 for those aiming at its centre.
-function bodyReach({ id, b, area, h }, range) {
-	if (id === 'whip') return range + (b.special ? 155 + 17 * area : 7 * (area - 1));
+function bodyReach(c, range) {
+	const { id, b, area, h } = c;
+	if (id === 'whip') return knight.targetReach(c, range);
 	if (id === 'aura') return range + [0, 78, 158, 158][h?.smithy?.paths?.greatBell ?? 0] + 24 * (area - 1) + (b.teeth ? 76 * area : 0);
 	if (id === 'orbit') return range + HAMMER_REACH + (h?.smithy?.paths?.longChain ? 119 : 0);
 	return 0;

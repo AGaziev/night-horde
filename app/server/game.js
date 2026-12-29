@@ -5526,7 +5526,7 @@ export class Room {
 	}
 
 	// The single damage entry point: mark → crit → reactions → armor → hp → burn.
-	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY) {
+	hurtEnemy(e, dmg, h, src = SRC_NONE, fallX, fallY, contactAt) {
 		this.lastCrit = false;
 		if (e.dead || dmg <= 0) return 0;
 		if (e.ai === 'flee' && !h) return 0; // the golden shade is the players' catch only
@@ -5673,14 +5673,16 @@ export class Room {
 			} else batch.set(e, { damage: dealt, crit, pid: h.pid, x: Math.round(e.x), y: Math.round(e.y) });
 		} else if (crit && this.critFx < MAX_CRIT_FX) {
 			this.critFx++;
-			this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 1, h.pid]);
+			const hit = ['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 1, h.pid];
+			if (contactAt !== undefined) hit.push(contactAt, src.weapon);
+			this.fx.push(hit);
 		} else if (this.hitFx < MAX_HIT_FX) {
 			this.hitFx++;
 			// Fire over time (weapon burn, «Уголёк» heat) shows orange numbers (flag 2; older clients draw them plain).
 			if (src.dot) this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 2]);
 			else {
 				const hit = ['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg))];
-				if (src.bossItem) hit.push(0, h.pid, this.time, src.weapon);
+				if (contactAt !== undefined || src.bossItem) hit.push(0, h.pid, contactAt ?? this.time, src.weapon);
 				else if (h?.bossItems?.arc?.start === this.time || e.nail?.field.start === this.time && e.nail.field.pid === h?.pid)
 					hit.push(0,h.pid,this.time,src.weapon);
 				this.fx.push(hit);

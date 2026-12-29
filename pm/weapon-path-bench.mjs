@@ -1,12 +1,13 @@
 // Сборки отряда human на поле. В каждой строке сначала зерно 872, затем 874.
 // Обычные карты сохраняют порядок записи. Развитие в полёте даёт один ранг.
 import assert from 'node:assert/strict';
+import { initPaths } from '../app/server/path-draft.js';
 import { Room } from '../app/server/game.js';
 import { tickArsenal } from '../app/server/arsenal-combat.js';
 import { heroVerbTick } from '../app/server/hero-verbs.js';
 import { dealt, gearOf } from '../app/public/shared/arsenal.js';
 import { evolutionCards } from '../app/public/shared/evolutions.js';
-import { PATH_LEVELS, takeStep, weaponPaths } from '../app/public/shared/weapon-paths.js';
+import { PATH_LEVELS, knightCardPaths, takeStep, weaponPaths } from '../app/public/shared/weapon-paths.js';
 import { enemyHpScale } from '../app/public/shared/content.js';
 
 export const builds = {
@@ -28,6 +29,13 @@ export const builds = {
 		{ ordinary: "spring blast stop stake heraldCall heart dash spring grip blast heraldPeal width pawl hold edge ratchet mail reach spur heraldAlarm boots blast hold stake width ratchet ash heraldStrikes shutter edge dash hold ash spring flint pawl",
 			trial: "bellEcho:1 bellEcho:2 heraldCall greatBell:1 greatBell:2 heraldPeal heraldCall:1 belfry:1 heraldAlarm belfry:2 belfry:3 heraldStrikes heraldCall:2 heraldAlarm:1" },
 	],
+	// Контрольные руки обычной Кузни. Зёрна 872 и 874 задают раздачу и индекс выбора.
+	knight: [
+		{ ordinary: "spring ice stop sink ratchet knightOle grip reach outpost edge flint knightSpringboard ice hammer spring knightHares pawl scythe dash special teeth pawl width cord blast ash dash hold cordWeight width rime grip ash edge spring cord",
+			trial: "cleave:1 cleave:2 cleave:3 longBlade:1 longBlade:2" },
+		{ ordinary: "spring ice teeth knightSpringboard ice knightAcrobats sink pawl knightOle scythe ratchet stop rime shutter boots knightHares spring spool ratchet width pawl ratchet ash dash ice sink cord width cord reach spur boots flint ash edge cord",
+			trial: "longBlade:1 cleave:1 longBlade:2 longBlade:3 cleave:2" },
+	],
 };
 
 export const checkpoints = [
@@ -37,6 +45,10 @@ export const checkpoints = [
 ];
 const dt = 1 / 30;
 const seconds = 24;
+
+export function benchPaths(hero) {
+	return weaponPaths[hero].filter(p => !p.move && (hero !== 'knight' || knightCardPaths.includes(p.id)));
+}
 
 function equip(h, record, path, point) {
 	const ordinary = record.ordinary.split(' ');
@@ -52,7 +64,7 @@ function equip(h, record, path, point) {
 	} else {
 		gear.push(...evolutions);
 		const steps = record.trial.split(' ').filter(id => id.includes(':'));
-		const weapons = weaponPaths[h.hero].filter(p => !p.move).map(p => p.id);
+		const weapons = benchPaths(h.hero).map(p => p.id);
 		const summit = steps.find(id => weapons.includes(id.split(':')[0]) && id.endsWith(':3')).split(':')[0];
 		const shift = weapons.indexOf(path) - weapons.indexOf(summit);
 		for (const key of steps.slice(0, PATH_LEVELS.filter(n => n <= h.level).length)) {
@@ -69,10 +81,12 @@ function equip(h, record, path, point) {
 function scene(hero, sample, path, point, kind) {
 	const room = new Room('BENCH', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	room.setMode('lunch');
-	for (const [index, id] of Object.keys(builds).entries()) room.addPlayer(index + 1, id, id);
+	const party = ['stormcaller', 'smith', hero === 'knight' ? hero : 'herald'];
+	for (const [index, id] of party.entries()) room.addPlayer(index + 1, id, id);
 	if (path !== null) room.handle(1, { t: 'weapon-paths', enabled: true });
 	assert.ok(room.start());
 	const h = [...room.heroes.values()].find(h => h.hero === hero);
+	if (hero === 'knight' && path !== null) initPaths(room, h);
 	for (const ally of room.heroes.values()) if (ally !== h) ally.offline = true;
 	const { level, time, chests } = checkpoints[point];
 	Object.assign(h, { x: 84, y: 0, level, smithyPower: .12 * chests[sample] });

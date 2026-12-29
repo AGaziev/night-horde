@@ -1,6 +1,8 @@
 // #685, #687. The native sword and bash, then the knight's things: a gate of shields, a red cape
 // and a springboard. Bodies thrown about by them are posed in skins().
 import { ENEMY_TYPES } from '/shared/content.js';
+import { wavePose, cutDuration, openPhase } from '/shared/knight-wave.js';
+import { KNIGHT_CUT } from '/shared/weapon-paths.js';
 
 function paint(ctx, sheet, x, y, angle, scale, alpha, frame = 0) {
 	if (!sheet || alpha <= 0) return;
@@ -18,17 +20,32 @@ function cut(view, data, alpha) {
 	const { ctx, renderer, tm, x, y } = view;
 	const [, start, axis, reach, sign, bits, ox, oy] = data;
 	const f = (tm - start / 100) / .2;
-	if (f < 0 || f > 1.24) return;
-	const hand = bits & 2, px = hand ? x : ox, py = hand ? y : oy;
-	const blade = renderer.sprites.get('evo_knight_sword');
+	const end = data[8] ? 2.1 : 1.24;
+	if (f < 0 || f > end) return;
+	const hand = bits & 2;
+	let px = hand ? x : ox, py = hand ? y : oy;
+	if (hand && data[8] && f >= .5 && f < 1 && !(bits & 1)) {
+		// Камера может вести предсказанную руку чуть впереди сетевого времени.
+		const release = view.events?.find(({data:w}) => w[0] === 3 && w[8] === axis &&
+			w[9] === sign && w[1] === start+10)?.data;
+		if (release) {
+			const blend = (1-f)*2;
+			px += (release[2]-px)*blend;
+			py += (release[3]-py)*blend;
+		}
+	}
+	const steel = data[8] && renderer.sprites.get('path_knight_blade');
+	const blade = steel || renderer.sprites.get('evo_knight_sword');
 	const half = bits & 1 ? 1.04 : 1.38;
 	const dir = u => axis / 100 + sign * half * (2 * u * u * (3 - 2 * u) - 1);
 	const angle = dir(Math.min(1, f));
-	const opacity = alpha * (bits & 8 ? 1 : .65) * Math.min(1, (1.24 - f) / .24);
+	const opacity = alpha * (bits & 8 ? 1 : .65) * Math.min(1, (end - f) / (end - 1));
 	// The afterimages follow the path already swept, never the uncut arc.
 	for (const offset of [.16, .08, 0]) {
 		if (f < offset) continue;
-		paint(ctx, blade, px, py, dir(Math.min(1, f - offset)), reach / 266, opacity * (offset ? .2 : 1));
+		const phase = steel ? Math.min(2, Math.max(0, Math.ceil((f - 1) / .55), Math.round(offset / .08))) : 0;
+		paint(ctx, blade, px, py, dir(Math.min(1, f - offset)), reach / (steel ? 150 : 266),
+			opacity * (offset ? .2 : 1), phase);
 	}
 	if (bits & 4) {
 		paint(ctx, renderer.sprites.get('evo_knight_spark'), px + Math.cos(angle) * reach,
@@ -36,11 +53,41 @@ function cut(view, data, alpha) {
 	}
 }
 
-function wave({ ctx, renderer, tm }, data, alpha) {
+function wave({ ctx, renderer, tm, events }, data, alpha) {
 	const [, start, x, y, axis, reach, width] = data;
-	const f = (tm - start / 100) / .18;
-	if (f < 0 || f > 1) return;
-	const angle = axis / 100, d = reach + 155 * f;
+	const travel = data[7];
+	if (data.length >= 10) {
+		const age = tm - start/100;
+		if (age < 0 || age > cutDuration + .12) return;
+		const phase = Math.min(1, age / cutDuration);
+		// В общей складке соседние крылья не утраивают яркость кромки.
+		if (phase <= openPhase && axis !== data[8] && events?.some(({data:w}) =>
+			w[0] === 3 && w[1] === start && w[4] === data[8] && w[8] === data[8] && w[9] === data[9])) return;
+		const pose = wavePose(data, phase);
+		const art = renderer.sprites.get('path_knight_crest');
+		const settle = Math.max(0, (age - cutDuration) / .12);
+		// В листе след уже тает от хвоста. Сохраняем его толщину у светлой кромки.
+		const depth = 1 - (art ? .2 : .75) * settle;
+		const frame = settle === 0 ? 0 : settle < .5 ? 1 : 2;
+		const opacity = art ? Math.min(1, (1 - settle) * 4) : 1;
+		ctx.save();
+		ctx.translate(pose.x,pose.y);
+		ctx.transform(pose.c * depth, pose.s * depth, pose.tx, pose.ty, 0, 0);
+		paint(ctx, art || renderer.sprites.get('blade_steel'), 0, 0,
+			0, art ? 1 : 64/100, alpha * opacity, art ? frame : 1);
+		ctx.restore();
+		return;
+	}
+	const f = (tm - start / 100) / (travel ? KNIGHT_CUT.duration : .18);
+	const settle = travel ? .16 / KNIGHT_CUT.duration : 0;
+	if (f < 0 || f > 1 + settle) return;
+	const angle = axis / 100, d = reach + (travel || 155) * Math.min(f, 1);
+	const slice = travel && renderer.sprites.get('path_knight_crest');
+	if (slice) {
+		paint(ctx, slice, x + Math.cos(angle) * d, y + Math.sin(angle) * d, angle, width * 2 / slice.ch,
+			alpha, Math.min(2, Math.max(0, Math.ceil(2 * (f - 1) / settle))));
+		return;
+	}
 	paint(ctx, renderer.sprites.get('blade_steel'), x + Math.cos(angle) * d, y + Math.sin(angle) * d,
 		angle, width / 100, alpha, 1);
 }
@@ -489,7 +536,20 @@ export function draw(view) {
 		if (data[0] === 1) cut(view, data, a);
 		else if (data[0] === 3) wave(view, data, a);
 		else if (data[0] === 2) {
-			if (age < .17) paint(view.ctx, view.renderer.sprites.get('evo_knight_spark'), data[1], data[2], age * 2, .35 + age, a * (1 - age / .17));
+			if (Array.isArray(data[3])) {
+				if (age < .20) for (const [, x, y, angle, at] of data[3]) {
+					if (at !== undefined) {
+						const elapsed = view.tm-at;
+						if (elapsed < 0 || elapsed > .14) continue;
+						const sheet = view.renderer.sprites.get('path_knight_crest');
+						if (sheet) {
+							paint(view.ctx, sheet, x, y, angle / 100, 1, a, elapsed < .065 ? 3 : 4);
+							continue;
+						}
+					}
+					paint(view.ctx, view.renderer.sprites.get('evo_knight_spark'), x, y, 0, .35, a);
+				}
+			} else if (age < .17) paint(view.ctx, view.renderer.sprites.get('evo_knight_spark'), data[1], data[2], age * 2, .35 + age, a * (1 - age / .17));
 		} else {
 			happening(view, data, age, alpha);
 			if (age >= 0 && !heard.has(fx)) {

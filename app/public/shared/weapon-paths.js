@@ -2,6 +2,10 @@
 export const trialPathHeroes = ['stormcaller', 'smith', 'herald'];
 export const PATH_LEVELS = [2, 4, 7, 10, 13, 16, 19, 22, 25, 28];
 export const CHAIN_STORM = { targets: [3, 5, 7, 7], jump: 116, repeat: .7, delay: .26 };
+export const knightCardPaths = ['cleave', 'longBlade'];
+export const KNIGHT_CUT = { extension: [0, 51, 111, 111], travel: [0, 155, 300, 300],
+	spread: Math.PI * 25 / 180, width: 27, duration: .23, shove: 110 };
+
 const weapon = (id, name, ...steps) => ({ id, name, steps, move: false });
 const move = (id, name, ...steps) => ({ id, name, steps, move: true });
 
@@ -141,14 +145,14 @@ export const weaponPaths = {
 			["Два круга подряд, второй шире", "через 0,18 с, радиус ×1,35, 60%"],
 		),
 		weapon("cleave", "Рассечение",
-			["Со взмаха летит волна", "155 шагов"],
+			["С меча срывается широкий срез", "155 шагов, волна расширяется в полёте"],
 			["Волна летит вдвое дальше", "155 → 300"],
 			["Три волны веером", "±25°, боковые 60%"],
 		),
 		weapon("longBlade", "Длинный клинок",
 			["Меч длиннее на треть", "149 → 200"],
 			["Меч почти вдвое длиннее", "200 → 260"],
-			["Взмах расчищает место", "рядовых отбрасывает на 110"],
+			["Взмах отбрасывает передний ряд", "по рядовым +30% урона и толчок на 110"],
 		),
 		move("outpost", "Застава",
 			["Стена из пяти щитов", "3 → 5 секций"],

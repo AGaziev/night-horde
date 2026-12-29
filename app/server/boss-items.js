@@ -675,6 +675,11 @@ export function recordBossAttack(c) {
 	const {room,h,p,a,range,area,power,id,target} = c, b = h.bossItems;
 	if (!b || (!b.ids.includes('face') && !b.ids.includes('pipes'))) return;
 	const attack = inheritOrigin({ p, a, range, area, power, id, target:position(target), teeth:c.b.teeth, chain:c.chain ?? [target.id], smithy:c.src.smithy }, c.src);
+	if (id === 'whip' && h.smithy?.paths) {
+		const { cleave = 0, longBlade = 0 } = h.smithy.paths;
+		attack.knightPaths = { cleave, longBlade };
+		attack.lamp = c.lamp;
+	}
 	if (b.ids.includes('face')) (b.echoes ??= []).push({...attack, at:room.time+shadeDelay});
 	if (b.ids.includes('pipes')) {
 		b.pipes = Math.min(6,(b.pipes || 0)+1);

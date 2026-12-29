@@ -8,7 +8,7 @@ const dt = 1 / 30;
 
 // Цель за краем следующего удара появляется после добивания, пока горит запал.
 function strikeBloater(path, charged) {
-	const hero = { thunderclap: 'stormcaller', chainStorm: 'stormcaller', heavyHammer: 'smith', bellEcho: 'herald', belfry: 'herald' }[path];
+	const hero = { thunderclap: 'stormcaller', chainStorm: 'stormcaller', heavyHammer: 'smith', bellEcho: 'herald', belfry: 'herald', cleave: 'knight', longBlade: 'knight' }[path];
 	const room = new Room('PATH', () => {}, { smithy: true, forgeItems: true, forgeLevels: true });
 	room.addPlayer(1, 'Первый', hero);
 	room.addPlayer(2, 'Второй', 'knight');
@@ -50,8 +50,10 @@ function strikeBloater(path, charged) {
 	const source = room.srcOf(h.startWeapon);
 	castArsenal(room, h, h.startWeapon, { t: 0 }, dt, 1, source);
 	const castArea = h.arsenalArea;
-	h.bossItems.flames = 0;
-	if (path === 'heavyHammer') {
+	h.bossItems.flames = !charged && hero === 'knight' ? 4 : 0;
+	if (path === 'cleave' || path === 'longBlade') {
+		bloater = spawn('bloater', path === 'cleave' ? 270 : 185, 0, 1);
+	} else if (path === 'heavyHammer') {
 		const q = h.arsenalState.evo[0];
 		bloater = spawn('bloater', q.end.x, q.end.y + 145 * q.area, 1);
 	} else if (path === 'bellEcho') {
@@ -68,7 +70,7 @@ function strikeBloater(path, charged) {
 	assert.ok(bloater.dead);
 	assert.equal(lastHit.owner, h);
 	assert.equal(lastHit.src.weapon, h.startWeapon);
-	if (path === 'heavyHammer' || path === 'bellEcho') assert.equal(lastHit.src.arsenalEffect, path);
+	if (['heavyHammer', 'bellEcho', 'cleave'].includes(path)) assert.equal(lastHit.src.arsenalEffect, path);
 	assert.equal(h.kills, 1);
 	const blast = room.blasts.find(b => b.kind === 1);
 	assert.equal(blast.owner, h);
@@ -83,7 +85,7 @@ function strikeBloater(path, charged) {
 	return { damage: lastHit.damage, boosted: !!lastHit.src.lampBoost, souls: h.bossItems.souls, hp: h.hp };
 }
 
-for (const path of ['thunderclap', 'chainStorm', 'heavyHammer', 'bellEcho', 'belfry']) {
+for (const path of ['thunderclap', 'chainStorm', 'heavyHammer', 'bellEcho', 'belfry', 'longBlade', 'cleave']) {
 	test(path + ' сохраняет автора и усиление исходного удара до добивания', () => {
 		const base = strikeBloater(path, false), charged = strikeBloater(path, true);
 		assert.equal(charged.boosted, true);
