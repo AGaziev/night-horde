@@ -3,7 +3,7 @@
 // With the second card every stroke of the bell moves the walls apart.
 import { takeDashMove } from './mobility.js';
 import { point, position, round } from './smithy-native.js';
-import { count, effectSource } from './arsenal-effects.js';
+import { castLamp, count, effectSource, lampPower } from './arsenal-effects.js';
 import { hush, pushable, shove } from './evo-herald-push.js';
 
 const LONG = 420, BACK = 46, HALF = 62, WIDER = 38, MOST = 3;
@@ -16,7 +16,7 @@ const KNOCK = 40, SWAY = .15;          // a stroke of the bell moves those at th
 export function dash(room, h, v) {
 	if (!h.dash || !takeDashMove(room, h)) return;
 	const a = Math.atan2(h.dash.y, h.dash.x), from = point(h, a, -BACK);
-	v.street = { ...position(from), a, start: room.time, until: room.time + LIFE, steps: 0, was: HALF, beat: room.time, rung: 0, hit: new Map(), guests: new Set(), opened: new Set(), heels: new Map() };
+	v.street = { ...position(from), a, lamp: lampPower(h), start: room.time, until: room.time + LIFE, steps: 0, was: HALF, beat: room.time, rung: 0, hit: new Map(), guests: new Set(), opened: new Set(), heels: new Map() };
 	count(h, 'heraldStreet');
 	room.fx.push(['forgefx', h.pid, 54, round(h.x), round(h.y), round(a * 100)]);
 }
@@ -49,6 +49,7 @@ export function step(c, v, dt) {
 	const { room, h } = c, now = room.time, q = v.street;
 	if (!q) return;
 	if (now >= q.until) { v.street = null; return; }
+	c = castLamp(c, q.lamp);
 	const wide = half(q, now), far = Math.min(LONG, BACK + (now - q.start) * SPEED), young = now - q.start < .4;
 	const mid = point(q, q.a, LONG / 2), src = effectSource(c.src, 'heraldStreet');
 	const nx = Math.cos(q.a), ny = Math.sin(q.a);

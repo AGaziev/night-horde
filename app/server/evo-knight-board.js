@@ -3,7 +3,7 @@
 // a tower that topples after the hero.
 import { brute, ordinary } from './evo-common.js';
 import { held, release } from './evo-puppet.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { angle, distance, point, round } from './smithy-native.js';
 import { RUN, SKY, STACK, bowl, free, hit, light, spark, take, tumble, wrap } from './evo-knight-body.js';
 
@@ -27,7 +27,7 @@ function lay(c, v) {
 	const { room, h } = c, now = room.time, at = v.lay;
 	v.lay = null;
 	if (v.board && !v.board.back) end(c, v);
-	const p = v.board = { at: now, x: at.x, y: at.y, until: now + (c.b.knightAcrobats ? LIFE_TOWER : LIFE), next: now + .15, scan: 0, jumps: 0,
+	const p = v.board = { lamp: c.lamp, at: now, x: at.x, y: at.y, until: now + (c.b.knightAcrobats ? LIFE_TOWER : LIFE), next: now + .15, scan: 0, jumps: 0,
 		boingAt: 0, hits: new Map(), tower: [], towerAt: 0, topAt: 0, falls: 0, fall: null, idle: 0, seenAt: now, back: 0, home: BACK, toss: null };
 	count(h, 'knightSpringboard');
 	// Whoever was already holding him goes first.
@@ -160,6 +160,7 @@ function tower(c, v, p) {
 
 function end(c, v, home = BACK) {
 	const p = v.board;
+	c = castLamp(c, p.lamp);
 	if (p.fall || p.tower.length > 1) {
 		if (!p.fall) topple(c, p);
 		crash(c, p);
@@ -176,6 +177,7 @@ export function boardStep(c, v) {
 	if (v.lay) lay(c, v);
 	const p = v.board;
 	if (!p) return;
+	c = castLamp(c, p.lamp);
 	if (p.back) {
 		if (p.toss && !p.toss.done && now >= p.back + FACE) {
 			p.toss.done = true;

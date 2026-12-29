@@ -1,3 +1,4 @@
+import { BossItemSnapshot, compactItems, plainItemClients } from './boss-item-snapshot.js';
 import { MapFinds } from './map-finds.js';
 import { fieldBarrier } from './field-barrier.js';
 import { randomUUID } from 'node:crypto';
@@ -58,7 +59,7 @@ import { AIRBORNE, land } from './evolution-moment.js';
 import { overhead } from './evo-common.js';
 import { deferred, drive, harmless, mountSpeed, owe } from './evo-puppet.js';
 import { readyLures, steer as steerToDouble } from './evo-witch.js';
-import { arsenalContact, leaveEmbers, strikeDamage } from './arsenal-effects.js';
+import { arsenalContact, inheritOrigin, leaveEmbers, strikeDamage } from './arsenal-effects.js';
 import { castForgeWeapon, forgeHaste, forgeArea } from './forge-weapons.js';
 import { allowFieldTick, onForgeHit, onForgeDeath, tickForgeEffects } from './forge-effects.js';
 import { smithyClock, initSmithy, sendSmithy, smithyAction, smithyTick, smithyReward, smithyMods, spendBandage } from './smithy.js';
@@ -213,9 +214,9 @@ const FIN_TELE_LIFE = { warn: 4, lring: 5, lcone: 6, lspk: 6, lwhirl: 8, ldark: 
 const MAX_LORD_SHOTS = 160; // #208: needles of the Lord on the field at once (fan + whirl stay far below)
 const SRC_BLAST = { weapon: 'blast', tags: ['fire', 'aoe'] };
 const SRC_ITEM_BLAST = { ...SRC_BLAST, bossItem: true, react: true };
-const SRC_BURN = { weapon: 'burn', tags: ['fire'], react: true }; // damage over time never triggers reactions
+const SRC_BURN = { weapon: 'burn', tags: ['fire'], react: true, dot:'burn' }; // damage over time never triggers reactions
 // «Уголёк» heat ticks (Issue #150): their own line in the damage table, never store more heat.
-const SRC_EMBER = { weapon: 'ember', tags: ['fire'], react: true };
+const SRC_EMBER = { weapon: 'ember', tags: ['fire'], react: true, dot:'ember' };
 // v27 review: ticks of the «Петарда + Пепельная печать» zone count for the bomb but wake no hero perks.
 const SRC_ASH_ZONE = { weapon: 'bomb', tags: ['fire', 'aoe'], perk: true };
 // The bolt of a charged puddle (Кузня «Живая вода»): counts for the flask, wakes no perks.
@@ -1431,6 +1432,7 @@ export class Room {
 		if (this.smithy && !this.daily && !this.isHorde && !this.isLiving && Number.isFinite(this.runLength)
 			&& list.every(m => isCompatible(m.pid))) this.mapFinds = new MapFinds(this, this.runLog.id);
 		this.snapCodec = new SnapshotEncoder(SNAP_STRIDE);
+		this.itemSnapshot = null;
 		this.needKey = new Set();
 		this.consumedAttacks = new Map();
 		this.broadcast(this.startMsg());
@@ -5520,7 +5522,7 @@ export class Room {
 		const canSeedAsh = h?.mods.ashHops > 0 && !src.raw && !src.react && !src.perk && src.coilJumps === undefined;
 		// «Уголёк» heat counts as burning for the Seal; its owner and strength are taken now, before this hit's
 		// reactions (steam, flash) can put the heat out.
-		const ashHeat = e.heat > 0 && e.heatOwner?.mods.ashHops > 0 ? { h: e.heatOwner, dps: this.heatDps(e) } : null;
+		const ashHeat = e.heat > 0 && e.heatOwner?.mods.ashHops > 0 ? { h: e.heatOwner, dps: this.heatDps(e), src:e.heatSource } : null;
 		const burning = (e.burnT > now && e.burnOwner?.mods.ashHops > 0) || !!ashHeat;
 		if (h && !src.react && !src.raw && h.blockCharge > 0) {
 			dmg *= 1 + 0.55 * h.blockCharge;
@@ -5535,7 +5537,7 @@ export class Room {
 			reaction.fixed *= 0.5;
 			reaction.flash *= 0.5;
 		}
-		if (e.ai === 'shield' && h && !src.raw && src !== SRC_BURN && src !== SRC_EMBER) {
+		if (e.ai === 'shield' && h && !src.raw && !src.dot) {
 			const m = this.shieldMul(e, h);
 			if (m < 1) {
 				this.runLog?.special(this, e, 'blocked', dmg * (1 - m));
@@ -5619,7 +5621,7 @@ export class Room {
 		} else if (this.hitFx < MAX_HIT_FX) {
 			this.hitFx++;
 			// Fire over time (weapon burn, «Уголёк» heat) shows orange numbers (flag 2; older clients draw them plain).
-			if (src === SRC_BURN || src === SRC_EMBER) this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 2]);
+			if (src.dot) this.fx.push(['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg)), 2]);
 			else {
 				const hit = ['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg))];
 				if (src.bossItem) hit.push(0, h.pid, this.time, src.weapon);
@@ -5637,14 +5639,14 @@ export class Room {
 			this.killEnemy(e, h, src, fallX, fallY);
 			if (burning && !src.bossItem) this.spreadAsh(e, ashHeat);
 			if (!src.bossItem && e.heat > 0) this.jumpHeat(e);
-			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage)) this.spreadAsh(e);
+			else if (canSeedAsh && this.seedAsh(e, h, weaponDamage, src)) this.spreadAsh(e);
 			if (h?.mods.coil > 0 && !src.react && !src.raw) this.coilJump(e, h,
 				{ ...src, coilPower: src.coilPower ?? (src.tags.includes('shock') || resonant ? 0.66 : 0.38) }, dmg);
-		} else if (h && h.mods.emberHeat > 0 && !src.raw && (!src.react || src === SRC_BURN)) {
+		} else if (h && h.mods.emberHeat > 0 && !src.raw && (!src.react || src.dot === 'burn')) {
 			// «Уголёк»: a direct hit (×fireMul if fire) or a burn tick stores a share of its pre-crit damage as heat.
-			this.addHeat(e, h, weaponDamage * h.mods.emberHeat * (src !== SRC_BURN && src.tags.includes('fire') ? EMBER.fireMul : 1));
+			this.addHeat(e, h, weaponDamage * h.mods.emberHeat * (src.dot !== 'burn' && src.tags.includes('fire') ? EMBER.fireMul : 1), src);
 		}
-		if (!e.dead && canSeedAsh) this.seedAsh(e, h, weaponDamage);
+		if (!e.dead && canSeedAsh) this.seedAsh(e, h, weaponDamage, src);
 		if (src.arsenalHit && dealt > 0 && !src.react && !src.raw) arsenalContact(this, h, e, src);
 		const contact = !src.forgeHit || (dealt > 0 && !src.react && !src.raw && onForgeHit(this, h, e, src.forgeHit));
 		if (!src.bossItem && e.dead && e.forgeMarks) onForgeDeath(this, e, src);
@@ -5685,12 +5687,12 @@ export class Room {
 		return a;
 	}
 
-	seedAsh(e, h, damage) {
+	seedAsh(e, h, damage, src) {
 		// A weapon can start a fire, but its own lightning cannot both ignite and detonate the same hit.
 		// Haste, Echo and overlapping zones cannot refresh this ignition more than once per 2.5 seconds.
 		if ((e.ashSeedAt?.[h.pid] ?? -Infinity) > this.time) return false;
 		(e.ashSeedAt ??= {})[h.pid] = this.time + 2.5;
-		this.burn(e, h, Math.max(1, damage * 0.08), 2.5, e.burnT > this.time ? e.ashHops : undefined);
+		this.burn(e, h, Math.max(1, damage * 0.08), 2.5, e.burnT > this.time ? e.ashHops : undefined, src);
 		return true;
 	}
 
@@ -5704,13 +5706,14 @@ export class Room {
 		if (!h) return;
 		const hops = fromBurn ? e.ashHops ?? h.mods.ashHops : h.mods.ashHops;
 		const dps = Math.max(fromBurn ? e.burnDps : 0, ashHeat?.h === h ? ashHeat.dps : 0);
+		const src = fromBurn && dps === e.burnDps ? e.burnSource : ashHeat?.src;
 		if (h.st !== 0 || hops <= 0 || !(dps > 0)) return;
 		const radius = (59 + 7 * h.passives.get('ashseal')) * h.mods.areaMul;
 		const targets = this.grid.query(e.x, e.y, radius, []).filter((o) =>
 			!o.dead && o.burnT <= this.time && dist2(e.x, e.y, o.x, o.y) <= radius ** 2);
 		if (!targets.length) return;
 		this.fx.push(['buildring', Math.round(e.x), Math.round(e.y), Math.round(radius), 3]);
-		for (const o of targets) this.burn(o, h, dps * 0.8, 2.6, hops - 1);
+		for (const o of targets) this.burn(o, h, dps * 0.8, 2.6, hops - 1, src);
 	}
 
 	coilJump(e, h, src, dmg) {
@@ -5720,12 +5723,13 @@ export class Room {
 		if (!next) return;
 		this.fx.push(['zap', Math.round(e.x), Math.round(e.y), Math.round(next.x), Math.round(next.y)]);
 		this.hurtEnemy(next, Math.min(260, dmg * (src.coilPower ?? 0.66)), h,
-			{ weapon: src.weapon, tags: ['shock'], coilJumps: jumps - 1, coilPower: src.coilPower ?? 0.66 }, next.x - e.x, next.y - e.y);
+			inheritOrigin({ weapon: src.weapon, tags: ['shock'], coilJumps: jumps - 1, coilPower: src.coilPower ?? 0.66 }, src), next.x - e.x, next.y - e.y);
 	}
 
 	// Carry only the primary mark's proportional contribution, excluding fixed
 	// reaction additions. This is accounting metadata; combat damage stays intact.
-	reactionSource(e, src, dmg, fixed = 0) {
+	reactionSource(e, source, parent, dmg, fixed = 0) {
+		const src = inheritOrigin(source, parent);
 		const markable = dmg - fixed;
 		if (!(e.markT > this.time && e.markOwner && e.markMul > 0 && markable > 0)) return src;
 		const extra = markable - markable / (1 + e.markMul);
@@ -5741,7 +5745,7 @@ export class Room {
 			const r = 58;
 			this.fx.push(['buildring', Math.round(e.x), Math.round(e.y), r, 1]);
 			this.splash(e.x, e.y, r, dmg * 0.65 * e.resonancePower, h,
-				this.reactionSource(e, { weapon: e.resonanceWeapon ?? 'tuning', tags: [], react: true }, dmg), e);
+				this.reactionSource(e, { weapon: e.resonanceWeapon ?? 'tuning', tags: [], react: true }, src, dmg), e);
 		}
 		if (fire && e.rootT > now && t.includes('aoe')) {
 			dmg *= REACT.blastMul;
@@ -5753,7 +5757,7 @@ export class Room {
 			e.thawT = now + FREEZE_IMMUNE;
 			breakStatue(this, e); // #231 «Ледяная крепость»: anyone's physical hit shatters the statue
 			this.reacted('shatter', e.x, e.y, REACT.shatterR);
-			this.splash(e.x, e.y, REACT.shatterR, dmg * REACT.shatterFrac, h, this.reactionSource(e, SRC_R.shatter, dmg), e);
+			this.splash(e.x, e.y, REACT.shatterR, dmg * REACT.shatterFrac, h, this.reactionSource(e, SRC_R.shatter, src, dmg), e);
 		}
 		if (shock && e.burnT > now) {
 			e.burnT = 0;
@@ -5762,7 +5766,7 @@ export class Room {
 			const fixed = REACT.flashBase * (h?.mods.dmgMul ?? 1) + e.heat;
 			e.heat = 0;
 			const flash = fixed + dmg * REACT.flashFrac;
-			this.splash(e.x, e.y, REACT.flashR, flash, h, this.reactionSource(e, SRC_R.flash, flash, fixed), e);
+			this.splash(e.x, e.y, REACT.flashR, flash, h, this.reactionSource(e, SRC_R.flash, src, flash, fixed), e);
 			dmg += flash;
 			reaction.fixed = fixed;
 			reaction.flash = flash; // hurtEnemy books this part as r_flash, rather than weapon damage
@@ -5771,7 +5775,7 @@ export class Room {
 			const z = e.wetZ;
 			z.condT = now + REACT.condEvery;
 			this.reacted('cond', z.x, z.y, z.r);
-			this.splash(z.x, z.y, z.r, dmg * REACT.condFrac, h, this.reactionSource(e, SRC_R.cond, dmg, reaction.fixed), e);
+			this.splash(z.x, z.y, z.r, dmg * REACT.condFrac, h, this.reactionSource(e, SRC_R.cond, src, dmg, reaction.fixed), e);
 		}
 		if (cold && e.wetT > now && !e.boss && e.frozenT <= now && this.freeze(e, REACT.icingFreeze * (h?.mods.ctrlMul ?? 1), h)) this.reacted('icing', e.x, e.y, 0);
 		if (!(e.steamT > now) && ((cold && e.burnT > now) || (fire && e.slowT > now && e.frozenT <= now))) {
@@ -5845,22 +5849,28 @@ export class Room {
 		e.rootT = Math.max(e.rootT, this.time + dur);
 	}
 
-	burn(e, h, dps, dur, ashHops) {
+	burn(e, h, dps, dur, ashHops, src) {
 		const fresh = e.burnT <= this.time;
 		if (fresh) e.burnAcc = 0;
 		if (fresh || dps >= e.burnDps) {
 			e.burnDps = dps;
 			e.burnOwner = h;
+			e.burnSource = inheritOrigin(SRC_BURN, src);
 			e.ashHops = ashHops;
 		}
 		e.burnT = Math.max(e.burnT, this.time + dur * h.mods.durMul);
 	}
 
 	// «Уголёк» heat (Issue #150). The owner is whoever put in the larger share; a fresh pool restarts the tick clock.
-	addHeat(e, h, amount) {
+	addHeat(e, h, amount, src) {
 		if (!(amount > 0) || e.dead) return;
 		if (e.heat <= 0) e.heatAcc = 0;
-		if (e.heat <= 0 || !e.heatOwner || (e.heatOwner !== h && amount >= e.heat)) e.heatOwner = h;
+		if (e.heat <= 0 || !e.heatOwner || (e.heatOwner !== h && amount >= e.heat)) {
+			e.heatOwner = h;
+			e.heatSource = inheritOrigin(SRC_EMBER, src);
+		} else if (e.heatOwner === h) {
+			e.heatSource = inheritOrigin(e.heatSource ?? SRC_EMBER, src);
+		}
 		e.heat += amount;
 		e.heatT = this.time + EMBER.dur;
 	}
@@ -5877,7 +5887,7 @@ export class Room {
 		const dmg = Math.min(e.heat, this.heatDps(e) * BURN_TICK);
 		e.heat -= dmg;
 		if (e.heat < 0.05) e.heat = 0;
-		this.hurtEnemy(e, dmg, e.heatOwner, SRC_EMBER);
+		this.hurtEnemy(e, dmg, e.heatOwner, e.heatSource ?? SRC_EMBER);
 	}
 
 	// A kill with heat left: jumpFrac of it flies to the nearest enemy, as a coal (fx 'coal' x1 y1 x2 y2).
@@ -5890,14 +5900,14 @@ export class Room {
 		this.heatJumps++;
 		h.emberJumps = (h.emberJumps ?? 0) + 1;
 		this.fx.push(['coal', Math.round(e.x), Math.round(e.y), Math.round(next.x), Math.round(next.y)]);
-		this.addHeat(next, h, left);
+		this.addHeat(next, h, left, e.heatSource);
 	}
 
 	burnTick(e, dt) {
 		e.burnAcc += dt;
 		if (e.burnAcc < BURN_TICK) return;
 		e.burnAcc -= BURN_TICK;
-		this.hurtEnemy(e, e.burnDps * BURN_TICK, e.burnOwner, SRC_BURN);
+		this.hurtEnemy(e, e.burnDps * BURN_TICK, e.burnOwner, e.burnSource ?? SRC_BURN);
 	}
 
 	slowEnemy(e, slow, dur, owner, bossLimit = .4) {
@@ -6049,14 +6059,14 @@ export class Room {
 		this.fx.push(['boom', Math.round(b.x), Math.round(b.y), Math.round(b.r), b.kind]);
 		if (b.src === SRC.bomb && b.owner.mods.ashHops > 0) {
 			// Петарда + Пепельная печать: a burning zone of its own (not the owner's trail), drawn as fire; its ticks wake no perks.
-			this.addPatch(b.owner, b.x, b.y, b.r * 0.7, 1.6, b.edmg * 0.15, 0.4, SRC_ASH_ZONE, b.edmg * 0.1, 'ash', 12);
+			this.addPatch(b.owner, b.x, b.y, b.r * 0.7, 1.6, b.edmg * 0.15, 0.4, inheritOrigin(SRC_ASH_ZONE,b.src), b.edmg * 0.1, 'ash', 12);
 		}
 		const near = this.grid.query(b.x, b.y, b.r + MAX_ENEMY_R, []);
 		for (const e of near) {
 			const rr = b.r + e.r * 0.5;
 			if (e.dead || e === b.skip || dist2(e.x, e.y, b.x, b.y) >= rr * rr) continue;
 			this.hurtEnemy(e, e.boss && b.bossMul ? b.edmg * b.bossMul : b.edmg, b.owner, b.src, e.x - b.x, e.y - b.y);
-			if (b.burn && !e.dead) this.burn(e, b.owner, b.edmg * b.burn.frac, b.burn.dur);
+			if (b.burn && !e.dead) this.burn(e, b.owner, b.edmg * b.burn.frac, b.burn.dur, undefined, b.src);
 			if (b.kb && !e.dead && !e.boss) this.knock(e, b.x, b.y, b.kb);
 		}
 		if (b.then) b.then(b);
@@ -7832,7 +7842,7 @@ export class Room {
 	spreadFire(e) {
 		const h = e.burnOwner, L = EVOS.firepath.levels[0];
 		for (const o of this.grid.query(e.x, e.y, L.spread + MAX_ENEMY_R, [])) {
-			if (o !== e && !o.dead && dist2(o.x, o.y, e.x, e.y) < L.spread * L.spread) this.burn(o, h, Math.max(L.burn, e.burnDps), 3);
+			if (o !== e && !o.dead && dist2(o.x, o.y, e.x, e.y) < L.spread * L.spread) this.burn(o, h, Math.max(L.burn, e.burnDps), 3, undefined, e.burnSource);
 		}
 	}
 
@@ -8555,7 +8565,7 @@ export class Room {
 				if (p.freezeBack > 0 && p.outT <= 0 && !e.dead && !e.boss) this.freeze(e, p.freezeBack, p.owner);
 				if (p.kb && !e.dead && !e.boss && !(p.returns && p.outT <= 0)) this.knock(e, e.x - p.vx, e.y - p.vy, ram ? p.kb * p.owner.trait.spearKb : p.kb);
 				if (p.split) this.splitSpark(p, e);
-				if (p.burnHit && !e.dead) this.burn(e, p.owner, p.burnHit, 2);
+				if (p.burnHit && !e.dead) this.burn(e, p.owner, p.burnHit, 2, undefined, p.src);
 				if (p.markExt && !e.dead && e.markT > this.time) e.markT = Math.max(e.markT, this.time + p.markExt);
 				if (p.boom) {
 					this.explode({ x: e.x, y: e.y, r: p.boom.r, pdmg: 0, edmg: p.dmg, owner: p.owner, kind: 0, src: p.src, burn: { frac: p.boom.burn / Math.max(1, p.dmg), dur: 2 }, skip: e });
@@ -8696,7 +8706,7 @@ export class Room {
 							src = z.firstTick.src;
 						}
 						this.hurtEnemy(e, z.dmg * (entry ? 2.5 : 1), z.owner, src);
-						if (z.burn && !e.dead) this.burn(e, z.owner, z.burn, z.burnDur ?? 2);
+						if (z.burn && !e.dead) this.burn(e, z.owner, z.burn, z.burnDur ?? 2, undefined, z.src);
 						if (z.resonance && !e.dead) { e.resonanceT = this.time + 1; e.resonancePower = z.resonance; e.resonanceWeapon = z.src.weapon; }
 						if (z.drag && !e.dead && !e.boss) {
 							timedControl(e, 'drag', z.drag, z.tick + 0.1, z.owner, this.time);
@@ -9338,24 +9348,31 @@ export class Room {
 	sendSnapshot(msg) {
 		this.snapCodec ??= new SnapshotEncoder(SNAP_STRIDE);
 		this.needKey ??= new Set();
-		const out = this.snapCodec.encode(msg);
+		const compact = Object.values(msg.bossItems ?? {}).some(kit => kit.ids.some(id => compactItems.has(id)))
+			|| msg.bossFields?.some(f => compactItems.has(f.id));
+		const items = compact || this.itemSnapshot ? (this.itemSnapshot ??= new BossItemSnapshot()).prepare(msg) : null;
+		if (!compact) this.itemSnapshot = null;
+		const world = items ? {...msg} : msg;
+		if (items) { delete world.bossItems; delete world.bossFields; }
+		const out = this.snapCodec.encode(world);
 		let delta = null, key = null, plain = null;
 		// #135: the Horde director never receives the heroes' team marks. `mk` is a raw field, not a codec
 		// channel, so dropping it for one recipient leaves the shared delta state intact.
 		const hideFrom = this.isHorde && msg.mk ? this.directorPid : null;
-		const blind = hideFrom === null ? null : { msg: withoutMarks(msg), delta: null, key: null };
+		const blind = hideFrom === null ? null : { msg: withoutMarks(world), delta: null, key: null };
 		for (const pid of this.members.keys()) {
 			if (this.daily && isLegacy(pid)) continue;
 			if (this.lateDrafts.has(pid)) continue;
 			const v = pid === hideFrom ? blind : null;
 			let json;
+			const keyFrame = out.isKey || this.needKey.has(pid);
 			if (needsLegacyRows(pid)) {
 				const shortTraps = clientProto.get(pid) < 42;
 				const format = shortTraps ? 'plain5' : 'plain6';
 				const cache = v ?? (plain ??= {});
-				json = cache[format] ??= JSON.stringify(legacySnapshot(v?.msg ?? msg, shortTraps));
+				json = cache[format] ??= JSON.stringify(legacySnapshot(v?.msg ?? world, shortTraps));
 			}
-			else if (out.isKey || this.needKey.has(pid)) {
+			else if (keyFrame) {
 				const make = () => {
 					const full = { ...out.key(), relicField: this.resumeRelicField(msg.fx), consumedAttacks: [...(this.consumedAttacks?.values() ?? [])] };
 					if (this.mapFinds) full.findField = this.mapFinds.field();
@@ -9368,8 +9385,15 @@ export class Room {
 				};
 				json = v ? (v.key ??= JSON.stringify(withoutMarks(make()))) : (key ??= JSON.stringify(make()));
 			} else json = v ? (v.delta ??= JSON.stringify(withoutMarks(out.delta))) : (delta ??= JSON.stringify(out.delta));
+			let message = v?.msg ?? world;
+			if (items) {
+				const extra = items(pid, keyFrame, plainItemClients.has(pid) || needsLegacyRows(pid));
+				const tail = JSON.stringify(extra);
+				if (tail.length > 2) json = json.slice(0,-1) + ',' + tail.slice(1);
+				message = {...message, ...extra};
+			}
 			this.needKey.delete(pid);
-			this.send(pid, v ? v.msg : msg, json);
+			this.send(pid, message, json);
 		}
 	}
 }

@@ -1,7 +1,7 @@
 // #760. A run away drags the point over the ground and it gathers sparks. A sharp turn back swings the long spear
 // in a half circle through everybody who followed. With the second swing every sharp turn of the next two seconds strikes again.
 import { distance, round } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { big, bend, fell, near, note, spin, strike, walker, wrap } from './evo-spearmaiden-bodies.js';
 import { loose } from './evo-puppet.js';
 
@@ -25,7 +25,7 @@ function anyone(c, a, r) {
 
 function swing(c, a, side, r, mul, id) {
 	const { room, h, s } = c;
-	s.spearSweep = { a, side, r, mul, id, at: room.time, hit: new Set() };
+	s.spearSweep = { lamp: c.lamp, a, side, r, mul, id, at: room.time, hit: new Set() };
 	count(h, id);
 	note(c, 68, h.x, h.y, round(a * 1000), side * round(r), id === 'spearmaidenSecond' ? 1 : 0);
 }
@@ -54,7 +54,7 @@ export function step(c, dt, old, now, busy) {
 	const { room, h, s, b } = c, t = room.time, len = distance(old, h);
 	const d = s.spearDrag ??= { way: 0, a: 0, turned: false, until: 0, last: -9, r: 0, fin: !!room.fin };
 	if (len > 120 || d.fin !== !!room.fin) { s.spearDrag = s.spearSweep = null; return; }
-	if (s.spearSweep) mow(c, s.spearSweep);
+	if (s.spearSweep) mow(castLamp(c,s.spearSweep.lamp), s.spearSweep);
 	if (s.still > .6 && !d.keepCharge) d.way = 0;
 	if (now) d.a = d.way ? wrap(spin(d.a, atan2(now.y, now.x), 420 * DEG * max(dt, 1 / 15))) : atan2(now.y, now.x);
 	// Bodies on the shaft: the point is not on the ground.

@@ -369,7 +369,8 @@ test('Семь новых действий читаются в первый ак
 
 for(const key of [false,true]) test('Кукла и Гвоздь в очереди снимков напарника: конец нити, край цели и повтор, ключ '+key,async()=>{
 	const {tickBossFields}=await import('./boss-items.js');
-	const room=new Room('ITEMS',()=>{},{smithy:true,forgeItems:true,forgeLevels:true});
+	const packets=new Map();
+	const room=new Room('ITEMS',(pid,msg,json)=>{if(msg.t==='s')packets.set(pid,JSON.parse(json));},{smithy:true,forgeItems:true,forgeLevels:true});
 	room.addPlayer(1,'1','ranger');room.addPlayer(2,'2','smith');room.addPlayer(3,'3','witch');room.start();
 	room.time=10;
 	const [h,ally,viewer]=[...room.heroes.values()];
@@ -380,14 +381,17 @@ for(const key of [false,true]) test('Кукла и Гвоздь в очеред�
 	const foe=(x)=>room.spawnEnemy('brute',[h],1,[x,0]);
 	const dead=foe(99850), stays=foe(99890), escaped=foe(99930);
 	tickBossFields(room,.03);
-	const enc=new SnapshotEncoder({e:6,g:4,z:4,tr:6,it:4}),decoder=new SnapshotDecoder();
+	const decoder=new SnapshotDecoder();
 	const open=()=>{const g=new Game({});g.me=viewer.pid;g.begin(room.startMsg());g.setVisual({numbers:'all'});return g;};
 	const client=open();
 	function feed(g,dec,msg) {
 		const value=dec.decode(JSON.parse(JSON.stringify(msg)));
 		if(value)g.onSnapshot(value);
 	}
-	feed(client,decoder,enc.encode(room.snapshot()).key());
+	room.snapshot();
+	feed(client,decoder,packets.get(viewer.pid));
+	assert.ok(packets.get(h.pid).cords);
+	assert.equal(packets.get(viewer.pid).cords,undefined);
 	assert.ok(client.spectateStep(1));assert.equal(client.spectate,h.pid);
 	room.time=10.01;twin.immuneT=11;
 	room.hurtEnemy(twin,1,h,room.srcOf(h.startWeapon));
@@ -402,7 +406,11 @@ for(const key of [false,true]) test('Кукла и Гвоздь в очеред�
 	assert.equal(flight.toX,twin.x+twin.r);
 	room.time=10.09;room.splitTwin(twin);
 	room.time=10.1;
-	const encoded=enc.encode(room.snapshot()), next=key?encoded.key():encoded.delta;
+	if(key) room.needKey.add(viewer.pid);
+	room.snapshot();
+	const next=packets.get(viewer.pid);
+	assert.equal(next.pins,undefined);
+	assert.equal(next.pinHits.length,1);
 	feed(client,decoder,next);
 	const [a,b]=client.snaps;
 	assert.ok(!b.eIdx.has(twin.id) && !b.eIdx.has(dead.id) && !b.eIdx.has(escaped.id) && b.eIdx.has(stays.id));
@@ -422,7 +430,8 @@ for(const key of [false,true]) test('Кукла и Гвоздь в очеред�
 	assert.ok(!paint(10.091).includes('bi_nail'));
 	const count=client.numbers.length;
 	feed(client,decoder,next);paint(10.091);assert.equal(client.numbers.length,count);
-	const fresh=open();feed(fresh,new SnapshotDecoder(),encoded.key());
+	room.needKey.add(viewer.pid);room.snapshot();
+	const fresh=open();feed(fresh,new SnapshotDecoder(),packets.get(viewer.pid));
 	assert.equal(fresh.latest().bossFields.find(f=>f.id==='pin-doll').toX,flight.toX);
 	assert.equal(fresh.latest().bossItems[1].ready['coffin-nail'],35.04);
 });
@@ -468,16 +477,17 @@ test('Все семь новых предметов имеют рисунок в
 
 test('Ключ после пропуска и новая вкладка видят те же семь предметов и текущую фазу рывка',async()=>{
 	const {tickBossFields}=await import('./boss-items.js'),{stepMobility}=await import('./mobility.js');
-	const r=new Room('KEY',()=>{},{smithy:true,forgeItems:true,forgeLevels:true});
+	let wire;
+	const r=new Room('KEY',(pid,msg,json)=>{if(pid===1&&msg.t==='s')wire=JSON.parse(json);},{smithy:true,forgeItems:true,forgeLevels:true});
 	r.addPlayer(1,'1','ranger');r.addPlayer(2,'2','smith');r.start();
 	const [h,ally]=[...r.heroes.values()];
 	Object.assign(h,{x:0,y:0});Object.assign(ally,{x:280,y:0});
-	const enc=new SnapshotEncoder({e:6,g:4,z:4,tr:6,it:4});
+	const packet=()=>{r.snapshot();return wire;};
 	function open(){
 		const g=new Game({});g.me=1;g.begin(r.startMsg());return {g,d:new SnapshotDecoder()};
 	}
 	function feed({g,d},msg){g.onSnapshot(d.decode(JSON.parse(JSON.stringify(msg))));}
-	const running=open();feed(running,enc.encode(r.snapshot()).key());
+	const running=open();feed(running,packet());
 	h.bossItems.ids.push('lamp','strange-hide','coffin-nail','pin-doll','catcher-glove','duo-chain');
 	ally.bossItems.ids.push('cursed-crown');
 	const elite=r.spawnEnemy('brute',[h],1,[50,60]);elite.elite='armored';r.killEnemy(elite,h);
@@ -485,11 +495,12 @@ test('Ключ после пропуска и новая вкладка видя
 	r.hurtEnemy(boss,2,h,r.srcOf(h.startWeapon));
 	for(let i=0;i<25;i++)r.spawnEnemy('brute',[h],1,[270+i,12]);
 	tickBossFields(r,.03);
-	r.time=5;tickBossFields(r,.03);enc.encode(r.snapshot()); // Пакет пропал целиком.
+	r.time=5;tickBossFields(r,.03);packet(); // Пакет пропал целиком.
 	r.handle(1,{t:'dash',run:r.runLog.id,request:1,expiresAt:Date.now()+1000,x:1,y:0});
 	r.hostile.push({id:r.nextId++,x:33,y:0,vx:0,vy:0,life:4,dmg:1,from:'spitter'});
 	r.time+=1/30;stepMobility(r,1/30);r.updateHostile(1/30);
-	const key=enc.encode(r.snapshot()).key(),fresh=open();
+	r.needKey.add(h.pid);
+	const key=packet(),fresh=open();
 	feed(running,key);feed(fresh,key);
 	const kits=fresh.g.latest().bossItems;
 	assert.deepEqual(kits,running.g.latest().bossItems);
@@ -795,4 +806,72 @@ test('Гребень занимает полосу у края 400, бронза
 		return samples[Math.floor(samples.length*.95)] - samples[Math.floor(samples.length*.05)];
 	}).sort((a,b)=>a-b);
 	assert.ok(widths[180]>=28 && widths[180]<=44, 'толщина тела гребня в единицах поля: '+widths[180]);
+});
+
+for (const ending of ['касание','превращение','гибель','иммунитет']) test('Личный полёт Куклы, ключ в пути и ' + ending, async () => {
+	const {tickBossFields} = await import('./boss-items.js');
+	const {plainItemClients} = await import('./boss-item-snapshot.js');
+	const packets = new Map();
+	const r = new Room('CORD',(pid,m,json) => {
+		if (m.t === 's') packets.set(pid, JSON.parse(json));
+	}, {smithy:true,forgeItems:true,forgeLevels:true});
+	for (let i=1; i<=3; i++) r.addPlayer(i,String(i),'ranger');
+	r.start();
+	const [h,ally,classic] = [...r.heroes.values()];
+	plainItemClients.add(classic.pid);
+	try {
+		h.x=h.y=ally.x=ally.y=0;
+		h.bossItems.ids.push('pin-doll');
+		const target=r.spawnBoss('twin',[h],1);
+		Object.assign(target,{x:240,y:19,hp:1e5,maxHp:1e5});
+		const mob=r.spawnEnemy('ghoul',[h],1,[0,0]);
+		const owner = new SnapshotDecoder(), mate = new SnapshotDecoder();
+		const packet = at => {
+			r.time=at; tickBossFields(r,1/30); r.snapshot();
+			return [owner.decode(packets.get(h.pid)), mate.decode(packets.get(ally.pid))];
+		};
+		const [bound,watched]=packet(10);
+		assert.deepEqual(packets.get(h.pid).cords,[h.pid,target.id,mob.id]);
+		assert.equal(bound.bossItems[h.pid].threads[0][0],mob.id);
+		assert.equal(watched.bossItems[h.pid].threads,undefined);
+		r.time=10.01; r.killEnemy(mob,ally);
+		const [launch]=packet(10.1);
+		const flight=launch.bossFields.find(f=>f.id==='pin-doll');
+		assert.equal(flight.start,10.01);
+		assert.equal(flight.source,mob.id);
+		assert.equal(packets.get(h.pid).pins.length,1);
+		assert.ok(!packets.get(ally.pid).pins && !packets.get(ally.pid).pinHits);
+		const [moving]=packet(10.2);
+		assert.equal(packets.get(h.pid).pins,undefined);
+		assert.equal(moving.bossFields[0].key,flight.key);
+		target.y+=16;
+		r.needKey.add(h.pid);
+		const [key]=packet(10.3), wire=packets.get(h.pid);
+		assert.equal(wire.K,1);
+		assert.deepEqual(new SnapshotDecoder().decode(wire).bossFields,key.bossFields);
+		assert.notEqual(key.bossFields[0].toY,flight.toY);
+		if (ending==='превращение') r.splitTwin(target);
+		if (ending==='гибель') r.killEnemy(target,ally);
+		if (ending==='иммунитет') target.immuneT=20;
+		const [,partner]=packet(flight.arrival+.01);
+		const impact=partner.bossFields.find(f=>f.id==='pin-doll');
+		assert.equal(!!impact,ending==='касание');
+		if (!impact) {
+			assert.equal(packets.get(h.pid).pinStops.length,1);
+			r.needKey.add(h.pid);
+			const stoppedAt=r.time;
+			const [rejoined]=packet(stoppedAt+.001);
+			assert.equal(rejoined.bossFields.find(f=>f.key===flight.key).end,stoppedAt);
+		}
+		assert.equal(packets.get(classic.pid).bossFields.some(f=>f.id==='pin-doll'),!!impact);
+		if (impact) {
+			assert.equal(impact.start,impact.impact);
+			assert.equal(impact.impact,r.time);
+			assert.equal(impact.x,r.bossFields.find(f=>f.key===flight.key).toX);
+		}
+		assert.equal(mate.decode(packets.get(ally.pid)),null); // та же дельта
+		const [expired]=packet(flight.arrival+.4);
+		assert.ok(!expired.bossFields.some(f=>f.key===flight.key && f.end>expired.tm));
+		assert.ok(!packets.get(ally.pid).pinHits && !packets.get(h.pid).pins);
+	} finally { plainItemClients.delete(classic.pid); }
 });

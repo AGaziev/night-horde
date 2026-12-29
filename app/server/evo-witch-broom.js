@@ -5,7 +5,7 @@ import { ENEMIES } from '../public/shared/content.js';
 import { segmentDistance2 } from '../public/shared/mobility.js';
 import { inTechniqueDash } from './mobility.js';
 import { angle, distance, point, round } from './smithy-native.js';
-import { count, effectSource } from './arsenal-effects.js';
+import { castLamp, count, effectSource } from './arsenal-effects.js';
 import { clearOfHeroes, heldBy, hold, mount, pass } from './evo-puppet.js';
 import { light, thickest, tumble, winged } from './evo-witch-tumble.js';
 
@@ -88,8 +88,8 @@ export function broom(c, dt, old, api) {
 		return;
 	}
 	if (q.st === 1) lie(c, q, old, api);
-	else if (q.st === 2) ride(c, q, old, api);
-	else steal(c, q, dt, api);
+	else if (q.st === 2) ride(castLamp(c,q.lamp), q, old, api);
+	else steal(castLamp(c,q.lamp), q, dt, api);
 }
 
 function lie(c, q, old, api) {
@@ -98,7 +98,7 @@ function lie(c, q, old, api) {
 		const v = { speed: BROOM.speed, glide: true, turn: BROOM.turn };
 		mount(room, h, BROOM.ride, v);
 		h.vaultUntil = now + BROOM.ride + .25;
-		s.witchBroom = { st: 2, from: now, until: now + BROOM.ride, trail: [{ x: h.x, y: h.y }], hit: new Set(), whip: 0 };
+		s.witchBroom = { st: 2, lamp: c.lamp, from: now, until: now + BROOM.ride, trail: [{ x: h.x, y: h.y }], hit: new Set(), whip: 0 };
 		room.fx.push(['forgefx', h.pid, 10, round(q.x), round(q.y)]);
 		count(h, 'witchBroom');
 		return;
@@ -131,7 +131,7 @@ function ride(c, q, old, api) {
 	const thief = !!c.b.witchThief;
 	s.broomRest = now + (thief ? BROOM.restThief : BROOM.rest);
 	room.fx.push(['forgefx', h.pid, 11, round(h.x), round(h.y), +thief]);
-	s.witchBroom = thief ? { st: 3, x: h.x, y: h.y, from: now, until: now + BROOM.wait, trail: q.trail, foe: null } : null;
+	s.witchBroom = thief ? { st: 3, lamp: q.lamp, x: h.x, y: h.y, from: now, until: now + BROOM.wait, trail: q.trail, foe: null } : null;
 }
 
 function comb(c, q, old, api) {

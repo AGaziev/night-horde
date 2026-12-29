@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { clampToRing, PLAYER_RADIUS, ENEMIES } from '../public/shared/content.js';
 import { point, position, shotKind, zap, hitCircle } from './smithy-native.js';
 import { DASH, segmentDistance2 } from '../public/shared/mobility.js';
+import { inheritOrigin } from './arsenal-effects.js';
 import { nativeItemStrike, replayMelee } from './arsenal-combat.js';
 import { BOSS_ITEMS } from '../public/shared/boss-items.js';
 
@@ -673,7 +674,7 @@ const shadeDelay = 1.5;
 export function recordBossAttack(c) {
 	const {room,h,p,a,range,area,power,id,target} = c, b = h.bossItems;
 	if (!b || (!b.ids.includes('face') && !b.ids.includes('pipes'))) return;
-	const attack = { p, a, range, area, power, id, target:position(target), teeth:c.b.teeth, chain:c.chain ?? [target.id], smithy:c.src.smithy };
+	const attack = inheritOrigin({ p, a, range, area, power, id, target:position(target), teeth:c.b.teeth, chain:c.chain ?? [target.id], smithy:c.src.smithy }, c.src);
 	if (b.ids.includes('face')) (b.echoes ??= []).push({...attack, at:room.time+shadeDelay});
 	if (b.ids.includes('pipes')) {
 		b.pipes = Math.min(6,(b.pipes || 0)+1);
@@ -700,7 +701,7 @@ function stepShade(room,h) {
 function repeatWeapon(room,h,attack,item) {
 	const { p,a,range,area,id,target } = attack;
 	const pipes = item === 'pipes', damage = attack.power * (pipes ? .5 : .35);
-	const src = { raw:true, bossItem:true, weapon:item, tags:[], smithy:attack.smithy };
+	const src = inheritOrigin({ raw:true, bossItem:true, weapon:item, tags:[], smithy:attack.smithy }, attack);
 	const c = {room,h,src,own:true};
 	field(room,h,item,p,{end:room.time+.35, weapon:id, a, range});
 	if (shotKind[id]) {
@@ -768,7 +769,7 @@ function sendMissile(room,h,id,from,target,power,src,fan=0,source) {
 	const speed = id === 'pin-doll' ? 400 : 600;
 	const end = room.time + Math.max(1/30,(distance-target.r)/speed);
 	const trail=field(room,h,id,from,{source,toX:target.x-dx/distance*target.r,toY:target.y-dy/distance*target.r,
-		target:target.id, fan, arrival:end, end:end+.14});
+		target:target.id, ...(id === 'pin-doll' && {radius:target.r}), fan, arrival:end, end:end+.14});
 	const flight = {target, power, src:{...src,weapon:id}, field:trail};
 	(h.bossItems.missiles ??= []).push(flight);
 }
@@ -795,6 +796,7 @@ function landMissiles(room,h) {
 	b.missiles=b.missiles.filter(({target,field:f,power,src})=>{
 		if (target.dead || h.st === 1 || h.offline) {
 			f.end=Math.min(f.end,room.time);
+			if (f.id === 'pin-doll') f.stopped = true;
 			return false;
 		}
 		const a=Math.atan2(target.y-f.y,target.x-f.x);

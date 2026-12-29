@@ -1,3 +1,4 @@
+import { BossItemDecoder } from './boss-item-decoder.js';
 // Snapshot wire format (protocol PROTO): row channels as deltas against the previous snapshot,
 // fx packed into a token string. Shared by the client decoder and server/snapshot-codec.js.
 // Format reference: DESIGN.md, «Снимок s».
@@ -199,6 +200,7 @@ export class SnapshotDecoder {
 
 	reset() {
 		this.sq = -1;
+		this.items = null;
 		this.ch = {}; // key -> {w, n, flat, out}
 	}
 
@@ -240,6 +242,9 @@ export class SnapshotDecoder {
 			next[k] = ns;
 			out[k] = ns.out;
 		}
+		if (key) this.items = null;
+		if (msg.kit || msg.actions || msg.pins || msg.pinHits) this.items ??= new BossItemDecoder();
+		this.items?.apply(out);
 		this.ch = next;
 		this.sq = msg.sq;
 		return out;

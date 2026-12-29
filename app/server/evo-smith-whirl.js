@@ -1,7 +1,7 @@
 // #687 «Раскрутка», #750 «Два молота». A turn on the run swings the hammer around the smith, a straight
 // course throws it into the thickest heap. The second hammer runs opposite and follows into the next heap.
 import { angle, distance, point, position, round } from './smithy-native.js';
-import { count } from './arsenal-effects.js';
+import { castLamp, count } from './arsenal-effects.js';
 import { POSE, fling, free, heap, splash, wrap } from './evo-smith-folk.js';
 import { GRAZED, struck } from './evo-smith-anvil.js';
 
@@ -174,6 +174,8 @@ export function step(c, len, api) {
 		if (sum) { start(c, sum); q = s.smithWhirl; }
 	}
 	if (!q) return;
+	q.lamp ??= c.lamp;
+	c = castLamp(c, q.lamp);
 	q.power ??= c.power * (q.hot ? 1.6 : 1);
 	q.src ??= api.sourceFor(c);
 	if (!q.out) {

@@ -1,7 +1,7 @@
 // #687 «Жаба». She sits where the hat has flown off and picks the pursuit one by one with her
 // tongue. The eaten wait inside: the burp throws all their crystals out at once.
 import { distance, point, round } from './smithy-native.js';
-import { count, effectSource } from './arsenal-effects.js';
+import { castLamp, count, effectSource } from './arsenal-effects.js';
 import { clearOfHeroes, heldBy, release } from './evo-puppet.js';
 import { gather, light } from './evo-witch-tumble.js';
 
@@ -12,11 +12,12 @@ export function hatch(c, at) {
 	const { room, s, h } = c, now = room.time;
 	if (s.witchToad) burp(c, s.witchToad);
 	const p = clearOfHeroes(room, at, 44);
-	s.witchToad = { x: p.x, y: p.y, from: now, until: now + TOAD.life, next: now + TOAD.out, belly: [], ate: 0, lick: 0, at: 0, foe: 0, end: 0 };
+	s.witchToad = { lamp:c.lamp, x: p.x, y: p.y, from: now, until: now + TOAD.life, next: now + TOAD.out, belly: [], ate: 0, lick: 0, at: 0, foe: 0, end: 0 };
 	count(h, 'witchToad');
 }
 
 export function toad(c, dt) {
+	c = castLamp(c, c.s.witchToad.lamp);
 	const { room, h, s, power, src } = c, q = s.witchToad, now = room.time;
 	if (q.end) {
 		if (now >= q.end) { burp(c, q); s.witchToad = null; }
@@ -50,7 +51,7 @@ export function toad(c, dt) {
 }
 
 function burp(c, q) {
-	const { room, h } = c, src = { ...effectSource(c.src, 'witchToad'), raw: true };
+	const { room, h } = c, src = { ...effectSource(castLamp(c,q.lamp).src, 'witchToad'), raw: true };
 	q.belly.forEach((e, i) => {
 		if (e.dead || !heldBy(e, h, 'belly')) return;
 		const p = clearOfHeroes(room, point(q, i / q.belly.length * Math.PI * 2 + .5, 44 + i % 2 * 26), 30);

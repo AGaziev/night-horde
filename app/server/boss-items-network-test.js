@@ -73,7 +73,7 @@ async function connect(srv, kind, delay, session, attempt=1) {
 	net.on('s', s=>game.onSnapshot(s));
 	net.on('dash', m=>game.acceptDash(m));
 	net.on('dash-hold', m=>game.confirmDashHold(m));
-	const query = new URLSearchParams({sid,tab,stream:attempt,v:PROTO});
+	const query = new URLSearchParams({sid,tab,stream:attempt,v:PROTO,kit:1});
 	let close;
 	if (kind==='WS') {
 		net.ws = new WebSocket(origin.replace('http:','ws:')+'/ws?'+query);
@@ -198,17 +198,18 @@ for (const kind of ['WS','SSE']) for (const replace of [false,true]) {
 		}
 		const next=await connect(srv,kind,430,session,2);
 		const key=next.received.find(m=>m.t==='s' && m.K===1);
-		const kit=key.bossItems[next.game.me];
+		const restored = new SnapshotDecoder().decode(key);
+		const kit=restored.bossItems[next.game.me];
 		assert.deepEqual(kit.ids,owner.ids);
-		assert.deepEqual(key.bossItems[owner.partner].ids,['cursed-crown']);
-		assert.ok(key.bossItems[owner.partner].pack>=5);
+		assert.deepEqual(restored.bossItems[owner.partner].ids,['cursed-crown']);
+		assert.ok(restored.bossItems[owner.partner].pack>=5);
 		assert.deepEqual(kit.hide,owner.hide);
 		assert.deepEqual(kit.ready,owner.ready);
 		assert.equal(kit.flames,owner.flames);
 		assert.equal(kit.partner,replace?owner.partner:null);
 		assert.equal(kit.glove?.count ?? 0,replace?1:0);
 		assert.equal(kit.threads.length,replace?owner.threads.length:0);
-		assert.ok(key.bossFields.some(f=>f.id==='coffin-nail'));
+		assert.ok(restored.bossFields.some(f=>f.id==='coffin-nail'));
 		await pause(430);
 		const state=await srv.inspect({ticks:16});
 		assert.equal(state.request,1);

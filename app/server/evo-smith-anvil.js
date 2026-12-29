@@ -39,7 +39,7 @@ export function struck(c, a, b, once, power, pad = HEAD * c.area, boss = AIMED) 
 	if (once) once.rang = true;
 	const n = gear.smithHeat ? heat(q, now) : 0;
 	// It belongs to the spot, not to the iron: the next dash takes the anvil away, the ring still runs out.
-	(s.smithWaves ??= []).push({ x: q.x, y: q.y, at: now, r: radius(c, n), power: power * POWER * (1 + STRONGER * n), boss, hit: new Set(), flung: 0 });
+	(s.smithWaves ??= []).push({ x: q.x, y: q.y, at: now, r: radius(c, n), src: splash(c, 'smithAnvil'), power: power * POWER * (1 + STRONGER * n), boss, hit: new Set(), flung: 0 });
 	q.rang = now;
 	q.heat = gear.smithHeat ? Math.min(HOTTEST, n + 1) : 0;
 	count(h, 'smithAnvil');
@@ -53,7 +53,6 @@ export function struck(c, a, b, once, power, pad = HEAD * c.area, boss = AIMED) 
 export function step(c) {
 	const { room, h, s } = c, now = room.time;
 	if (!s.smithWaves?.length) return;
-	const src = splash(c, 'smithAnvil');
 	for (const w of s.smithWaves) {
 		const far = w.r * Math.min(1, (now - w.at) / WAVE);
 		for (const e of room.grid.query(w.x, w.y, far + room.maxEnemyR, [])) {
@@ -61,7 +60,7 @@ export function step(c) {
 			w.hit.add(e.id);
 			// Pushed off its feet away from the anvil, the rest only reel.
 			if (w.flung < FLUNG && free(e, h, now, LOOSE) && fling(c, e, angle(w, e), 30, .2, .4)) w.flung++;
-			const dealt = room.hurtEnemy(e, w.power * (e.boss ? w.boss : 1), h, src) > 0;
+			const dealt = room.hurtEnemy(e, w.power * (e.boss ? w.boss : 1), h, w.src) > 0;
 			if (dealt && !e.dead && !e.boss && !e.hold && !(e.windT > 0) && !e.outpost && !e.caravan) room.stun(e, STUN);
 		}
 	}

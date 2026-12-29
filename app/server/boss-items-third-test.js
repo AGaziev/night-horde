@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from './game.js';
 import { tickBossFields, hideKind } from './boss-items.js';
-import { nativeItemStrike } from './arsenal-combat.js';
+import { castArsenal, nativeItemStrike } from './arsenal-combat.js';
 import { nextMoment } from './evolution-moment.js';
 import { HEROES } from '../public/shared/content.js';
 
@@ -246,4 +246,124 @@ test('Гвоздь Владыки держит секунду и допуска�
 	r.time=20.99;r.hurtEnemy(boss,1,party[1],r.srcOf(party[1].startWeapon));assert.equal(boss.nail.end,2);
 	r.time=21;r.hurtEnemy(boss,1,party[1],r.srcOf(party[1].startWeapon));assert.equal(boss.nail.end,22);
 	assert.equal(h.bossItems.ready['coffin-nail'],26);
+});
+
+for (const flames of [0, 4]) test('Второй тик лужи и взрыв за её краем, языков Лампады ' + flames, () => {
+	const room = new Room('TICK', () => {}, {smithy:true, forgeItems:true, forgeLevels:true});
+	room.addPlayer(1, '1', 'alchemist');
+	room.start();
+	room.spawn = () => {};
+	room.moveEnemies = () => {};
+	const h = room.heroes.get(1);
+	Object.assign(h, {x:0, y:0, hp:40, iframes:100});
+	h.mods.regen = 0;
+	for (const w of h.weapons.values()) w.t = Infinity;
+	Object.assign(h.bossItems, {ids:flames ? ['lamp','lantern','debt'] : ['lantern','debt'],
+		flames, nextFlame:100, souls:0, debts:[{paid:6,kills:8,end:4}]});
+	const step = n => { for (let i = 0; i < n; i++) room.step(1/30); };
+	const enemy = (type, x, y, hp) => {
+		const e = room.spawnEnemy(type, [h], 1, [x,y]);
+		e.hp = e.maxHp = hp;
+		return e;
+	};
+	enemy('brute', 140, 0, 1e6);
+	room.rebuildGrid();
+	castArsenal(room, h, h.startWeapon, {t:0}, 1/30, 1, room.srcOf(h.startWeapon));
+	step(9);
+	const z = room.puddles.find(p => p.tag === 'mixture');
+	const tick = 7.83 * (1 + .12 * flames);
+	assert.ok(Math.abs(z.dmg - tick) < 1e-8);
+	const bloater = enemy('bloater', z.x, z.y + z.r - 1, tick * 1.45);
+	const outside = enemy('ghoul', z.x, z.y + z.r + 29, 1);
+	// Между броском и добиванием усиление уже погасло.
+	h.bossItems.flames = 0;
+	const hits = [], hurt = room.hurtEnemy;
+	room.hurtEnemy = function(e, amount, owner, src, ...args) {
+		const damage = hurt.call(this, e, amount, owner, src, ...args);
+		if ((e === bloater || e === outside) && damage > 0)
+			hits.push([e.id, owner.pid, src.weapon, +damage.toFixed(4), !!src.lampBoost, !!src.bossItem]);
+		return damage;
+	};
+	step(45);
+	assert.equal(bloater.dead && outside.dead, true);
+	assert.deepEqual([h.bossItems.souls, h.hp, h.bossItems.debts.length], flames ? [1,40,1] : [2,46,0]);
+	const poolHit = [bloater.id, h.pid, 'flask', +tick.toFixed(4), !!flames, false];
+	assert.deepEqual(hits, [poolHit, poolHit, [outside.id,h.pid,'blast',30,false,!!flames]]);
+});
+
+for (const hero of Object.keys(HEROES)) test(hero + ' — каждый контакт выпущенного оружия помнит огонь', () => {
+	for (const flames of [0,4]) {
+		const r = new Room('CAST', () => {}, {smithy:true,forgeItems:true,forgeLevels:true});
+		r.addPlayer(1,'1',hero); r.start();
+		r.spawn = () => {}; r.moveEnemies = () => {};
+		const h = r.heroes.get(1);
+		h.x = h.y = 0; h.iframes = 100;
+		for (const w of h.weapons.values()) w.t = Infinity;
+		Object.assign(h.bossItems, {ids:['lamp'],flames,nextFlame:100});
+		Object.assign(h.arsenal,{special:1,teeth:1,scythe:1,pin:1,blast:1});
+		for (const x of [35,65,95]) {
+			const target=r.spawnEnemy('brute',[h],1,[x,0]);
+			target.hp=target.maxHp=1e6;
+		}
+		r.rebuildGrid();
+		const contacts=[], hurt=r.hurtEnemy;
+		r.hurtEnemy=function(e,amount,owner,src,...args) {
+			const dealt=hurt.call(this,e,amount,owner,src,...args);
+			if (dealt>0 && owner===h) contacts.push([r.time,src]);
+			return dealt;
+		};
+		castArsenal(r,h,h.startWeapon,{t:0},1/30,1,r.srcOf(h.startWeapon));
+		h.bossItems.flames=4-flames;
+		for (let i=0; i<78; i++) r.step(1/30);
+		assert.ok(contacts.some(([time,src])=>time>0 && src.weapon===h.startWeapon));
+		for (const [,src] of contacts) {
+			// У сети собственный урон от уровня, он не входит в удар родной молнии.
+			if (hero === 'stormcaller' && src.weapon === 'verb_stormcaller') {
+				assert.equal(!!src.lampBoost,false);
+				continue;
+			}
+			assert.equal(src.weapon,h.startWeapon);
+			assert.equal(!!src.lampBoost,!!flames,src.arsenalEffect ?? hero);
+		}
+	}
+});
+
+test('Горение, переходящий жар и соседний взрыв помнят источник сильнейшего огня', () => {
+	for (const lampBoost of [false,true]) {
+		const {r,h}=arena(1);
+		const mob = x => r.spawnEnemy('bloater',[h],1,[x,0]);
+		const e=mob(90);
+		const src={...r.srcOf(h.startWeapon),lampBoost};
+		r.time=2;
+		r.burn(e,h,20,4,undefined,src);
+		r.burn(e,h,1,2,undefined,{...src,lampBoost:!lampBoost});
+		e.hp=1;
+		r.burnTick(e,1);
+		assert.equal(e.dead,true);
+		assert.equal(!!r.blasts.at(-1).src.bossItem,lampBoost);
+		const hot=mob(40), next=mob(50);
+		r.addHeat(hot,h,80,src);
+		r.rebuildGrid();
+		r.jumpHeat(hot);
+		assert.ok(next.heat>0);
+		next.hp=1;
+		r.heatTick(next,1);
+		assert.equal(next.dead,true);
+		assert.equal(!!r.blasts.at(-1).src.bossItem,lampBoost);
+	}
+});
+
+test('Жар меняет происхождение вместе с владельцем большей доли', () => {
+	const {r,h,party:[,ally]}=arena(2);
+	const e=r.spawnEnemy('bloater',[h],1,[20,0]);
+	r.addHeat(e,h,40,{lampBoost:true});
+	r.addHeat(e,ally,4,{});
+	assert.equal(e.heatOwner,h);
+	assert.equal(e.heatSource.lampBoost,true);
+	r.addHeat(e,ally,60,{});
+	assert.equal(e.heatOwner,ally);
+	e.hp=1;
+	r.heatTick(e,1);
+	assert.equal(e.dead,true);
+	assert.equal(!!r.blasts.at(-1).src.bossItem,false);
 });

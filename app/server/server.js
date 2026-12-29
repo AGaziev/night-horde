@@ -12,6 +12,7 @@ import { runStore, logText } from './runlog.js';
 import { readFeedback, saveFeedback } from './feedback.js';
 import { createLobbyInvites, inviteCapacity, inviteDelivery } from './lobby-invites.js';
 import { LIVING_PROTOCOL } from '../public/js/snapshot-codec.js';
+import { plainItemClients } from './boss-item-snapshot.js';
 import { PROTO, EVENT_RESUME_PROTO, clientProto } from './snapshot-codec.js';
 import { TICK_HZ, GAME_VERSION, MAX_PLAYERS, smithyEnabled, forgeItemsEnabled, forgeLevelsEnabled } from '../public/shared/content.js';
 import { ProgressStore, vibeBackend, bitrixUid, progressMsg, progressJson, unlockedOf, isoWeek, hatMsg } from './storage.js';
@@ -277,6 +278,7 @@ function scheduleRemoval(s, ms) {
 		byPid.delete(s.pid);
 		if (s.uid) store.release(s.uid);
 		clientProto.delete(s.pid);
+		plainItemClients.delete(s.pid);
 		hub.removePlayer(s.pid);
 	}, ms);
 }
@@ -330,6 +332,8 @@ function attach(s, conn, url) {
 	s.timer = null;
 	if (old) old.close('replaced');
 	clientProto.set(s.pid, proto);
+	if (url.searchParams.get('kit') === '1') plainItemClients.delete(s.pid);
+	else plainItemClients.add(s.pid);
 	hub.setOffline(s.pid, false);
 	hub.welcome(s.pid);
 	conn.send(progressJson(progressMsg(store, s.uid ? store.record(s.uid) : null), proto), false);
