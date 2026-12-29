@@ -1090,14 +1090,18 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			if (arg === state.me) ui.banner(`${RELICS.totem.icon} Тотем спас от гибели`);
 			else ui.toast(`${game.meta(arg).name}: тотем спас от гибели`, 'info');
 			break;
+		case 'groundcall':
+			ui.toast('Зов углей! Подберите очаг, чтобы собрать весь опыт на поле.', 'info');
+			sound.ui();
+			break;
 		case 'item': {
 			const def = ITEMS[arg2];
 			if (!def) break;
 			if (game.smithy && arg2 === 'chest') break; // The weapon gain is already shown at the XP bar.
 			// #693: a level of the forge is worth two, the star keeps its experience.
-			const desc = game.forgeLevels && arg2 === 'star' ? 'Всем: 15% опыта до уровня и +20 здоровья' : def.desc;
+			const desc = game.forgeLevels ? def.forgeDesc ?? def.desc : def.desc;
 			if (arg === state.me) ui.toast(`${def.name}: ${desc}`, 'info');
-			else if (arg2 === 'rage' || arg2 === 'cracker' || arg2 === 'slowtime') ui.toast(`${game.meta(arg).name}: ${def.name}`, 'info');
+			else if ((game.forgeLevels && arg2 === 'magnet') || arg2 === 'rage' || arg2 === 'cracker' || arg2 === 'slowtime') ui.toast(`${game.meta(arg).name}: ${def.name}`, 'info');
 			break;
 		}
 		case 'evo': {
@@ -1159,7 +1163,7 @@ game.onEvent = (kind, arg, arg2, arg3) => {
 			const n = +(store.get('nh.coolHint') || 0);
 			if (n < 5) {
 				store.set('nh.coolHint', String(n + 1));
-				ui.toast(game.smithy?.paths ? 'Кристаллы усиливают отряд. На отмеченных уровнях выберите путь оружия или ступень приёма клавишами 1–3.' : game.forgeLevels ? 'Кристаллы дают опыт всему отряду. На каждом уровне выберите улучшение клавишами 1–3. Многие карты приносят ещё одно свойство, оно написано после плюса' :
+				ui.toast(game.smithy?.paths ? 'Пройдите рядом с кристаллами, чтобы усилить отряд. На отмеченных уровнях выберите путь оружия или ступень приёма клавишами 1–3.' : game.forgeLevels ? 'Пройдите рядом с кристаллами. Зов углей собирает оставленный опыт для всего отряда. На уровне выберите улучшение клавишами 1–3. Дополнительное свойство карты указано после плюса' :
 					game.forgeItems ? 'Кристаллы приближают выбор предмета. Через 8 с они сами тянутся к вам' : game.smithy
 					? 'Кристаллы ускоряют ковку. Через 8 секунд они сами тянутся к вам'
 					: 'Оставленные кристаллы через 8 с ползут к вам. Кружите — и они догонят', 'hint');

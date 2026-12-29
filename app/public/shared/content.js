@@ -837,6 +837,7 @@ export function passiveDesc(id, v) {
 // target's heat at once × boltMul.
 export const EMBER = { dur: 3, fireMul: 1.5, jumpFrac: 0.8, jumpR: 110, minJump: 2, maxJumps: 40, hotFrac: 0.35, boltMul: 1.5 };
 export const BASE_MAGNET = 60;
+export const GROUND_CALL_EVERY = 45;
 export const GEM_PULL_SPEED = 420;
 // #156 «Хвост кометы»: a gem left `after` s outside every magnet cools once (xp × mul, now 1: no discount; a gold one × goldMul) and crawls to
 // the nearest living hero within `reach` px at speed + magnetSpeed × «Магнит» level px/s, through enemies. Heroes run
@@ -1041,8 +1042,8 @@ export const EVENTS = [
 		life: 35, r: 28, dist: 230, hold: 20, ring: 380, base: 16, perMin: 1.6, done: ['Проклятый сундук остался закрыт', 'Волна пережита — эпическая награда!', 'Волна не пережита'],
 	},
 	{
-		id: 'streak', name: 'Серия убийств', hint: 'Убейте {n} врагов за {t} с — короткий бонус урона и магнит для всех',
-		dur: 20, pace: 1.0, min: 30, bonus: { mul: 1.3, dur: 12 }, done: ['Серия сорвалась', 'Серия! +30% урона на 12 с и кристаллы к вам'],
+		id: 'streak', name: 'Серия убийств', hint: 'Убейте {n} врагов за {t} с — отряд получит бонус урона и опыт с земли',
+		dur: 20, pace: 1.0, min: 30, bonus: { mul: 1.3, dur: 12 }, done: ['Серия сорвалась', 'Серия! +30% урона на 12 с и сбор опыта с поля'],
 	},
 ];
 export const EVENT_INDEX = Object.fromEntries(EVENTS.map((e, i) => [e.id, i]));
@@ -1534,8 +1535,8 @@ export const EVOS = {
 		desc: '4 серпа кружат по широкому эллипсу', levels: [{ dmg: 40, count: 4, rx: 300, ry: 200, rps: 0.3, hitCd: 0.5, r: 18 }],
 	},
 	fireworks: {
-		name: 'Салют', hud: 'взрывы, опыт летит к вам', icon: '🎆', from: 'bomb', requires: 'magnet', tags: ['fire', 'aoe'], color: '#ffb74d',
-		desc: 'Большой взрыв с искрами; опыт с убитых летит к вам', levels: [{ dmg: 42, cd: 2.0, count: 2, radius: 100, fuse: 0.55, sparks: 5, sparkFrac: 0.25 }],
+		name: 'Салют', hud: 'взрывы со сбором опыта', icon: '🎆', from: 'bomb', requires: 'magnet', tags: ['fire', 'aoe'], color: '#ffb74d',
+		desc: 'Большой взрыв с искрами собирает опыт за убитых им врагов', levels: [{ dmg: 42, cd: 2.0, count: 2, radius: 100, fuse: 0.55, sparks: 5, sparkFrac: 0.25 }],
 	},
 	blizzard: {
 		name: 'Вьюга', hud: 'метель, заморозка', icon: '🌨', from: 'frost', requires: 'hourglass', tags: ['cold', 'aoe'], color: '#b3e5fc',
@@ -1717,13 +1718,13 @@ export const gemTier = (xp, gold) => (gold ? 3 : xp <= 2 ? 0 : xp <= 9 ? 1 : 2);
 // Pickups on the ground (snapshot `it`, type = index in ITEM_TYPES).
 export const ITEMS = {
 	dew: { name: 'Чаша росы', desc: '+25 здоровья', heal: 25 },
-	magnet: { name: 'Зов углей', desc: 'Все кристаллы летят к вам' },
+	magnet: { name: 'Зов углей', desc: 'Все кристаллы летят к вам', forgeDesc: 'Отряд получает опыт всех кристаллов на поле' },
 	rage: { name: 'Склянка ярости', desc: '+50% урона на 10 с всем рядом', mul: 1.5, dur: 10, radius: 300 },
 	cracker: { name: 'Хлопушка', desc: 'Сметает врагов на экране', radius: 650, bigFrac: 0.1 },
 	slowtime: { name: 'Песок времени', desc: 'Враги на экране замедлены на 6 с', slow: 0.7, dur: 6, radius: 650 },
 	feather: { name: 'Перо', desc: '+1 «Перебросить» и +1 «Изгнать»' },
 	chest: { name: 'Малый сундук', desc: 'Улучшение на выбор' },
-	star: { name: 'Осколок звезды', desc: 'Всем: треть уровня опыта и +20 здоровья' },
+	star: { name: 'Осколок звезды', desc: 'Всем: треть уровня опыта и +20 здоровья', forgeDesc: 'Всем: 15% опыта до уровня и +20 здоровья' },
 };
 export const ITEM_TYPES = Object.keys(ITEMS);
 // #40 relics, #151 items: a chest reward in its own slots (MAX_RELICS, at most MAX_ACTIVE_RELICS active), outside the 6 + 6

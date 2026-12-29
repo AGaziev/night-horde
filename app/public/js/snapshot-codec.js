@@ -4,7 +4,7 @@ import { BossItemDecoder } from './boss-item-decoder.js';
 // Format reference: DESIGN.md, «Снимок s».
 
 export const LIVING_PROTOCOL = '6'; // #683: moving Lord fronts and cast timestamps.
-export const PROTO = 73; // Личная тройка путей содержит новые ключи карт.
+export const PROTO = 74; // В Кузне опыт собирают шагом, очаг зачисляет запас сразу.
 // 72 — Семь новых предметов и их состояние в бою.
 // 70 — Личный выбор предмета после босса.
 // 69 — Находки поля: вешки в старте и ключе, движения и подборы в бою.
@@ -148,6 +148,17 @@ export function unpackFx(s, side, names, tmMilli) {
 	return out;
 }
 
+function unpackGroundSteps(data, tm, fx) {
+	const r = new TokenReader(data);
+	while (!r.done) {
+		const pid = r.uint(), at = tm + r.int(), x = r.int(), y = r.int();
+		const flags = r.uint(), count = r.uint(), ids = [];
+		let id = 0;
+		for (let i = 0; i < count; i++) ids.push(id += r.int());
+		fx.push(['footgem', pid, x, y, at, flags & 3, (flags >> 2) & 1, ids, flags & 8 ? 2 : 1]);
+	}
+}
+
 const toRows = (flat, w) => {
 	const rows = [];
 	for (let i = 0; i + w <= flat.length; i += w) rows.push(flat.slice(i, i + w));
@@ -219,8 +230,9 @@ export class SnapshotDecoder {
 		if (!key && msg.sq !== this.sq + 1) return null;
 		const tmMilli = tmMilliOf(msg.tm);
 		const out = {};
-		for (const k in msg) if (k !== 'f' && k !== 'fv' && k !== 'fn' && k !== 'K' && !(k in CHANNELS)) out[k] = msg[k];
+		for (const k in msg) if (k !== 'gp' && k !== 'f' && k !== 'fv' && k !== 'fn' && k !== 'K' && !(k in CHANNELS)) out[k] = msg[k];
 		out.fx = unpackFx(msg.f, msg.fv, msg.fn, tmMilli);
+		if (msg.gp) unpackGroundSteps(msg.gp, tmMilli, out.fx);
 		const next = {};
 		for (const k of CHANNEL_KEYS) {
 			const rec = msg[k];

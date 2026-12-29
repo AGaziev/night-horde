@@ -1136,19 +1136,21 @@ export class Sound {
 		this.near = near;
 
 		if (!prev || !this.ready()) return;
-		// Crystals that vanished next to the own hero were picked up by us.
-		const pg = prev.g, gi = snap.gIdx;
-		let picked = 0, gold = false, cooled = 0;
-		for (let i = 0; i + 4 <= pg.length; i += 4) {
-			if (gi.has(pg[i])) continue;
-			const dx = pg[i + 1] - lx, dy = pg[i + 2] - ly;
-			if (dx * dx + dy * dy < 140 * 140) {
-				picked++;
-				if ((pg[i + 3] & 3) === 3) gold = true;
-				if (pg[i + 3] >= 4) cooled++; // #156: tier + 4 — a cooled gem
+		if (!game.hasGroundPicks) {
+			// Старый сервер и классика: звук исчезнувшего рядом кристалла.
+			const pg = prev.g, gi = snap.gIdx;
+			let picked = 0, gold = false, cooled = 0;
+			for (let i = 0; i + 4 <= pg.length; i += 4) {
+				if (gi.has(pg[i])) continue;
+				const dx = pg[i + 1] - lx, dy = pg[i + 2] - ly;
+				if (dx * dx + dy * dy < 140 * 140) {
+					picked++;
+					if ((pg[i + 3] & 3) === 3) gold = true;
+					if (pg[i + 3] >= 4) cooled++; // #156: tier + 4 — a cooled gem
+				}
 			}
+			if (picked) this.gem(picked, gold, cooled === picked);
 		}
-		if (picked) this.gem(picked, gold, cooled === picked);
 
 		const pz = prev.z, z = snap.z;
 		if (z.length) {
