@@ -165,6 +165,24 @@ test('Новый и старый взмах · отказ листов и еди
 	}
 });
 
+test('Угасание «Рассечения» убирает след и сохраняет светлую сталь', () => {
+	const frames = [0,1,2].map(frame => {
+		let area = 0, light = 0;
+		for (let y = 0; y < png.height; y++) for (let x = 0; x < sheet.cell[0]; x++) {
+			const i = 4 * (y * png.width + frame * sheet.cell[0] + x);
+			if (png.px[i+3] < 100) continue;
+			area++;
+			light += png.px[i+1];
+		}
+		assert.ok(area > 0);
+		return {area, light:light/area};
+	});
+	for (let i = 1; i < frames.length; i++) {
+		assert.ok(frames[i].area < frames[i-1].area);
+		assert.ok(frames[i].light >= frames[i-1].light);
+	}
+});
+
 test('Кромка PNG, запасной лист и ширина единого веера', () => {
 	const { px, width, height } = png;
 	assert.deepEqual(sheet.anchor,[35,64]);

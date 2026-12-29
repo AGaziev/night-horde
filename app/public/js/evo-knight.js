@@ -66,13 +66,15 @@ function wave({ ctx, renderer, tm, events }, data, alpha) {
 		const pose = wavePose(data, phase);
 		const art = renderer.sprites.get('path_knight_crest');
 		const settle = Math.max(0, (age - cutDuration) / .12);
-		const depth = 1 - .75 * settle;
+		// В листе след уже тает от хвоста. Сохраняем его толщину у светлой кромки.
+		const depth = 1 - (art ? .2 : .75) * settle;
 		const frame = settle === 0 ? 0 : settle < .5 ? 1 : 2;
+		const opacity = art ? Math.min(1, (1 - settle) * 4) : 1;
 		ctx.save();
 		ctx.translate(pose.x,pose.y);
 		ctx.transform(pose.c * depth, pose.s * depth, pose.tx, pose.ty, 0, 0);
 		paint(ctx, art || renderer.sprites.get('blade_steel'), 0, 0,
-			0, art ? 1 : 64/100, alpha, art ? frame : 1);
+			0, art ? 1 : 64/100, alpha * opacity, art ? frame : 1);
 		ctx.restore();
 		return;
 	}
