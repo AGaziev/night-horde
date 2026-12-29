@@ -62,7 +62,7 @@ export function bossPicker(net, game) {
 }
 
 export const bossSheets = Object.fromEntries(Object.entries({
-	bi_icons: [32, 32, 8], bi_wave: [96, 96, 4],
+	bi_icons: [32, 32, 8],
 	bi_sand: [48, 48, 4], bi_anchor: [64, 64, 4], bi_blood_step: [48, 24, 4],
 	bi_aegis: [48, 48, 4], bi_sand_grain: [8, 8, 1], bi_ward: [48, 48, 5],
 	bi_fx_ward: [60, 60, 4], bi_fx_aegis: [72, 76, 4], bi_fx_sand: [40, 42, 4],
@@ -121,7 +121,7 @@ function fieldFallback(ctx, sprites, key, frame, x, y, radius, tint) {
 }
 
 // Рисунков ещё нет: мягкая дымка держит край действия на настоящем радиусе.
-const tints = { fall:'255,214,140', ward:'255,206,112', aegis:'255,206,112', salt:'226,238,244', smoke:'176,188,190',
+const tints = { ward:'255,206,112', aegis:'255,206,112', salt:'226,238,244', smoke:'176,188,190',
 	camp:'255,178,92', anchor:'132,206,186', sand:'240,208,128', debt:'255,184,96' };
 function haze(ctx, x, y, radius, tint) {
 	for (let i = 0; i < 14; i++) {
@@ -134,6 +134,93 @@ function haze(ctx, x, y, radius, tint) {
 		ctx.fillStyle = cloud;
 		ctx.fillRect(px - size, py - size, size * 2, size * 2);
 	}
+}
+
+// В третьей ячейке лежат средний вал 512², вспышка 160×100 и три частицы 24².
+const fallPartsX = 2 * 800;
+const fallRadius = t => 16 + 384 * (1 - (1 - Math.min(1, t / .26)) ** 2);
+
+// Вид, направление, время отрыва от гребня, время в воздухе, дальность полёта.
+const fallLitter = [
+	[0, 2.63, .043, .14, 34], [2, -.76, .055, .13, 28], [1, .45, .08, .17, 40],
+	[2, -2.13, .101, .14, 24], [0, -.39, .122, .23, 31], [1, 1.65, .137, .21, 35],
+	[0, -2.68, .151, .25, 32], [2, 2.02, .158, .18, 22], [0, .90, .164, .28, 27],
+	[1, -1.83, .17, .29, 26], [2, .11, .187, .21, 14], [0, 2.92, .191, .28, 18],
+	[2, -.95, .199, .23, 16], [1, 2.22, .212, .28, 13],
+];
+
+function drawFallLitter(ctx, img, x, y, age, light) {
+	for (const [kind, angle, start, life, distance] of fallLitter) {
+		const t = (age - start) / life;
+		if (t < 0 || t >= 1) continue;
+		const radius = fallRadius(start) - 16 + distance * t * (2 - t);
+		const px = x + Math.cos(angle) * radius;
+		const py = y + Math.sin(angle) * radius - 44 * t * (1 - t);
+		const width = Math.round(24 * (.5 + .5 * Math.abs(Math.cos(t * Math.PI * 1.4))));
+		ctx.globalAlpha = light * Math.min(1, (1 - t) * 3);
+		ctx.drawImage(img, fallPartsX + 512 + kind * 24, 112, 24, 24,
+			Math.round(px - width / 2), Math.round(py - 12), width, 24);
+	}
+}
+
+// Сервер отталкивает толпу сразу. На дальнем краю вздрагивает трава,
+// затем от тела до неё добегает свет. Время берём из того же снимка, что и поле.
+function drawFall(ctx, sprites, x, y, age) {
+	const travel = Math.min(1, age / .26);
+	const radius = fallRadius(age);
+	const cooling = Math.min(1, Math.max(0, (age - .26) / .24));
+	const light = ctx.globalAlpha;
+	ctx.globalCompositeOperation = 'lighter';
+	const fall = sprites.get('bi_fx_fall');
+	if (fall) {
+		if (travel < 1) {
+			ctx.globalAlpha = light * .55 * (1 - travel);
+			stamp(ctx, sprites, 'bi_fx_fall', 1, x, y);
+		}
+		if (age < .14) {
+			const w = 32 + 128 * Math.min(1, age / .047);
+			const h = w * 100 / 160;
+			ctx.globalAlpha = light * Math.min(1, (.14 - age) / .08);
+			ctx.drawImage(fall.img, fallPartsX + 512, 0, 160, 100,
+				Math.round(x - w/2), Math.round(y - h/2), w, h);
+		}
+		// Пока движется свет, передаём его со среднего вала на дальний при том же радиусе.
+		const outer = Math.min(1, Math.max(0, (radius - 220) / 32));
+		if (age > 0 && outer < 1) {
+			ctx.globalAlpha = light * (1 - outer) * Math.min(1, age / .022);
+			ctx.drawImage(fall.img, fallPartsX, 0, 512, 512,
+				Math.round(x - radius), Math.round(y - radius), 2 * radius, 2 * radius);
+		}
+		if (outer > 0) {
+			// За золотой кромкой тянется нарисованный хвост из пыли и полёгшей травы.
+			ctx.globalAlpha = light * outer * (1 - cooling) ** 2;
+			stamp(ctx, sprites, 'bi_fx_fall', 3, x, y, radius * 2);
+			stamp(ctx, sprites, 'bi_fx_fall', 0, x, y, radius * 2);
+		}
+		if (cooling > 0) {
+			ctx.globalAlpha = light * 4 * cooling * (1 - cooling);
+			stamp(ctx, sprites, 'bi_fx_fall', 1, x, y);
+		}
+		drawFallLitter(ctx, fall.img, x, y, age, light);
+		return;
+	}
+
+	// У Рога гребень второй позы занимает 1098 исходных пикселей.
+	// Даже на полном радиусе этот рисунок только уменьшается.
+	const horn = sprites.get('item_horn');
+	if (!horn) {
+		if (sprites.manifest?.item_horn?.load) sprites.warm(sprites.manifest.item_horn.load);
+		ctx.globalAlpha = light * .65 * (1 - cooling);
+		haze(ctx, x, y, 400, '255,180,68');
+		return;
+	}
+	const full = 800 * horn.cw / 1098;
+	if (travel < 1) {
+		ctx.globalAlpha = light * .22 * (1 - travel);
+		stamp(ctx, sprites, 'item_horn', 1, x, y, full);
+	}
+	ctx.globalAlpha = light * (1 - cooling) ** 2;
+	stamp(ctx, sprites, 'item_horn', 1, x, y, full * radius / 400);
 }
 
 function shatter(ctx, sprites, field, age) {
@@ -171,8 +258,7 @@ function drawAction(ctx, sprites, game, field, tm) {
 	const { id, x, y, start, end } = field, age = tm - start, left = end - tm;
 	switch (id) {
 		case 'fall': {
-			const frame = Math.min(3, Math.floor(age * 8));
-			if (!stamp(ctx, sprites, 'bi_wave', frame, x, y, 800)) fieldFallback(ctx, sprites, 'item_horn', frame, x, y, 400, tints.fall);
+			drawFall(ctx, sprites, x, y, age);
 			break;
 		}
 		case 'ward':

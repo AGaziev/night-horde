@@ -1674,7 +1674,10 @@ function frame(now) {
 		if (ui.screen === 'game') {
 			if (firstControlFrame && (game.isDirector() || game.myRow()) && game.latest() && !game.frozen && !game.awaitingSnapshot && !(game.offer && game.solo())) {
 				firstControlFrame = false;
-				requestAnimationFrame(() => sprites.afterFirstFrame());
+				requestAnimationFrame(() => {
+					sprites.afterFirstFrame();
+					sprites.warm('boss:fall');
+				});
 			}
 			if (game.ruleset === 'living') live.update(game.latest());
 			announceRescue();
