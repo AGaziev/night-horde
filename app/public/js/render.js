@@ -1,3 +1,4 @@
+import { kitAt } from './boss-items.js';
 import { findContactPose, findFlags, findGround, findHeroes, mapRadar } from './map-finds.js';
 // Canvas 2D renderer: everything is procedural.
 import {
@@ -4994,8 +4995,26 @@ export class Renderer {
 			ctx.strokeText(meta.name, nx, ny);
 			ctx.fillStyle = me ? '#ffffff' : meta.color;
 			ctx.fillText(meta.name, nx, ny);
-			const kit = (game.view.tm < b.tm ? game.view.a : b)?.bossItems?.[pid];
-			if (kit) this.bossGear?.(ctx, this.sprites, kit, x, y, textBounds(ctx, meta.name, nx, ny).right, ny, me, game.view.tm);
+			const kit = kitAt(game.view,pid);
+			if (kit && this.bossGear) {
+				let crownTop=y-27, crownX=x;
+				if (kit.ids.includes('cursed-crown') && sprite) {
+					const scale=ART*14/(sprite.body || 14), k=moving ? walkFrame(sprite,now,pid) : 0;
+					const halo=sprite.hatHalo?.[k] ?? sprite.hatHalo?.[0];
+					crownTop=y+HERO_FOOT+((sprite.tops?.[k] ?? sprite.box?.[1] ?? 0)-sprite.ay)*scale;
+					if (halo) {
+						crownX=x+(fx < -.2 ? -1 : 1)*(halo[0]-sprite.ax)*scale;
+						const hat=meta.hat && this.sprites.get('hat_'+meta.hat);
+						if (hat) {
+							const k=walkFrame(hat,now,pid), age=(performance.now()-meta.hatAt)/1000;
+							const drop=age<SIGN_DROP ? SIGN_DROP_H*(1-age/SIGN_DROP)**2 : 0;
+							const top=y+HERO_FOOT+(halo[1]-sprite.ay)*scale+((hat.tops?.[k] ?? 0)-hat.ay)*ART-drop;
+							crownTop=Math.min(crownTop,top);
+						}
+					}
+				}
+				this.bossGear(ctx,this.sprites,kit,x,y,textBounds(ctx,meta.name,nx,ny).right,ny,me,game.view.tm,crownTop,crownX);
+			}
 			ctx.textAlign = 'center';
 			if (!down) {
 				const hp = Math.max(0, Math.min(1, displayHealth(game, b, row) / (row[P.maxHp] || 1)));

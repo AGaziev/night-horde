@@ -49,7 +49,7 @@ import {
 	echoes, doublePos, netCharged, isNativeCard, reforgeCard, newVerb, verbRow,
 } from './hero-verbs.js';
 import { RunLog, runStore, enemyKey } from './runlog.js';
-import { ropeAim, interceptBat, ignoresBat, lightCandle, steerSpirit, collectSoul, bossLoot, discardAbsentHands, sendBossHand, takeBossItem, tickBossHands, activateAegis, wardHit, tickRise, stopTime, sandRows, tickBossFields, repayKill } from './boss-items.js';
+import { itemLimits, attractsCrowd, releaseGloves, catchShot, dollDeath, threadRows, hideKind, nativeItemContact, skinOnDeath, itemWound, ropeAim, interceptBat, ignoresBat, lightCandle, steerSpirit, collectSoul, bossLoot, discardAbsentHands, sendBossHand, takeBossItem, tickBossHands, activateAegis, wardHit, tickRise, stopTime, sandRows, tickBossFields, repayKill } from './boss-items.js';
 import { castSmithy } from './smithy-combat.js';
 import { blow } from './evo-alchemist-glass.js';
 import { specs } from '../public/shared/arsenal.js';
@@ -1507,7 +1507,7 @@ export class Room {
 			const pos = this.isHorde ? clampHordePosition(x, y, PLAYER_RADIUS) : { x: clamp(x, -WORLD_LIMIT, WORLD_LIMIT), y: clamp(y, -WORLD_LIMIT, WORLD_LIMIT) };
 			const tx = pos.x, ty = pos.y;
 			const elapsed = clamp(this.time - h.lastPosT, 0, 1);
-			let maxStep = h.speed * h.mods.speedMul * mountSpeed(h, this.time) * elapsed * 1.5 + 30;
+			let maxStep = h.speed * h.mods.speedMul * (hideKind(this,h) === 'fast' ? 1.25 : 1) * mountSpeed(h, this.time) * elapsed * 1.5 + 30;
 			if (this.isHorde) {
 				const slow = this.horde.heroSpeedMul(h);
 				const speed = h.speed * h.mods.speedMul * slow;
@@ -3941,12 +3941,13 @@ export class Room {
 					else if (e.ai === 'exploder' && e.fuseT > 0 && (e.fuseT -= dt) <= 0) this.killEnemy(e, e.fuseBy, SRC_BLAST);
 					continue;
 				}
-				let best = null, bd = Infinity;
+				let best = null, bd = Infinity, crown = null, crownDistance = Infinity;
 				for (const p of alive) {
 					if (ignoresBat(p,e)) continue;
 					if (e.outpost && dist2(p.x, p.y, e.outpost.x, e.outpost.y) > OUTPOST.pursuit ** 2) continue;
 					if (e.caravan && dist2(p.x, p.y, e.caravan.x, e.caravan.y) > CARAVAN.pursuit ** 2) continue;
 					const d = dist2(e.x, e.y, p.x, p.y);
+					if (d < crownDistance && p.bossItems && attractsCrowd(p,e)) { crown=p; crownDistance=d; }
 					if (d < bd) {
 						bd = d;
 						best = p;
@@ -3976,7 +3977,8 @@ export class Room {
 					e.windT = 0;
 					continue;
 				}
-				if (taunters.length) [best, bd] = this.tauntTarget(e, taunters, best, bd);
+				if (crown) { best=crown; bd=crownDistance; }
+				else if (taunters.length) [best, bd] = this.tauntTarget(e, taunters, best, bd);
 				if (e.elite) this.eliteTick(e, best, dt);
 				const aim = e.smokeUntil > now ? e.smokeAim : best;
 				if (aim !== best) bd = dist2(e.x, e.y, aim.x, aim.y);
@@ -4109,6 +4111,7 @@ export class Room {
 					e.y += (oy / l) * push * 0.5;
 				}
 			} finally {
+				if (e.nail?.end > now) { e.x = e.nail.x; e.y = e.nail.y; }
 				// Compare independently projected separation, never the slowed displacement.
 				// Random-overlap frames have no identifiable deterministic counterfactual.
 				this.confineGuard(e);
@@ -4228,6 +4231,7 @@ export class Room {
 
 	// Charge: a red lane for dashWarn seconds, a straight dash, then a rest. `allowed` — may start a new charge.
 	dashTick(e, t, d, dt, allowed) {
+		if (e.nail?.end > this.time) return false;
 		const E = e.ai === 'shield' && !this.isLiving && !this.isHorde ? PVE_SHIELD_CHARGE : e.def;
 		if (e.bs === 'aim') {
 			e.bt -= dt;
@@ -5053,6 +5057,7 @@ export class Room {
 	splitTwin(e) {
 		const E = e.def;
 		e.split = true;
+		if (e.nail?.end > this.time) e.nail.field.end = this.time;
 		e.dead = true;
 		const bi = this.bosses.indexOf(e);
 		if (bi >= 0) this.bosses.splice(bi, 1);
@@ -5063,6 +5068,7 @@ export class Room {
 			h.dmgMul = e.dmgMul;
 			h.dmg = h.def.dmg * e.dmgMul;
 			h.group = e.group;
+			if (this.forgeLevels) h.itemLimits = itemLimits(e);
 			h.focusTarget = e.focusTarget;
 			h.powerSized = e.powerSized; // #199: halves rescale like the whole twin
 			h.barMax = e.maxHp / 2; // the bar continues from the whole twin's hp
@@ -5190,6 +5196,14 @@ export class Room {
 		for (const [h, frame] of frames) if (h.iframes > frame.protectedUntil - frame.start + 1e-9)
 			frame.protectedUntil = Math.max(frame.protectedUntil, this.time + h.iframes);
 		const events = [], motions = new Map(), now = this.time, frameStart = now - dt;
+		const gloveEntry = (h,s,x0,y0,x1,y1,from,to) => {
+			if (s.pct || !h.dashPath?.glove || h.st || h.offline) return;
+			const hit = dashContactTime(h,x0,y0,x1,y1,dt,35+(s.r ?? HOSTILE_R),from,to);
+			if (hit !== null && hit <= h.dashPath.duration + 1e-8) {
+				const at=frameStart+hit;
+				events.push({at,h,s,id:s.id,kind:-2,resolve:()=>catchShot(h,at)});
+			}
+		};
 		const order = (a,b) => a.at - b.at || a.id - b.id || a.kind - b.kind || a.h.pid - b.h.pid;
 		// Dash bodies join the existing projectile timeline; ordinary bodies retain main's endpoint phase.
 		for (const h of this.heroes.values()) {
@@ -5208,6 +5222,7 @@ export class Room {
 		for (const s of this.hostile) {
 			if (s.sandUntil >= now && s.life > 0) {
 				motions.set(s, { start: now, step: 0, ox: s.x, oy: s.y, smokeAt: Infinity });
+				for (const h of this.heroes.values()) gloveEntry(h,s,s.x,s.y,s.x,s.y,0,dt);
 				continue;
 			}
 			const start = Math.max(now - dt, s.bornAt ?? now - dt, s.sandUntil ?? -Infinity);
@@ -5231,6 +5246,7 @@ export class Room {
 			const from = dt > 0 ? (start - (this.time - dt)) / dt : 1, to = Math.min(1, from + step / dt);
 			for (const h of this.heroes.values()) {
 				if (h.st !== 0) continue;
+				gloveEntry(h,s,ox,oy,s.x,s.y,start-frameStart,start-frameStart+step);
 				if ((h.bossItems?.bats ?? 0) > 0 && !s.pct && !s.from?.startsWith('boss:')) {
 					const rad = (s.r ?? HOSTILE_R) + 38;
 					let entry;
@@ -5275,7 +5291,7 @@ export class Room {
 		try {
 		while (events.length) {
 			const { s, h, e, at, kind, resolve, wave: crest, x, y } = events.shift();
-			if (s && (s.sandUntil > now || at > motions.get(s).smokeAt)) continue;
+			if (s && ((s.sandUntil > now && kind !== -2) || at > motions.get(s).smokeAt)) continue;
 			if (h.st !== 0 || e?.dead || s && impacts.has(s) || e?.goldFrom <= at && e.goldUntil > at || e?.glass?.at <= at && e.glassUntil > at) continue;
 			if (e && !s && (e.hornCarrier || ignoresBat(h,e) || harmless(e) || overhead(h, e, at))) continue;
 			if (kind < 0) {
@@ -5321,10 +5337,12 @@ export class Room {
 			const done = end !== Infinity || s.life <= 0 || (s.outpost && dist2(s.x,s.y,s.outpost.x,s.outpost.y) > OUTPOST.shotRange ** 2);
 			if (done) {
 				const travel = end === Infinity ? step : end - start;
-				this.fx.push(['epend',s.id,round3(start+travel),round3(ox+s.vx*travel),round3(oy+s.vy*travel),at === undefined ? 0 : 1]);
+				const moving = s.sandUntil >= now ? 0 : travel;
+				this.fx.push(['epend',s.id,round3(start+travel),round3(ox+s.vx*moving),round3(oy+s.vy*moving),at === undefined ? 0 : 1]);
 			} else this.hostile[j++] = s;
 		}
 		this.hostile.length = j;
+		if (this.forgeLevels) releaseGloves(this);
 		if (wave && now + 1e-9 >= wave.end) {
 			this.fin.wave = null;
 			for (const h of wave.exposed) {
@@ -5503,6 +5521,7 @@ export class Room {
 				reaction.flash *= m;
 			}
 		}
+		if (src.itemLimit !== undefined) dmg = Math.min(dmg,src.itemLimit);
 		const beforeBarrier = dmg;
 		const fixedBeforeBarrier = reaction.fixed;
 		this.lastCrit = crit;
@@ -5559,6 +5578,7 @@ export class Room {
 			if (dmg > h.bestHit[0]) h.bestHit = [dmg, src.weapon, this.time];
 		}
 		e.hp -= dmg;
+		if (h?.bossItems) nativeItemContact(this, h, e, src, dealt);
 		if (e.boss && this.bossTrack?.group === e.group && (h || !this.forgeLevels)) this.bossTrack.dealt += dealt;
 		if (e.boss) this.runLog?.bossHit(this, e, dealt, h);
 		if (e.finLord && h) e.by.set(h.pid, (e.by.get(h.pid) ?? 0) + dealt);
@@ -5580,6 +5600,8 @@ export class Room {
 			else {
 				const hit = ['hit', Math.round(e.x), Math.round(e.y), Math.max(1, Math.round(dmg))];
 				if (src.bossItem) hit.push(0, h.pid, this.time, src.weapon);
+				else if (h?.bossItems?.arc?.start === this.time || e.nail?.field.start === this.time && e.nail.field.pid === h?.pid)
+					hit.push(0,h.pid,this.time,src.weapon);
 				this.fx.push(hit);
 			}
 		}
@@ -5769,7 +5791,7 @@ export class Room {
 	get maxEnemyR() { return MAX_ENEMY_R; }
 	dashCooldown(h) {
 		if (this.isLiving) return livingDashCooldown(h.build.recovery);
-		if (h.arsenal) return spurCooldown(h.arsenal.dash || 0);
+		if (h.arsenal) return spurCooldown(h.arsenal.dash || 0) * (hideKind(this,h) === 'fast' ? .5 : 1);
 		return firestepCooldown(this, h) ?? (this.isHorde ? DASH.hordeCooldown : DASH.cooldown);
 	}
 	// Damage a duo deals outside castWeapon (arcs, the dash corridor) carries the duo's power like its casts do.
@@ -5863,6 +5885,8 @@ export class Room {
 		breakStatue(this, e);
 		if (e.dead) return;
 		e.dead = true;
+		if (e.nail?.end > this.time) e.nail.field.end = this.time;
+		if (this.forgeLevels) { skinOnDeath(this, h, e, src); dollDeath(this, e, src); }
 		if (h?.arsenal?.ash && !src.bossItem) leaveEmbers(this, h, e, src);
 		killedSwarmEnemy(this, e);
 		this.horde?.combat.onKilled(e, h, src);
@@ -6305,6 +6329,7 @@ export class Room {
 
 
 	hurtPlayer(h, dmg, from = 'other', contactAt = this.time, contact = h, fanDodgers) {
+		if (!from.startsWith('boss:') && hideKind(this,h) === 'blink' && (h.dash || h.bossItems.ghostUntil > contactAt)) return;
 		if (h.st === AIRBORNE || h.bossItems?.riseAt > this.time || (h.dashPath?.ferry && !from.startsWith('boss:'))) return;
 		if (h.bossItems?.shieldUntil > contactAt && contactAt >= h.bossItems.shieldUntil-3 && !from.startsWith('boss:')) {
 			delete h.bossItems.shieldUntil;
@@ -6332,8 +6357,9 @@ export class Room {
 			onHeroHurt(this, h);
 		}
 		const incoming = Math.max(1, (dmg * h.trait.dmgTaken - h.mods.armor - guard) * mail);
-		const lost = Math.min(h.hp, wardHit(this, h, incoming, nativeItemStrike));
+		const lost = Math.min(h.hp, wardHit(this, h, incoming * (1 - .08*Math.min(5,Math.floor((h.bossItems?.pack || 0)/5))) * (hideKind(this,h) === 'armored' ? .65 : 1), nativeItemStrike));
 		h.hp -= lost;
+		if (lost > 0) itemWound(this,h);
 		h.taken += lost; // #138 «Перо невредимого»
 		const stopped = stopTime(this, h, h.hp + lost);
 		const saved = !stopped && h.hp <= 0 && (activateAegis(this, h) || this.tryTotem(h, from));
@@ -7886,7 +7912,7 @@ export class Room {
 	}
 
 	knock(e, fromX, fromY, dist) {
-		if (e.knockT > this.time || (e.shackleReady > this.time && e.rootT > this.time)) return;
+		if (e.nail?.end > this.time || e.knockT > this.time || (e.shackleReady > this.time && e.rootT > this.time)) return;
 		if (e.elite) dist *= 0.5;
 		const oldX = e.x, oldY = e.y;
 		const dx = e.x - fromX, dy = e.y - fromY;
@@ -9179,13 +9205,20 @@ export class Room {
 			wardGift: ps.flatMap(h => { const gift=activeWardGift(h,this.time);return gift?[[h.pid,gift.until]]:[]; }),
 		};
 		if (this.bossFields?.length) {
-			this.bossFields = this.bossFields.filter(f => f.end > this.time);
-			msg.bossFields = this.bossFields;
+			this.bossFields = this.bossFields.filter(f => f.end > this.time - .25);
+			msg.bossFields = this.bossFields.map(f => ({...f}));
 		}
 		if (this.smithyClock?.forgeLevels && ps.some(h => h.bossItems?.ids.length)) {
 			msg.bossItems = Object.fromEntries(ps.filter(h => h.bossItems?.ids.length || h.bossItems?.shieldUntil > this.time).map(h => {
 				const { ids, ready, runes, spent, riseAt, log } = h.bossItems;
 				return [h.pid, { ids: [...ids], ready: { ...ready }, runes, spent, riseAt, picked: log.at(-1)?.[0],
+					...(ids.includes('duo-chain') ? { partner:!h.offline && !h.st && this.heroes.get(h.bossItems.partner)?.st===0 ? h.bossItems.partner : null,
+						partnerAt:h.bossItems.partnerAt, chainLit:h.bossItems.chainLit } : {}),
+					...(ids.includes('cursed-crown') ? { pack:h.bossItems.pack || 0, packAt:h.bossItems.packAt } : {}),
+					...(ids.includes('pin-doll') ? { threads:threadRows(h), tugAt:h.bossItems.tugAt } : {}),
+					...(ids.includes('catcher-glove') ? { glove:(h.dash?.glove || this.time - h.bossItems.releaseAt < .4) && h.bossItems.lastGlove ? {...h.bossItems.lastGlove,times:[...h.bossItems.lastGlove.times]} : null, releaseAt:h.bossItems.releaseAt } : {}),
+					...(ids.includes('lamp') ? { flames:h.bossItems.flames || 0, flameAt:h.bossItems.flameAt } : {}),
+					...(hideKind(this,h) ? { hide:{ ...h.bossItems.hide } } : {}),
 					...(h.bossItems.ids.includes('rope') ? { aim:ropeAim(this,h) } : {}),
 					...(h.bossItems.bats !== undefined ? { bats:h.bossItems.bats, batChanges:h.bossItems.batChanges?.filter(change => change[0] > this.time-.5) } : {}),
 					...(h.bossItems.pipes ? { pipes:h.bossItems.pipes } : {}),

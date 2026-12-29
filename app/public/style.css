@@ -2285,7 +2285,7 @@ body:has(#chat-panel:not([hidden])) #boss-picker { left: 342px; }
 #boss-picker .boss-card > span:last-child { align-self: start; font-size: 14px; line-height: 1.25; }
 .boss-item-icon {
 	--size: 24px; display: inline-block; width: var(--size); height: var(--size); flex: none;
-	background: url("sprites/bi_icons.png") no-repeat; background-size: calc(15 * var(--size)) var(--size);
+	background: url("sprites/bi_icons.png") no-repeat; background-size: calc(22 * var(--size)) var(--size);
 	background-position: calc(0px - var(--cell) * var(--size)) 0; image-rendering: pixelated;
 }
 #boss-picker .boss-item-icon {

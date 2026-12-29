@@ -1,3 +1,5 @@
+import { chainLayout, wristSpan, chainRepeat } from '/shared/boss-chain.js';
+import { bossPreview } from './boss-item-previews.js';
 import { BOSS_ITEMS, bossItemFrame } from '/shared/boss-items.js';
 
 export function bossIcon(id) {
@@ -36,7 +38,7 @@ export function bossPicker(net, game) {
 			pic.ariaHidden = 'true';
 			const line = document.createElement('span'), key = document.createElement('kbd');
 			name.textContent = item.name;
-			line.textContent = item.text;
+			line.textContent = id === 'cursed-crown' && next.danger ? item.text + ' Опасно.' : item.text;
 			key.textContent = String(i + 1);
 			button.append(pic, key, name, line);
 			button.onfocus = () => {
@@ -62,7 +64,7 @@ export function bossPicker(net, game) {
 }
 
 export const bossSheets = Object.fromEntries(Object.entries({
-	bi_icons: [32, 32, 15], bi_wave: [96, 96, 4],
+	bi_icons: [32, 32, 22], bi_wave: [96, 96, 4],
 	bi_sand: [48, 48, 4], bi_anchor: [64, 64, 4], bi_blood_step: [48, 24, 4],
 	bi_aegis: [48, 48, 4], bi_sand_grain: [8, 8, 1], bi_ward: [48, 48, 5],
 	bi_fx_ward: [60, 60, 4], bi_fx_aegis: [72, 76, 4], bi_fx_sand: [40, 42, 4],
@@ -72,7 +74,7 @@ export const bossSheets = Object.fromEntries(Object.entries({
 }).map(([id, [w, h, frames]]) => [id, { file: id + '.png', cell: [w, h], frames, anchor: [w/2, h/2] }]));
 
 function stamp(ctx, sprites, key, frame, x, y, w, h) {
-	const s = sprites.get(key);
+	const s = sprites.get(key) || bossPreview(key);
 	if (!s) return false;
 	h ??= w ?? s.ch;
 	w ??= s.cw;
@@ -80,10 +82,12 @@ function stamp(ctx, sprites, key, frame, x, y, w, h) {
 	return true;
 }
 
+const pelts = ['fast', 'leech', 'armored', 'blink', 'volatile'];
+
 const gear = { horns:['bi_horns',0,-26,35,22], lantern:['bi_soul_lantern',-14,1,17],
 	candle:['bi_vigil',12,4,14], pipes:['bi_pipes',-10,-11,23], rope:['bi_rope_hook',15,-7,16], face:['bi_mask',-12,-15,12] };
 
-export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm) {
+export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm, crownTop = y-27, crownX = x) {
 	if (!kit?.ids.length) return;
 	ctx.save();
 	for (const [i, id] of kit.ids.entries()) {
@@ -94,7 +98,34 @@ export function drawBossGear(ctx, sprites, kit, x, y, nameRight, nameY, own, tm)
 		const size = picked ? 24 : own ? 13 : 11;
 		const px = picked ? x : own ? x + (i - (kit.ids.length - 1)/2) * 13 : nameRight + 8 + i * 11;
 		const py = picked ? nameY - 16 : own ? y + 12 : nameY - 5;
-		if (own && !picked && gear[id]) {
+		if (id === 'duo-chain' || id === 'cursed-crown') {
+			ctx.globalAlpha = own ? 1 : .5;
+			if (id === 'cursed-crown') {
+				const n=kit.pack || 0, frame=n>=25?3:n>=15?2:n>=5?1:0;
+				stamp(ctx,sprites,'bi_crown',frame,crownX,crownTop-12.5,30,24);
+			} else if (!kit.partner) stamp(ctx,sprites,'bi_cuff',0,x+6,y-6,9,9);
+			if (picked || !own) stamp(ctx,sprites,'bi_icons',bossItemFrame[cell],px,py,size);
+		} else if (id === 'pin-doll' || id === 'catcher-glove') {
+			ctx.globalAlpha = own ? 1 : .5;
+			if (id === 'pin-doll') stamp(ctx,sprites,'bi_doll',Number(tm-kit.tugAt < .25),x-12,y+4,16,16);
+			else {
+				const g=kit.glove, released=kit.releaseAt>=g?.at && tm>=kit.releaseAt;
+				const caught=g?.times?.findLast(at=>at<=tm);
+				const frame=released ? (tm-kit.releaseAt<.18?3:2) : g && tm>=g.at ? (caught===undefined?0:tm-caught<.07?1:2) : 2;
+				ctx.save(); ctx.translate(x+(g?g.dx*16:13),y-7+(g?g.dy*16:0)); ctx.rotate(g?Math.atan2(g.dy,g.dx):0);
+				stamp(ctx,sprites,'bi_glove',frame,0,0,24,24); ctx.restore();
+			}
+			if (picked || !own) stamp(ctx,sprites,'bi_icons',bossItemFrame[cell],px,py,size);
+		} else if (id === 'lamp' || id === 'strange-hide' && kit.hide?.end > tm || id === 'coffin-nail' && !(kit.ready[id] > tm)) {
+			ctx.globalAlpha = own ? 1 : .5;
+			if (id === 'lamp') stamp(ctx,sprites,'bi_lamp',2*(kit.flames || 0)+Math.floor(tm*8)%2,x-14,y-6,16,24);
+			if (id === 'strange-hide') stamp(ctx,sprites,'bi_pelt',pelts.indexOf(kit.hide.kind),x,y-12,24,16);
+			if (id === 'coffin-nail' && !stamp(ctx,sprites,'bi_icons',bossItemFrame[cell],x+12,y+3,15)) {
+				ctx.save(); ctx.translate(x+12,y+3); ctx.rotate(.55);
+				stamp(ctx,sprites,'bi_nail',0,0,0,9,18); ctx.restore();
+			}
+			if (picked || !own) stamp(ctx,sprites,'bi_icons',bossItemFrame[cell],px,py,size);
+		} else if (own && !picked && gear[id]) {
 			const [sheet, ox, oy, w, height] = gear[id];
 			const frame = id === 'lantern' ? Math.min(3,Math.floor((kit.souls || 0)/10)) :
 				id === 'pipes' ? (kit.pipes || 0) : id === 'rope' ? Number(!!kit.aim) : 0;
@@ -178,6 +209,40 @@ function shatter(ctx, sprites, field, age) {
 function drawAction(ctx, sprites, game, field, tm) {
 	const { id, x, y, start, end } = field, age = tm - start, left = end - tm;
 	switch (id) {
+		case 'pin-doll':
+		case 'catcher-glove': {
+			const dx=field.toX-x, dy=field.toY-y, len=Math.hypot(dx,dy);
+			const t=Math.min(1,age/Math.max(.001,field.arrival-start));
+			if (t===1 && !field.impact) break;
+			ctx.translate(x,y); ctx.rotate(Math.atan2(dy,dx));
+			if (id==='pin-doll') {
+				thread(ctx,sprites,0,0,len,0,t===1 ? 2 : 1);
+				stamp(ctx,sprites,'bi_thread_knot',0,t*len,0,10,10);
+			} else {
+				const bend=(field.fan||0)*5;
+				ctx.translate(t*len,Math.sin(t*Math.PI)*bend);
+				ctx.rotate(Math.atan2(Math.PI*bend*Math.cos(Math.PI*t),len));
+				stamp(ctx,sprites,'bi_shot_back',Math.min(3,Math.floor(age*12)), -7,0,16,16);
+			}
+			break;
+		}
+		case 'lamp': {
+			ctx.translate(x,y);
+			ctx.rotate(field.angle);
+			stamp(ctx,sprites,'bi_lamp_arc',Math.min(2,Math.floor(age*14)),field.reach/2,0,field.reach,Math.max(12,field.reach*.45));
+			break;
+		}
+		case 'strange-hide': {
+			const to = game.playerPos?.(field.pid,{}) || {x:field.toX,y:field.toY};
+			const t = age/(end-start);
+			stamp(ctx,sprites,'bi_pelt',pelts.indexOf(field.kind),x+(to.x-x)*t,y+(to.y-y)*t-12,24,16);
+			break;
+		}
+		case 'coffin-nail': {
+			const frame = age < .07 ? 0 : age < .15 ? 1 : left < .07 ? 3 : 2;
+			stamp(ctx,sprites,'bi_nail',frame,x+field.r*.65,y+field.r*.45-14,16,32);
+			break;
+		}
 		case 'soul': {
 			const t = Math.min(1,age/.35);
 			const px=x+(field.toX-x)*t, py=y+(field.toY-y)*t-12*Math.sin(Math.PI*t);
@@ -285,12 +350,75 @@ function drawRope(ctx,sprites,x,y,tx,ty) {
 	ctx.restore();
 }
 
+function thread(ctx,sprites,x,y,tx,ty,frame) {
+	const s=sprites.get('bi_thread') || bossPreview('bi_thread');
+	const length=Math.hypot(tx-x,ty-y);
+	if (!length) return;
+	ctx.save(); ctx.translate(x,y); ctx.rotate(Math.atan2(ty-y,tx-x));
+	ctx.drawImage(s.img,frame*s.cw+4,0,376,s.ch,0,-5,length,16);
+	ctx.restore();
+}
+
+function bodyPoint(game,id,x,y) {
+	const {a,b,t}=game.view, i=a?.eIdx?.get(id), j=b?.eIdx?.get(id);
+	if (i===undefined || j===undefined) return {x,y};
+	return {x:a.e[i+2]+(b.e[j+2]-a.e[i+2])*t,y:a.e[i+3]+(b.e[j+3]-a.e[i+3])*t};
+}
+
+// Правый снимок может содержать смену предмета внутри интервала отрисовки.
+export function kitAt(view,pid) {
+	const {a,b,tm}=view, right=b?.bossItems?.[pid], left=a?.bossItems?.[pid];
+	if (!b || tm>=b.tm) return right;
+	if (!right) return left;
+	const kit=right.picked > (a?.tm ?? -Infinity) && right.picked <= tm ? right : left;
+	if (!kit || kit===right) return kit;
+	let result=kit;
+	for (const [key,at] of [['flames',right.flameAt],['hide',right.hide?.start],['pack',right.packAt],
+		['partner',right.partnerAt],['chainLit',right.chainLit],['tugAt',right.tugAt],['glove',right.glove?.at > a?.tm ? right.glove.at : right.glove?.caught ?? right.releaseAt],['releaseAt',right.releaseAt]]) {
+		if (at > a.tm && at <= tm) {
+			if (result===kit) result={...kit};
+			result[key]=right[key];
+		}
+	}
+	return result;
+}
+
 function drawCompanions(ctx,sprites,game) {
 	const {a,b,tm,t}=game.view;
-	const kits=(tm < b?.tm ? a : b)?.bossItems;
+	const kits = b?.bossItems || a?.bossItems;
 	if (!kits) return;
-	for (const [key,kit] of Object.entries(kits)) {
-		const pid=Number(key), right=b?.bossItems?.[pid], pos={};
+	let otherChains=0, otherDolls=0;
+	for (const key of Object.keys(kits)) {
+		const pid=Number(key), kit=kitAt(game.view,pid), right=b?.bossItems?.[pid], pos={};
+		if (!kit) continue;
+		if (kit.partner && (pid===game.me || kit.partner===game.me || ++otherChains<=3)) {
+			const from=game.playerPos(pid,{}), to=game.playerPos(kit.partner,{});
+			if (from && to && Math.hypot(to.x-from.x,to.y-from.y)<=350) {
+				const own=pid===game.me || kit.partner===game.me;
+				const tight=Math.hypot(to.x-from.x,to.y-from.y)>=250;
+				const frame=own && tm>=kit.chainLit && tm-kit.chainLit<.12 ? 2 : Number(tight);
+				const [start,end]=wristSpan(from,to);
+				const s=sprites.get('bi_link') || bossPreview('bi_link');
+				ctx.save(); ctx.globalAlpha *= own ? 1 : .5;
+				for (const tile of chainLayout(start,end,Number(tight),chainRepeat)) {
+					ctx.save(); ctx.translate(tile.x,tile.y); ctx.rotate(tile.angle);
+					ctx.drawImage(s.img,frame*s.cw+1,0,tile.width+2,s.ch,-.5,-8,tile.width*.5+1,16);
+					ctx.restore();
+				}
+				for (const p of [start,end]) stamp(ctx,sprites,'bi_cuff',0,...p,9,9);
+				ctx.restore();
+			}
+		}
+		if (kit.threads?.length && (pid===game.me || ++otherDolls<=3)) {
+			ctx.save(); ctx.globalAlpha *= pid===game.me ? 1 : .5;
+			for (const [id,x,y,r,bid,tx,ty,br] of kit.threads) {
+				if (b?.bossFields?.some(f=>f.pid===pid && f.id==='pin-doll' && f.start<=tm && f.source===id)) continue;
+				const p=bodyPoint(game,id,x,y), q=bodyPoint(game,bid,tx,ty);
+				const angle=Math.atan2(q.y-p.y,q.x-p.x), dx=Math.cos(angle), dy=Math.sin(angle);
+				if (Math.hypot(q.x-p.x,q.y-p.y)>r+br) thread(ctx,sprites,p.x+dx*r,p.y+dy*r,q.x-dx*br,q.y-dy*br,0);
+			}
+			ctx.restore();
+		}
 		if (!(kit.bats || kit.aim || kit.spirit || kit.shade || kit.shieldUntil > tm || right?.spirit?.start <= tm || right?.batChanges?.length)) continue;
 		if (!game.playerPos(pid,pos)) continue;
 		ctx.save(); ctx.globalAlpha *= pid===game.me ? 1 : .5;
@@ -341,24 +469,26 @@ export function drawBossFields(ctx, renderer, game) {
 		if (age < 0 || age >= .14) continue;
 		ctx.save();
 		ctx.globalAlpha *= hit[5] === game.me ? 1 : .5;
-		const sheet=hit[7] === 'horns' ? 'bi_horns_dust' : 'bi_spirit_tail';
-		stamp(ctx,renderer.sprites,sheet,0,hit[1],hit[2],19,14) || haze(ctx,hit[1],hit[2],9,'210,184,202');
+		const sheet=hit[7] === 'duo-chain' ? 'bi_link' : hit[7] === 'horns' ? 'bi_horns_dust' : 'bi_spirit_tail';
+		if (hit[7] === 'duo-chain' && hit[5] !== game.me) { ctx.restore(); continue; }
+		stamp(ctx,renderer.sprites,sheet,hit[7] === 'duo-chain' ? 2 : 0,hit[1],hit[2],19,14) || haze(ctx,hit[1],hit[2],9,'210,184,202');
 		ctx.restore();
 	}
 	// Снимок справа уже знает о начале внутри интервала, левый помнит конец.
 	const fields = new Map();
 	for (const list of [a?.bossFields, b?.bossFields]) for (const ev of list || []) {
-		if (ev.start <= tm && tm < ev.end) fields.set(ev.key, ev);
+		if (ev.start <= tm) fields.set(ev.key, ev);
 	}
 	const count = {};
 	const ordered = [...fields.values()].sort((x,y) => Number(y.pid === game.me) - Number(x.pid === game.me));
 	for (const v of ordered) {
+		if (tm >= v.end) continue;
 		const { id, x, y } = v;
 		if (x + 650 < renderer.vx0 || x - 650 > renderer.vx1 || y + 650 < renderer.vy0 || y - 650 > renderer.vy1) continue;
 		ctx.save();
 		ctx.globalAlpha *= !v.pid || v.pid === game.me ? 1 : .5;
 		count[id] = (count[id] ?? 0) + 1;
-		if (count[id] > 3 && BOSS_ITEMS[id]) stamp(ctx, renderer.sprites, 'bi_icons', bossItemFrame[BOSS_ITEMS[id].cell], x, y, 18);
+		if (count[id] > 3 && BOSS_ITEMS[id] && id !== 'pin-doll' && id !== 'catcher-glove') stamp(ctx, renderer.sprites, 'bi_icons', bossItemFrame[BOSS_ITEMS[id].cell], x, y, 18);
 		else drawAction(ctx, renderer.sprites, game, v, tm);
 		ctx.restore();
 	}

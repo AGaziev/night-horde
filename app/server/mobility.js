@@ -1,4 +1,4 @@
-import { carryHorns, finishItemDash, bossDash, canBorrow, payDash } from './boss-items.js';
+import { hideKind, carryHorns, finishItemDash, bossDash, canBorrow, payDash } from './boss-items.js';
 import { DASH, DASH_MOVES, clipDash, dashBounds, freeRingDashTime, hasDashMovement, segmentDistance2 } from '../public/shared/mobility.js';
 import { PLAYER_RADIUS } from '../public/shared/content.js';
 import { HORDE_ARENA } from '../public/shared/horde-content.js';
@@ -103,11 +103,13 @@ export function stepMobility(room, dt) {
 		h.dashPath = { x: travel.startX, y: travel.startY, duration: travel.duration, moveX, moveY,
 			fromX: stationary ? h.hostilePos?.x ?? travel.startX : travel.startX,
 			fromY: stationary ? h.hostilePos?.y ?? travel.startY : travel.startY };
+		if (d.glove) h.dashPath.glove = d.glove;
 		if (d.plain) h.dashPath.plain = true;
 		h.x = travel.x; h.y = travel.y;
 		h.movedT = h.lastPosT = room.time;
 		if (room.isHorde) { h.hordeMoveAt = room.time; h.hordeMoveCredit = 0; }
 		carryHorns(room,h,d,h.dashPath);
+		if (hideKind(room,h) === 'blink') h.bossItems.ghostUntil = room.time - dt + h.dashPath.duration + .4;
 		d.left -= time;
 		if (d.horns?.length && travel.duration < time-1e-9) d.left = 0;
 		if (d.ferry) h.dashPath.ferry = true;

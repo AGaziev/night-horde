@@ -229,7 +229,7 @@ test('Старую вкладку просят обновиться: остан�
 		assert.ok(!room.smithyClock,'своя партия старой вкладки идёт без кузни и предметов');
 		room.toLobby();
 		clientProto.set(3001,PROTO); assert.ok(room.start()); assert.ok(room.smithyClock.forgeLevels);
-		for (const version of [67,68,69,70]) {
+		for (const version of [67,68,69,70,71]) {
 			clientProto.set(3001,version);
 			assert.equal(room.canResumeEvents(3001,version),false);
 			hub.welcome(3001); assert.equal(messages.findLast(m=>m.t==='welcome').v,PROTO);

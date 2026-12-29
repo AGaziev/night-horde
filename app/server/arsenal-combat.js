@@ -79,7 +79,8 @@ function build(room, h, source, scale = 1) {
 	}
 	const k = s.k,
 		n = room.heroes.size - 1;
-	const factor = h.mods.dmgMul * scale * lane[n];
+	const lamp = 1 + .12 * (h.bossItems?.flames || 0);
+	const factor = h.mods.dmgMul * scale * lane[n] * lamp;
 	const src = {
 		...source,
 		smithy: {
@@ -90,13 +91,13 @@ function build(room, h, source, scale = 1) {
 			lord: (lord[n] / lane[n]) * (n === 0 && id === 'aura' ? 1.25 : 1),
 		},
 	};
-	const area = k.area * h.mods.areaMul,
+	const area = k.area * h.mods.areaMul * lamp,
 		power = k.harm * factor;
 	if (!src.echo) {
 		h.arsenalPower = power;
 		h.arsenalArea = area;
 	}
-	return { room, h, id, s, b, k, src, area, power, base: k.power * factor };
+	return { room, h, id, s, b, k: lamp === 1 ? k : { ...k, range:k.range * lamp }, src, area, power, base: k.power * factor };
 }
 const passive = (room, h) => build(room, h, room.srcOf(h.startWeapon));
 export function nativeItemStrike(room, h) {

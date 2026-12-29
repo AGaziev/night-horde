@@ -1,3 +1,4 @@
+import { chainLayout, wristSpan, chainRepeat } from '../public/shared/boss-chain.js';
 import { randomUUID } from 'node:crypto';
 import { clampToRing, PLAYER_RADIUS, ENEMIES } from '../public/shared/content.js';
 import { point, position, shotKind, zap, hitCircle } from './smithy-native.js';
@@ -6,6 +7,7 @@ import { nativeItemStrike, replayMelee } from './arsenal-combat.js';
 import { BOSS_ITEMS } from '../public/shared/boss-items.js';
 
 const keys = Object.keys(BOSS_ITEMS).filter(id => BOSS_ITEMS[id].group !== 'trophy');
+const earlyItems = new Set(['lantern', 'strange-hide', 'coffin-nail', 'pin-doll', 'cursed-crown']);
 const trophies = {ram:'horns', brood:'swarm', gunner:'pipes', twin:'face', half:'face'};
 const near = (a, b, r) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= r * r;
 const hasItem = (h, id) => h?.bossItems?.ids.includes(id);
@@ -46,9 +48,11 @@ function repel(room, origin, r) {
 const lifetime = { fall: .5, ward: .5, aegis: 2, sand: 3, salt: 4, smoke: 2, anchor: 1.1, camp: 5, debt: .35, lantern: 1, soul: .35 };
 function field(room, h, id, origin = h, extra = {}) {
 	const start = room.time;
-	const events = (room.bossFields || []).filter(e => e.end > start);
-	events.push({ key: ++room.bossFieldSeq, pid: h?.pid ?? 0, id, x: origin.x, y: origin.y, ...extra, start, end: extra.end ?? start + lifetime[id] });
+	const events = (room.bossFields || []).filter(e => e.end > start - .25);
+	const event = { key: ++room.bossFieldSeq, pid: h?.pid ?? 0, id, x: origin.x, y: origin.y, ...extra, start, end: extra.end ?? start + lifetime[id] };
+	events.push(event);
 	room.bossFields = events;
+	return event;
 }
 
 export function bossLoot(room, boss) {
@@ -68,7 +72,7 @@ function draw(room, h, batch) {
 	const available = Math.max(0, Math.ceil(count / 3) - room.aegisTaken - reserved);
 	batch.aegisOffers ??= available;
 	const aegis = batch.boss >= 2 && available > 0 && batch.aegisOffers > 0;
-	const pool = keys.filter(id => !b.ids.includes(id) && (BOSS_ITEMS[id].group !== 'party' || count > 1) && (id !== 'lantern' || batch.boss < 4) && (id !== 'aegis' || aegis));
+	const pool = keys.filter(id => !b.ids.includes(id) && (BOSS_ITEMS[id].group !== 'party' || count > 1) && (!earlyItems.has(id) || batch.boss < 4) && (id !== 'catcher-glove' || room.nt >= 180) && (id !== 'aegis' || aegis));
 	const options = batch.trophy && !b.ids.includes(batch.trophy) ? [batch.trophy] : [];
 	const groups = new Set();
 	// При тесном пуле выдаём наименее показанную карту. Отвергнутые
@@ -93,7 +97,7 @@ function draw(room, h, batch) {
 	if (options.includes('aegis')) batch.aegisOffers--;
 	if (options.some(id => BOSS_ITEMS[id].group === 'party')) b.seenParty = true;
 	const index = Math.max(0, options.findIndex(id => ['ward', 'sand', 'aegis', 'smoke', 'salt'].includes(id)));
-	return { id: randomUUID(), options, index: options[index] === batch.trophy && options.length > 1 ? 1 : index, left: batch.seconds };
+	return { id: randomUUID(), options, ...(options.includes('cursed-crown') && h.maxHp<=110 ? {danger:true} : {}), index: options[index] === batch.trophy && options.length > 1 ? 1 : index, left: batch.seconds };
 }
 
 export function sendBossHand(room, h) {
@@ -105,7 +109,7 @@ export function takeBossItem(room, h, msg) {
 	const b = h?.bossItems, hand = b?.hand;
 	// The answer that closed the hand may be lost. A repeat takes nothing and brings the current one.
 	if (room.state === 'play' && b && !h.offline && msg.t === 'boss-pick' && msg.id !== hand?.id) return sendBossHand(room, h);
-	if (room.state !== 'play' || !hand || b.suspended || h.offline || msg.id !== hand.id || !Number.isInteger(msg.i)) return;
+	if (room.paused || room.frozen || room.state !== 'play' || !hand || b.suspended || h.offline || msg.id !== hand.id || !Number.isInteger(msg.i)) return;
 	const id = hand.options[msg.i];
 	if (!id) return;
 	if (msg.t === 'boss-focus') {
@@ -113,6 +117,7 @@ export function takeBossItem(room, h, msg) {
 		return;
 	}
 	b.ids.push(id);
+	if (id === 'lamp') b.nextFlame = room.time + 5;
 	if (id === 'swarm') b.bats = 5;
 	if (id === 'salt') b.saltFrom = room.time;
 	b.log.push([room.time, id]);
@@ -249,6 +254,7 @@ export const sandRows = room => room.hostile.filter(s => s.sandUntil && s.life >
 
 export function bossDash(room, h) {
 	// До ускорения рывка Шпора снимала 0,24 с за ранг с базовых 12 с.
+	if (hasItem(h,'catcher-glove')) h.bossItems.lastGlove = h.dash.glove = {count:0,times:[],at:room.time,dx:h.dash.x,dy:h.dash.y};
 	const period = 12 - .24 * (h.arsenal?.dash || 0);
 	if (hasItem(h, 'debt')) h.bossItems.ready.debt = room.time + .35;
 	if (ready(room, h, 'anchor')) {
@@ -266,6 +272,76 @@ export function bossDash(room, h) {
 	if (ready(room, h, 'smoke')) {
 		used(room, h, 'smoke', period);
 		room.smokes.push({ owner: h, x: h.x, y: h.y, r: 110, t: room.time + 2, bossItem: true });
+	}
+}
+
+export function hideKind(room, h) {
+	const hide = h?.bossItems?.hide;
+	return hide?.end > room.time ? hide.kind : null;
+}
+
+export function itemWound(room, h) {
+	const b = h.bossItems;
+	if (!hasItem(h, 'lamp')) return;
+	b.flames = Math.max(0, (b.flames || 0) - 2);
+	b.flameAt = room.time;
+	b.nextFlame = room.time + 5;
+}
+
+export function nativeItemContact(room, h, e, src, dealt) {
+	if (!h?.bossItems?.ids.length || src.bossItem || dealt <= 0) return;
+	const b = h.bossItems;
+	if (e.elite && hasItem(h, 'strange-hide')) {
+		const shares = e.hideDamage ??= new Map();
+		shares.set(h.pid, (shares.get(h.pid) || 0) + dealt);
+	}
+	if (h.st || h.offline || src.weapon !== h.startWeapon || src.echo || src.react || src.raw) return;
+	if (hideKind(room, h) === 'leech' && ++b.hideHits % 10 === 0) {
+		b.heals = b.heals.filter(at => at > room.time - 1);
+		if (b.heals.length < 2) {
+			h.hp = Math.min(h.maxHp, h.hp + 2);
+			b.heals.push(room.time);
+		}
+	}
+	if (b.flames >= 3) {
+		// Один гребень на взмах, до ближней кромки самой дальней задетой цели.
+		const dx = e.x - h.x, dy = e.y - h.y, reach = Math.max(1, Math.hypot(dx, dy) - e.r);
+		if (b.arc?.start !== room.time) {
+			b.arc = field(room, h, 'lamp', h, { end: room.time + .22, angle: Math.atan2(dy, dx), reach });
+		} else if (reach > b.arc.reach) Object.assign(b.arc, { reach, angle: Math.atan2(dy, dx) });
+	}
+	if ((!e.elite && !e.boss) || !ready(room, h, 'coffin-nail') || e.itemLimits?.nailReady > room.time || e.hp <= 0) return;
+	const end = room.time + (e.finLord ? 1 : e.boss ? 3 : 5);
+	e.nail = { x: e.x, y: e.y, end };
+	itemLimits(e).nailReady = e.finLord ? room.time + 20 : end + (e.boss ? 12 : 0);
+	if (!e.finLord && (e.bs === 'aim' || e.bs === 'dash')) {
+		e.bs = 'rest';
+		e.bt = e.def.rest || .5;
+		e.windT = 0;
+	}
+	b.ready['coffin-nail'] = room.time + 25;
+	e.nail.field = field(room, h, 'coffin-nail', e, { target: e.id, r: e.r, end });
+}
+
+export function skinOnDeath(room, killer, e, src) {
+	if (src.bossItem) return;
+	if (e.elite) {
+		for (const h of room.heroes.values()) {
+			if (!hasItem(h, 'strange-hide') || h.offline || h.st ||
+				(h !== killer && !(e.hideDamage?.get(h.pid) >= e.maxHp * .25))) continue;
+			const b = h.bossItems;
+			if (e.elite === 'fast' && hideKind(room,h) !== 'fast' && h.dashReadyAt > room.time)
+				h.dashReadyAt = room.time + (h.dashReadyAt - room.time) / 2;
+			b.hide = { kind: e.elite, start: room.time, end: room.time + 25 };
+			b.hideHits = 0;
+			b.heals ??= [];
+			field(room, h, 'strange-hide', e, { kind: e.elite, toX: h.x, toY: h.y, end: room.time + .45 });
+		}
+	} else if (!e.boss && hideKind(room,killer) === 'volatile') {
+		const {power, src: blast} = nativeItemStrike(room,killer);
+		blast.weapon = 'strange-hide';
+		for (const other of room.enemies) if (!other.dead && near(e, other, 70 + other.r))
+			room.hurtEnemy(other, power, killer, blast);
 	}
 }
 
@@ -291,9 +367,17 @@ export function repayKill(room, h) {
 }
 
 export function tickBossFields(room, dt) {
+	const partners = chainPartners(room);
 	for (const h of room.heroes.values()) {
 		const b = h.bossItems;
 		if (!b?.ids.length) continue;
+		if (b.ids.includes('duo-chain')) linkPartner(room,h,partners.get(h));
+		if (b.ids.includes('cursed-crown')) {
+			const pack = h.st || h.offline ? 0 : room.enemies.reduce((n,e)=>n+Number(commonBody(e) && near(h,e,150)),0);
+			if (pack !== b.pack) { b.pack=pack; b.packAt=room.time; }
+		}
+		if (b.missiles) landMissiles(room,h);
+		if (b.ids.includes('pin-doll') && !h.offline && !h.st) bindDoll(room,h);
 		if (b.spirit) stepSpirit(room, h, dt);
 		if (b.wave) stepSouls(room, h);
 		if (b.throws) stepThrows(room, h, dt);
@@ -303,6 +387,14 @@ export function tickBossFields(room, dt) {
 			b.nextBat += 5;
 		}
 		if (h.offline || h.st) continue;
+		if (b.ids.includes('lamp')) {
+			b.nextFlame ??= room.time + 5;
+			if (room.time + 1e-8 >= b.nextFlame) {
+				b.flames = Math.min(4, (b.flames || 0) + 1);
+				b.flameAt = room.time;
+				b.nextFlame = room.time + 5;
+			}
+		}
 		if (ready(room, h, 'salt') && room.time - Math.max(h.movedT || 0, b.saltFrom || 0) >= .8) {
 			used(room, h, 'salt', 16);
 			room.salts.push({ owner: h, x: h.x, y: h.y, r: 130, t: room.time + 4, touches: new Map(), bossItem: true });
@@ -451,6 +543,7 @@ function stepSpirit(room, h, dt) {
 	}
 }
 
+export const attractsCrowd = (h,e) => !h.offline && !h.st && commonBody(e) && hasItem(h,'cursed-crown') && near(h,e,500) && !ignoresBat(h,e);
 export const ignoresBat = (h,e) => e.def === ENEMIES.bat && !e.elite && hasItem(h,'swarm');
 
 export function interceptBat(room,h,at) {
@@ -466,7 +559,7 @@ export function interceptBat(room,h,at) {
 
 // Тела везёт этот же рывок. Один враг не может ехать на двух героях.
 export function carryHorns(room,h,d,path) {
-	if (!hasItem(h,'horns') || d.startX === undefined) return;
+	if (!hasItem(h,'horns') || d.ferry || d.startX === undefined) return;
 	const row = d.horns ??= [];
 	const seen = d.touched ??= new Set();
 	let stop = Infinity;
@@ -611,5 +704,183 @@ function repeatWeapon(room,h,attack,item) {
 	} else {
 		const radius=range*(id==='aura' ? 1.5 : 1.3);
 		hitCircle(c,p,radius,damage,src);
+	}
+}
+
+const commonBody = e => !e.dead && !e.boss && !e.elite;
+const distance2 = (a,b) => (a.x-b.x)**2 + (a.y-b.y)**2;
+
+function bindDoll(room,h) {
+	const b = h.bossItems;
+	const boss = room.enemies.reduce((best,e) => {
+		if (e.dead || !(e.boss || e.elite)) return best;
+		return !best || distance2(h,e) < distance2(h,best) ? e : best;
+	},null);
+	b.dollTarget = boss;
+	// На утверждённой сценке видны десять ближайших к герою нитей.
+	b.threads = boss ? room.enemies.filter(e => commonBody(e) && near(boss,e,350))
+		.sort((a,c) => distance2(h,a)-distance2(h,c) || a.id-c.id).slice(0,10) : [];
+}
+
+export function threadRows(h) {
+	const b = h.bossItems, target = b.dollTarget;
+	if (!target || target.dead || h.st === 1 || h.offline) return [];
+	return (b.threads || []).filter(e => !e.dead).map(e =>
+		[e.id,e.x,e.y,e.r,target.id,target.x,target.y,target.r]);
+}
+
+function sendMissile(room,h,id,from,target,power,src,fan=0,source) {
+	const dx = target.x-from.x, dy = target.y-from.y, distance = Math.hypot(dx,dy) || 1;
+	const speed = id === 'pin-doll' ? 400 : 600;
+	const end = room.time + Math.max(1/30,(distance-target.r)/speed);
+	const trail=field(room,h,id,from,{source,toX:target.x-dx/distance*target.r,toY:target.y-dy/distance*target.r,
+		target:target.id, fan, arrival:end, end:end+.14});
+	const flight = {target, power, src:{...src,weapon:id}, field:trail};
+	(h.bossItems.missiles ??= []).push(flight);
+}
+
+export function dollDeath(room,e,src) {
+	if (src.bossItem || e.elite || e.boss) return;
+	for (const h of room.heroes.values()) {
+		const b = h.bossItems, target = b?.dollTarget;
+		if (!target || target.dead || h.offline || h.st || !b.threads.includes(e) || !near(e,target,350)) continue;
+		const {power,src:strike}=nativeItemStrike(room,h);
+		const angle=Math.atan2(target.y-e.y,target.x-e.x);
+		sendMissile(room,h,'pin-doll',point(e,angle,e.r),target,power,strike,0,e.id);
+		b.tugAt = room.time;
+	}
+}
+
+// Обе половины Двуликого продолжают один бой с общей полосой здоровья.
+export function itemLimits(e) {
+	return e.itemLimits ??= { hp:e.maxHp, times:[], shares:new Map(), total:0 };
+}
+
+function landMissiles(room,h) {
+	const b=h.bossItems;
+	b.missiles=b.missiles.filter(({target,field:f,power,src})=>{
+		if (target.dead || h.st === 1 || h.offline) {
+			f.end=Math.min(f.end,room.time);
+			return false;
+		}
+		const a=Math.atan2(target.y-f.y,target.x-f.x);
+		f.toX=target.x-Math.cos(a)*target.r;
+		f.toY=target.y-Math.sin(a)*target.r;
+		if (room.time+1e-8 < f.arrival) return true;
+		f.arrival=room.time;
+		f.end=room.time+.14;
+		const budget=src.weapon==='pin-doll' ? itemLimits(target) : null;
+		if (budget) {
+			budget.times=budget.times.filter(t=>t>room.time-1+1e-8);
+			const own=budget.shares.get(h.pid) || 0;
+			const hpBudget=target.bk==='half' ? budget.hp : target.maxHp;
+			src.itemLimit=Math.max(0,Math.min(hpBudget*(target.finLord ? .1 : .25)-own,
+				hpBudget*(target.finLord ? .1 : .4)-budget.total));
+			if (budget.times.length>=5 || !src.itemLimit) { f.end=room.time; return false; }
+		}
+		const hp=target.hp;
+		const damage=room.hurtEnemy(target,power,h,src);
+		if (!(damage>0)) { f.end=room.time; return false; }
+		f.impact=room.time;
+		if (budget) {
+			const dealt=Math.min(hp,damage);
+			budget.times.push(room.time);
+			budget.total+=dealt;
+			budget.shares.set(h.pid,(budget.shares.get(h.pid) || 0)+dealt);
+		}
+		return false;
+	});
+	if (!b.missiles.length) delete b.missiles;
+}
+
+export function catchShot(h,at) {
+	const glove=h.dashPath?.glove;
+	if (!glove || glove.count>=8 || h.offline || h.st) return false;
+	glove.count++;
+	glove.caught=at;
+	glove.times.push(at);
+	return true;
+}
+
+// Последний отрезок рывка ещё собирает выстрелы в общей очереди попаданий.
+export function releaseGloves(room) {
+	for (const h of room.heroes.values()) {
+		const g=h.dashPath?.glove;
+		if (!g || h.dash?.glove===g || h.st || h.offline) continue;
+		h.bossItems.releaseAt=room.time;
+		if (!g.count) continue;
+		const target=room.enemies.reduce((best,e)=>e.dead || best && distance2(h,best)<=distance2(h,e) ? best : e,null);
+		if (!target) continue;
+		const {power,src}=nativeItemStrike(room,h);
+		const mul=target.boss ? Math.min(2,6/g.count) : 2;
+		for (let i=0;i<g.count;i++) sendMissile(room,h,'catcher-glove',h,target,power*mul,src,i-(g.count-1)/2);
+	}
+}
+
+// Каждое ребро достаётся одному носителю. Если ближайшее уже занято,
+// пробуем передать его соседу с другой свободной связью (треугольник).
+function chainPartners(room) {
+	const choices=new Map(), result=new Map(), owners=new Map();
+	for (const h of room.heroes.values()) {
+		if (!hasItem(h,'duo-chain') || h.st || h.offline) continue;
+		const nearby=[...room.heroes.values()].filter(p=>p!==h && !p.st && !p.offline && near(h,p,350));
+		choices.set(h,nearby.sort((a,b)=>distance2(h,a)-distance2(h,b) || a.pid-b.pid));
+	}
+	function assign(h,visited) {
+		for (const replace of [false,true]) for (const ally of choices.get(h)) {
+			const key=[Math.min(h.pid,ally.pid),Math.max(h.pid,ally.pid)].join('/');
+			const prior=owners.get(key);
+			if (!!prior!==replace || visited.has(key)) continue;
+			visited.add(key);
+			if (prior && !assign(prior,visited)) continue;
+			owners.set(key,h);
+			result.set(h,ally);
+			return true;
+		}
+		return false;
+	}
+	for (const h of choices.keys()) assign(h,new Set());
+	return result;
+}
+
+function linkPartner(room,h,ally) {
+	const b=h.bossItems;
+	if (b.partner && ally?.pid!==b.partner) {
+		const old=room.heroes.get(b.partner);
+		b.relink=!ally || !old || old.offline || old.st || !near(h,old,350);
+		delete b.partner;
+		b.partnerAt=room.time;
+		b.chainHits?.clear();
+		delete b.chainLit;
+	}
+	if (!ally) { delete b.candidate; return; }
+	if (b.relink) {
+		if (b.candidate!==ally.pid) { b.candidate=ally.pid; b.linkAt=room.time+2; }
+		if (b.linkAt>room.time+1e-8) return;
+		delete b.relink;
+		delete b.candidate;
+	}
+	if (b.partner!==ally.pid) b.partnerAt=room.time;
+	b.partner=ally.pid;
+
+	const hits=b.chainHits ??= new Map();
+	for (const [id,until] of hits) if (until<=room.time) hits.delete(id);
+	const tight=distance2(h,ally)>=250**2;
+	const [start,end]=wristSpan(h,ally);
+	const tiles=chainLayout(start,end,tight?1:0,chainRepeat);
+	let strike;
+	for (const e of room.enemies) {
+		if (e.dead || hits.has(e.id) || segmentDistance2(e.x,e.y,...start,...end)>(e.r+16)**2) continue;
+		if (!tiles.some((tile,i)=>{
+			const next=tiles[i+1];
+			return segmentDistance2(e.x,e.y,tile.x,tile.y,next?.x ?? end[0],next?.y ?? end[1])<=(e.r+1.5)**2;
+		})) continue;
+		strike ??= nativeItemStrike(room,h);
+		strike.src.weapon='duo-chain';
+		const damage=room.hurtEnemy(e,strike.power*(tight?2:1)*(e.boss ? .5 : 1),h,strike.src);
+		if (damage<=0) continue;
+		hits.set(e.id,room.time+.6);
+		b.chainLit=room.time;
+		if (commonBody(e)) room.stun(e,.4);
 	}
 }
